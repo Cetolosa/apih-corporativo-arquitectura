@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "APIH Corporativo: SPA (Entra ID, Teams) + API + Azure SQL + Terraform",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "api:typecheck": "npm --prefix api run typecheck",
     "api:test": "npm --prefix api test",
@@ -13,7 +15,9 @@
     "local": "APIH_PRUEBAS=0 api/node_modules/.bin/tsx tools/servir-local.mts",
     "e2e": "node tools/correr-e2e.mjs",
     "web:build": "node tools/config-web.mjs --salida dist/web",
-    "teams:paquete": "node tools/teams-paquete.mjs"
+    "teams:paquete": "node tools/teams-paquete.mjs",
+    "lint:front": "node tools/lint-front.mjs",
+    "test:ci": "npm --prefix api run test:ci"
   },
   "devDependencies": {
     "playwright": "1.63.0"

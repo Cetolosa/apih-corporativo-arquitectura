@@ -203,5 +203,6 @@ export class Ctx {
 }
 const txtNull = (j: Obj, k: string): string | null => { const s = T(j, k); return s === null || s === '' ? null : s; };
 export const objOf = (v: any): Obj => (isObj(v) ? v : {});
-export const CFG_DEF: Record<string, number> = { umbralCritico: 15, tolDesv: 7, diasSinUpdate: 14, decMaxDias: 30, descMax: 500, propDiasAmb: 30 };
+/** Valores por defecto de los parámetros de negocio: ÚNICA fuente (el servidor los usa y la SPA los lee con apih_defaults) */
+export const CFG_DEF: Record<string, number> = { umbralCritico: 15, tolDesv: 7, diasSinUpdate: 14, decMaxDias: 30, decEscalaDias: 7, descMax: 500, propDiasAmb: 30, propDiasRojo: 60, capacidadMax: 5, cieloMeta: 80 };
 export { jtype, ApihError, dia, iso };

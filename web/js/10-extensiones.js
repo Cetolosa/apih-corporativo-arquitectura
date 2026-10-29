@@ -1,6 +1,6 @@
 import { ENLACES } from './00-registro.js';
-import { $, CALC, fasesDe, compuertas, isDone, rel, ACUERDOS, APIH_CONFIG, CAMBIOS, DECS, DEC_C, FL, IC, MESES, MONEDAS, St, _audSt, audParse, audSnap, avatar, by, byId, desv, diasSinUpd, diffD, esAdmin, esProp, esc, esperado, expo, fmtD, fmtDL, fmtMon, fmtN, fmtTS, forecast, hitoEstado, hitosDe, hoy, icon, log, miUsuario, monOf, nivelRiesgo, pD, pad, ppInval, riesgoAbierto, riesgoCritico, riesgosDe, save } from './01-nucleo.js';
-import { AuthService } from './02-datos.js';
+import { $, CALC, fasesDe, compuertas, isDone, rel, ACUERDOS, APIH_CONFIG, CAMBIOS, DECS, DEC_C, FL, IC, MESES, MONEDAS, St, _audSt, audParse, audSnap, avatar, by, byId, desv, diasSinUpd, diffD, esAdmin, esProp, esc, esperado, expo, fmtD, fmtDL, fmtMon, fmtN, fmtTS, forecast, hitoEstado, hitosDe, hoy, icon, miUsuario, monOf, nivelRiesgo, pD, pad, ppInval, riesgoAbierto, riesgoCritico, riesgosDe, save } from './01-nucleo.js';
+import { AuthService, Sesion } from './02-datos.js';
 import { estPill, pnHead, ragPill, Acts, Chg, F, Modal, NAV, UI, Views, banner, btn, closePops, confirmBox, copyText, fasePill, fitMain, go, navBadge, openForm, panelIni, refresh, render, renderChrome, selOpts, selectEntity, syncPop, toast } from './03-interfaz.js';
 import { faseTag, pasosDe, planFichaHTML, senalesIni, subfasesDe } from './05-vistas.js';
 import { ADM_TABS, cut } from './06-administracion.js';
@@ -82,12 +82,12 @@ import { GUIA, presLayout } from './09-presentaciones.js';
   Acts.notaok = d => {
     if (!puedeGobernar()) return NO_PERM('Solo Administra o Responsable pueden marcar un comentario como abordado');
     const n = (St.notas || []).find(x => x.id === d.id); if (!n) return;
-    n.estado = 'Abordado'; n.por = miUsuario(); n.fAb = hoy(); save(); toast('Comentario abordado: ya no se muestra'); if (sr('#v22-nbody')) notasRefresh(); else render();
+    (0, ENLACES.cmdServidor)('apih_nota_estado', { p_id: n.id, p_estado: 'Abordado' }, 'Comentario abordado: ya no se muestra').then(() => { if (sr('#v22-nbody')) notasRefresh(); else render(); });
   };
   Acts.notareab = d => {
     if (!puedeGobernar()) return NO_PERM('Solo Administra o Responsable pueden reabrir un comentario');
     const n = (St.notas || []).find(x => x.id === d.id); if (!n) return;
-    n.estado = 'Abierto'; n.por = ''; n.fAb = null; save(); notasRefresh();
+    (0, ENLACES.cmdServidor)('apih_nota_estado', { p_id: n.id, p_estado: 'Abierto' }, null).then(() => notasRefresh());
   };
   Acts.notair = d => {
     const n = (St.notas || []).find(x => x.id === d.id); if (!n) return; Modal.close();
@@ -125,9 +125,8 @@ import { GUIA, presLayout } from './09-presentaciones.js';
   Acts.notasave = () => {
     const tx = (sr('#v22-ntx') || {}).value, ar = (sr('#v22-nar') || {}).value;
     if (!tx || !tx.trim()) return toast('Escribe tu comentario', 'err');
-    const c = (Modal.cur && Modal.cur.v22) || {}, ini = ctxIni(), hh = new Date().toTimeString().slice(0, 5);
-    const n = { id: 'NOT-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(), ini: ini || (c.rid && byId(c.rid) ? c.rid : null), area: ar || 'Transversal', tipo: '', vista: UI.view, ref: c.ref || '', texto: tx.trim(), autor: miUsuario(), correo: emailYo(), ts: hoy() + 'T' + hh, estado: 'Abierto', por: '', fAb: null };
-    St.notas = St.notas || []; St.notas.unshift(n); save(); Modal.close(); toast('Comentario publicado'); render();
+    const c = (Modal.cur && Modal.cur.v22) || {}, ini = ctxIni();
+    (0, ENLACES.cmdServidor)('apih_nota_guardar', { p_id: null, p_datos: { ini: ini || (c.rid && byId(c.rid) ? c.rid : null), area: ar || 'Transversal', vista: UI.view, ref: c.ref || '', texto: tx.trim() } }, 'Comentario publicado', true).then(r => { if (r === null) return; Modal.close(); render(); });
   };
 
   /* ======================= Ficha larga ======================= */
@@ -199,7 +198,6 @@ import { GUIA, presLayout } from './09-presentaciones.js';
   const intNoVistas = id => intTodas().filter(n => !n.visto && (!id || n.ini === id)).sort((a, b) => (a.ts > b.ts ? 1 : -1));
   const nIntSinVer = () => puedeGobernar() ? intNoVistas().length : 0;
   V.nIntSinVer = nIntSinVer;
-  const marcar = (n, v) => { n.visto = v ? 'Si' : ''; n.vistoPor = v ? miUsuario() : ''; n.fVisto = v ? hoy() : null; };
   function intTexto(list) {
     const G = {}; list.forEach(n => (G[n.ini] = G[n.ini] || []).push(n));
     return Object.keys(G).map(id => { const i = byId(id); return (i ? i.titulo : id) + ' (' + id + ') — notas internas no vistas:\n' + G[id].map(n => '- [' + fmtD(String(n.ts).slice(0, 10)) + '] ' + (n.autor || '—') + ': ' + n.texto).join('\n'); }).join('\n\n');
@@ -221,11 +219,11 @@ import { GUIA, presLayout } from './09-presentaciones.js';
   function intRefrescar() { render(); const b = sr('#v22-nbody'); if (b) b.innerHTML = notasListBody(); }
   Chg.intsolo = el => { UI.fi.solo = el.checked; intRefrescar(); };
   Chg.intinc = el => { UI.fi.inc = el.checked; intRefrescar(); };
-  Acts.intvisto = d => { const n = (St.notas || []).find(x => x.id === d.id); if (!n || !puedeGobernar()) return NO_PERM('Las notas internas son del PMO'); marcar(n, d.v === '1'); save(); intRefrescar(); };
+  Acts.intvisto = d => { const n = (St.notas || []).find(x => x.id === d.id); if (!n || !puedeGobernar()) return NO_PERM('Las notas internas son del PMO'); (0, ENLACES.cmdServidor)('apih_nota_visto', { p_ids: [n.id], p_visto: d.v === '1' }, null).then(() => intRefrescar()); };
   Acts.intvistoall = d => {
     if (!puedeGobernar()) return NO_PERM('Las notas internas son del PMO');
     const L = intNoVistas(d.id === '*' ? null : d.id); if (!L.length) return;
-    L.forEach(n => marcar(n, true)); save(); toast(L.length + ' nota(s) marcada(s) como vistas'); intRefrescar();
+    (0, ENLACES.cmdServidor)('apih_nota_visto', { p_ids: L.map(n => n.id), p_visto: true }, L.length + ' nota(s) marcada(s) como vistas').then(() => intRefrescar());
   };
   Acts.intcopy = d => { const L = intNoVistas(d.id === '*' ? null : d.id); if (!L.length) return toast('No hay notas sin ver'); copyText(intTexto(L)); };
   Acts.intir = d => { Modal.close(); Acts.ficha({ id: d.id }); };
@@ -238,19 +236,18 @@ import { GUIA, presLayout } from './09-presentaciones.js';
   Acts.intadd = d => {
     if (!puedeGobernar()) return NO_PERM('Las notas internas son del PMO (Administra o Responsable)');
     const el = sr('#v22-int'), tx = el && el.value.trim(); if (!tx) return toast('Escribe la nota', 'err');
-    const i = byId(d.id); if (!i) return; const hh = new Date().toTimeString().slice(0, 5);
-    St.notas = St.notas || []; St.notas.unshift({ id: 'NOT-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 5).toUpperCase(), ini: i.id, tipo: 'interna', area: i.area, vista: 'ficha', ref: '', texto: tx, autor: miUsuario(), correo: emailYo(), ts: hoy() + 'T' + hh, estado: 'Abierto', por: '', fAb: null, visto: '', vistoPor: '', fVisto: null });
-    save(); toast('Nota interna guardada'); render();
+    const i = byId(d.id); if (!i) return;
+    (0, ENLACES.cmdServidor)('apih_nota_guardar', { p_id: null, p_datos: { ini: i.id, tipo: 'interna', vista: 'ficha', texto: tx } }, 'Nota interna guardada', true).then(r => { if (r !== null) render(); });
   };
   Acts.intdel = d => {
     const n = (St.notas || []).find(x => x.id === d.id); if (!n || !puedeGobernar() || !(esMia(n) || esAdmin())) return NO_PERM('Solo quien la escribió o el administrador puede eliminarla');
-    confirmBox('¿Eliminar esta nota interna?', () => { St.notas = St.notas.filter(x => x.id !== n.id); save(); toast('Nota eliminada'); render(); }, 'Eliminar', true);
+    confirmBox('¿Eliminar esta nota interna?', () => { (0, ENLACES.cmdServidor)('apih_nota_eliminar', { p_id: n.id }, 'Nota eliminada').then(() => render()); }, 'Eliminar', true);
   };
   Acts.intedit = d => {
     const n = (St.notas || []).find(x => x.id === d.id); if (!n || !puedeGobernar() || !(esMia(n) || esAdmin())) return NO_PERM('Solo quien la escribió o el administrador puede editarla');
     Modal.open({ title: 'Editar nota interna', body: `<div class="v22-f"><textarea id="v22-intx">${esc(n.texto)}</textarea></div>`, footer: `<button class="btn" data-act="mclose">Cancelar</button><button class="btn pri" data-act="intsave" data-id="${esc(n.id)}">Guardar</button>` });
   };
-  Acts.intsave = d => { const n = (St.notas || []).find(x => x.id === d.id), t = (sr('#v22-intx') || {}).value; if (!n || !t || !t.trim()) return toast('La nota no puede quedar vacía', 'err'); n.texto = t.trim(); n.edit = true; marcar(n, false); save(); Modal.close(); render(); };
+  Acts.intsave = d => { const n = (St.notas || []).find(x => x.id === d.id), t = (sr('#v22-intx') || {}).value; if (!n || !t || !t.trim()) return toast('La nota no puede quedar vacía', 'err'); (0, ENLACES.cmdServidor)('apih_nota_guardar', { p_id: n.id, p_datos: { texto: t.trim() } }, null, true).then(r => { if (r === null) return; Modal.close(); render(); }); };
   function secNota(i) {
     const ns = notasVis().filter(n => n.ini === i.id && n.estado !== 'Abordado'), gob = puedeGobernar();
     if (!ns.length) return [0, V.emptyRich({ ic: 'comment', title: 'Sin comentarios pendientes', line: 'Si ves algo que corregir o aclarar, déjalo aquí: lo verá el área y un administrador lo abordará.', p: ['Dejar un comentario', 'notanew', {}, 'comment'] })];
@@ -292,7 +289,7 @@ import { GUIA, presLayout } from './09-presentaciones.js';
     const strip = `<section class="pa-fase" aria-label="Etapa"><div class="pa-seg">${FS.map((f, k) => `<div><i class="${k < idx ? 'd' : k === idx ? 'c' : ''}"></i><span class="${k === idx ? 'on' : ''}">${k < idx ? '✓ ' : ''}${esc(f)}${k === idx ? ' · actual' : ''}</span></div>`).join('')}</div><div class="pa-go">${to && !fin ? `<span>Para pasar a <b>${esc(to)}</b>: <b>${gok} de ${g.length}</b> condiciones</span>` : ''}${fin ? '' : `<span class="edit-only">${btn('Cambiar etapa', 'etapa', { d: { id: i.id }, ic: 'chev' })}</span>`}</div></section>`;
     if (PR) return strip;
     const av = Math.round(+i.avance || 0), pl = Math.round(esperado(i)), dv = desv(i), fc = forecast(i), pres = +i.presupuesto || 0, gas = i.gastado == null || i.gastado === '' ? null : +i.gastado, gp = pres > 0 && gas != null && isFinite(gas) ? Math.round(gas / pres * 100) : null;
-    const um = +cfgI(i, 'umbralCritico') || 15, rs = riesgosDe(i.id).filter(riesgoAbierto), rk = rs.filter(riesgoCritico), rks = rk.filter(r => !String(r.mit || '').trim());
+    const um = +((CALC.ini[i.id] || {}).umbral) || +St.cfg.umbralCritico, rs = riesgosDe(i.id).filter(riesgoAbierto), rk = rs.filter(riesgoCritico), rks = rk.filter(r => !String(r.mit || '').trim());
     const kp = (t, v, sub, bad, extra) => `<div class="pa-k"><span class="pa-kt">${t}</span><div class="pa-kv"><b>${v}</b>${sub ? `<span class="${bad ? 'bad-t' : 'mut'}">${sub}</span>` : ''}</div>${extra || ''}</div>`;
     const cifras = `<section class="pa-ks" aria-label="Cifras">${kp('Avance', av + ' %', 'plan ' + pl + ' %', false, `<div class="pa-bar"><i style="width:${Math.max(0, Math.min(100, av))}%"></i><u style="left:${Math.max(0, Math.min(100, pl))}%"></u></div>`)}${kp('Fin proyectado', fc ? fmtD(fc) : '—', dv > 0 ? '+' + dv + ' d' : 'en plazo', dv > 0, i.finPlan ? `<span class="mut pa-ks2">Plan: ${fmtD(i.finPlan)}</span>` : '')}${kp('Gasto', gp != null ? gp + ' %' : '—', gp != null ? fmtMon(gas, monOf(i)) + ' de ' + fmtMon(pres, monOf(i)) : '', false, gp != null && gp > av + 10 ? '<span class="bad-t pa-ks2">Por encima del avance</span>' : '')}${kp('Riesgos críticos', String(rk.length), 'de ' + rs.length + ' abiertos', false, rks.length ? '<span class="bad-t pa-ks2">' + rks.length + ' sin mitigación</span>' : '')}</section>`;
     const hs = hitosDe(i.id).filter(h => !h.completado).sort(by('fecha')).slice(0, 4), edit = !soloLectura() && puedeEditarIni(i);
@@ -488,7 +485,7 @@ import { GUIA, presLayout } from './09-presentaciones.js';
     if (u0 && !u0.classList.contains('v22-usrw') && AuthService.provider !== 'none' && AuthService.user()) {
       const nm = St.cfg.usuario, em = AuthService.user().email;
       u0.outerHTML = `<div class="popw v22-usrw"><button class="v22-usr" data-act="pop" data-id="pop-usr" aria-haspopup="menu" aria-label="Mi cuenta">${avatar(nm, 30)}<span><b>${esc(nm)}</b><small>${esc((St.cfg.cargo || '').split('·')[0])}</small></span><span class="chv">${icon('chevd', 13)}</span></button>
-        <div class="pop v22-pop usr-m" id="pop-usr" style="right:0"><div class="pop-h"><b>${esc(nm)}</b><small>${esc(em)}</small></div><button data-act="sbout">${icon('user', 15)} Cerrar sesión</button></div></div>`;
+        <div class="pop v22-pop usr-m" id="pop-usr" style="right:0"><div class="pop-h"><b>${esc(nm)}</b><small>${esc(em)}</small></div>${(Sesion.menuExtra && Sesion.menuExtra()) || ''}<button data-act="sbout">${icon('user', 15)} Cerrar sesión</button></div></div>`;
     }
     if (UI.view === 'ficha') $('#app').classList.toggle('nopanel', !UI.panel || !UI.sel);
   };
@@ -726,7 +723,7 @@ import { GUIA, presLayout } from './09-presentaciones.js';
     if (!seen && !document.getElementById('sb-login') && !AuthService.needsLogin) setTimeout(() => { if (!document.getElementById('modal')) Acts.tour(); }, 600);
   };
 
-  /* El acceso (Microsoft Entra ID) vive en 02-datos.js: Sesion, PantallaAcceso y AuthService. No hay contraseñas propias. */
+  /* El acceso (pantalla de ingreso, sesión y sus acciones) es propio del ambiente: vive en 01t-transporte.js y 10b-acceso.js. */
 
   /* ======================= Mi cocina: misión guiada ======================= */
 

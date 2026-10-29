@@ -1,0 +1,149 @@
+# Plantilla de despliegue de un ambiente (Dev y Producción usan EXACTAMENTE los mismos pasos; solo cambian los parámetros).
+# Promueve los artefactos construidos una sola vez en la etapa Construir: `apih` (fuentes verificadas) y `apih-imagen` (imagen de la API ya construida).
+# Nada se reconstruye aquí: la imagen se carga desde el artefacto, se sube al ACR del ambiente y se verifica que el id coincide con el construido.
+parameters:
+  - name: ambiente          # dev | prod
+    type: string
+  - name: grupoVariables    # grupo de variables de Azure DevOps del ambiente
+    type: string
+  - name: ambienteAzdo      # ambiente de Azure DevOps (aquí se configuran los aprobadores)
+    type: string
+  - name: redPrivada
+    type: boolean
+    default: false
+  - name: waf
+    type: boolean
+    default: false
+
+jobs:
+  # 1) Plan: se publica el plan exacto que se aplicará (y su texto, para revisarlo antes de aprobar).
+  - job: plan_${{ parameters.ambiente }}
+    displayName: Terraform plan (${{ parameters.ambiente }})
+    pool: { vmImage: ubuntu-latest }
+    variables:
+      - group: ${{ parameters.grupoVariables }}
+    steps:
+      - download: current
+        artifact: apih
+      - template: instalar-tofu.yml
+      - task: AzureCLI@2
+        displayName: tofu init y plan
+        inputs:
+          azureSubscription: $(AZURE_SUBSCRIPTION)
+          scriptType: bash
+          addSpnToEnvironment: true
+          scriptLocation: inlineScript
+          workingDirectory: $(Pipeline.Workspace)/apih/infra/terraform
+          inlineScript: |
+            export ARM_USE_OIDC=true ARM_CLIENT_ID=$servicePrincipalId ARM_OIDC_TOKEN=$idToken ARM_TENANT_ID=$tenantId
+            tofu init -input=false -backend-config="resource_group_name=$(TF_STATE_RG)" -backend-config="storage_account_name=$(TF_STATE_SA)" \
+              -backend-config="container_name=$(TF_STATE_CONTAINER)" -backend-config="key=$(TF_STATE_KEY)" -backend-config="use_azuread_auth=true"
+            tofu plan -input=false -out=plan.tfplan \
+              -var "subscription_id=$(AZURE_SUBSCRIPTION_ID)" -var "tenant_id=$(TENANT_ID)" -var "entorno=${{ parameters.ambiente }}" \
+              -var "sql_admin_object_id=$(SQL_ADMIN_OBJECT_ID)" -var "sql_admin_nombre=$(SQL_ADMIN_NOMBRE)" -var "grupo_bi=$(SQL_GRUPO_BI)" \
+              -var "red_privada=${{ lower(parameters.redPrivada) }}" -var "waf=${{ lower(parameters.waf) }}"
+            tofu show -no-color plan.tfplan > plan.txt
+            mkdir -p $(Build.ArtifactStagingDirectory)/plan
+            cp plan.tfplan plan.txt $(Build.ArtifactStagingDirectory)/plan/
+      - publish: $(Build.ArtifactStagingDirectory)/plan
+        artifact: plan-${{ parameters.ambiente }}
+
+  # 2) Infraestructura: aplica el plan publicado, no uno nuevo. El ambiente de Azure DevOps exige aprobación antes de este paso.
+  - deployment: infra_${{ parameters.ambiente }}
+    displayName: Terraform apply (${{ parameters.ambiente }})
+    dependsOn: plan_${{ parameters.ambiente }}
+    environment: ${{ parameters.ambienteAzdo }}
+    pool: { vmImage: ubuntu-latest }
+    variables:
+      - group: ${{ parameters.grupoVariables }}
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - download: current
+              artifact: apih
+            - download: current
+              artifact: plan-${{ parameters.ambiente }}
+            - template: instalar-tofu.yml
+            - task: AzureCLI@2
+              displayName: tofu apply del plan aprobado
+              inputs:
+                azureSubscription: $(AZURE_SUBSCRIPTION)
+                scriptType: bash
+                addSpnToEnvironment: true
+                scriptLocation: inlineScript
+                workingDirectory: $(Pipeline.Workspace)/apih/infra/terraform
+                inlineScript: |
+                  export ARM_USE_OIDC=true ARM_CLIENT_ID=$servicePrincipalId ARM_OIDC_TOKEN=$idToken ARM_TENANT_ID=$tenantId
+                  tofu init -input=false -backend-config="resource_group_name=$(TF_STATE_RG)" -backend-config="storage_account_name=$(TF_STATE_SA)" \
+                    -backend-config="container_name=$(TF_STATE_CONTAINER)" -backend-config="key=$(TF_STATE_KEY)" -backend-config="use_azuread_auth=true"
+                  tofu apply -input=false $(Pipeline.Workspace)/plan-${{ parameters.ambiente }}/plan.tfplan
+                  mkdir -p $(Build.ArtifactStagingDirectory)/salidas
+                  tofu output -json > $(Build.ArtifactStagingDirectory)/salidas/salidas.json
+            - publish: $(Build.ArtifactStagingDirectory)/salidas
+              artifact: salidas-${{ parameters.ambiente }}
+
+  # 3) Aplicación: migraciones hacia adelante, promoción de la imagen construida, SPA y sondas.
+  - deployment: app_${{ parameters.ambiente }}
+    displayName: Migraciones, API y SPA (${{ parameters.ambiente }})
+    dependsOn: infra_${{ parameters.ambiente }}
+    environment: ${{ parameters.ambienteAzdo }}
+    pool: { vmImage: ubuntu-latest }
+    variables:
+      - group: ${{ parameters.grupoVariables }}
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+            - download: current
+              artifact: apih
+            - download: current
+              artifact: apih-imagen
+            - download: current
+              artifact: salidas-${{ parameters.ambiente }}
+            - task: NodeTool@0
+              inputs: { versionSpec: $(nodeVersion) }
+            - task: AzureCLI@2
+              displayName: Migraciones de base de datos (solo hacia adelante)
+              inputs:
+                azureSubscription: $(AZURE_SUBSCRIPTION)
+                scriptType: bash
+                scriptLocation: inlineScript
+                workingDirectory: $(Pipeline.Workspace)/apih
+                inlineScript: |
+                  O=$(Pipeline.Workspace)/salidas-${{ parameters.ambiente }}/salidas.json
+                  npm ci --omit=dev --prefix api
+                  node tools/migrar.mjs --servidor "$(jq -r .sql_servidor.value $O)" --base "$(jq -r .sql_base.value $O)" \
+                    --var IDENTIDAD_API="$(jq -r .identidad_api_nombre.value $O)" --var GRUPO_BI="$(SQL_GRUPO_BI)"
+            - task: AzureCLI@2
+              displayName: Promover la imagen construida (sin reconstruir) y actualizar la Container App
+              inputs:
+                azureSubscription: $(AZURE_SUBSCRIPTION)
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  O=$(Pipeline.Workspace)/salidas-${{ parameters.ambiente }}/salidas.json
+                  ACR=$(jq -r .acr_servidor.value $O)
+                  ID_CONSTRUIDO=$(cat $(Pipeline.Workspace)/apih-imagen/imagen-id.txt)
+                  docker load -i $(Pipeline.Workspace)/apih-imagen/apih-api.tar
+                  ID_CARGADO=$(docker image inspect --format '{{.Id}}' $(imagen):$(Build.BuildId))
+                  [ "$ID_CONSTRUIDO" = "$ID_CARGADO" ] || { echo "La imagen cargada ($ID_CARGADO) no es la construida ($ID_CONSTRUIDO)"; exit 1; }
+                  az acr login -n "${ACR%%.*}"
+                  docker tag $(imagen):$(Build.BuildId) "$ACR/$(imagen):$(Build.BuildId)"
+                  docker push "$ACR/$(imagen):$(Build.BuildId)"
+                  az containerapp update -n "$(jq -r .container_app.value $O)" -g "$(jq -r .resource_group.value $O)" --image "$ACR/$(imagen):$(Build.BuildId)"
+                  echo "Imagen desplegada: $ACR/$(imagen):$(Build.BuildId) ($ID_CARGADO)"
+            - script: |
+                set -euo pipefail
+                cd $(Pipeline.Workspace)/apih
+                O=$(Pipeline.Workspace)/salidas-${{ parameters.ambiente }}/salidas.json
+                export APIH_TENANT_ID=$(jq -r .entra_tenant_id.value $O) APIH_SPA_CLIENT_ID=$(jq -r .entra_spa_client_id.value $O) \
+                       APIH_API_SCOPE=$(jq -r .entra_api_scope.value $O) APIH_API_URL=$(jq -r .api_url.value $O) APIH_SPA_URL=$(jq -r .spa_url.value $O)
+                node tools/config-web.mjs --salida dist/web
+                npx --yes @azure/static-web-apps-cli@$(swaCliVersion) deploy dist/web --deployment-token "$(jq -r .spa_deploy_token.value $O)"
+                TEAMS_APP_ID=$(TEAMS_APP_ID) node tools/teams-paquete.mjs --salida dist/apih-teams.zip
+                curl -fsS "$APIH_API_URL/salud" && curl -fsS "$APIH_API_URL/listo"
+              displayName: Publicar la SPA, armar el paquete de Teams y verificar /salud y /listo
+            - publish: $(Pipeline.Workspace)/apih/dist/apih-teams.zip
+              artifact: apih-teams-${{ parameters.ambiente }}

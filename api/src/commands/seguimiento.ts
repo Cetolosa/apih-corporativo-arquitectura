@@ -56,7 +56,7 @@ const TIPS = ['Completa a tiempo la primera fase del proyecto (o su primer hito,
 export async function mantener(ctx: Ctx): Promise<Obj> {
   const hoy = await ctx.hoy(), cfg = await ctx.cfg(), per = await ctx.perfil();
   if (!per || (await ctx.soloLectura())) return { escaladas: 0, estrellas: [] };
-  const ee = T(cfg, 'decEscalaDias'), esc = ee === null || ee === '' || isNaN(Number(ee)) ? 7 : Math.round(Number(ee));
+  const esc = Math.round(await ctx.cfgNum('decEscalaDias'));
   let nesc = 0; const est: Obj[] = [];
   return conInterno(ctx, async () => {
     if (per.rol === 'admin') {

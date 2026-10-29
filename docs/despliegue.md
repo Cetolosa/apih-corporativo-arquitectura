@@ -96,6 +96,27 @@ abre la SPA; el inicio de sesión usa la ventana de autenticación de Teams.
 - [ ] Alertas en Log Analytics (5xx, latencia, fallos de `/listo`).
 - [ ] Plan de reversión: imagen anterior de la API (`az containerapp update --image …:<anterior>`) y restauración de punto en el tiempo de SQL.
 
+## Pipeline (Azure DevOps · repositorio `ar-az-apih`)
+
+`azure-pipelines.yml` define la etapa **Construir** (API: tipos, pruebas con JUnit y cobertura, contrato OpenAPI; calidad: términos vetados, `lint-front`, migraciones; e2e; Terraform fmt/validate) y dos artefactos que se construyen **una sola vez**:
+
+- `apih`: fuentes verificadas (API, SPA, migraciones, Terraform, herramientas).
+- `apih-imagen`: la imagen de la API (`docker save`) con su id (`imagen-id.txt`).
+
+Luego **Dev** y **Producción** usan la misma plantilla (`pipelines/desplegar.yml`), solo cambian los parámetros (`red_privada` y `waf` en producción):
+
+1. **Plan**: `tofu plan` con las variables del grupo del ambiente (sin archivos `.tfvars` de ejemplo); publica `plan.tfplan` y `plan.txt` para revisarlo.
+2. **Apply**: el ambiente de Azure DevOps pide aprobación y aplica **ese mismo plan**.
+3. **Aplicación**: migraciones hacia adelante → la imagen se carga desde el artefacto, se verifica que su id es el construido, se sube al ACR y se actualiza la Container App (no hay `docker build` ni `az acr build` en el despliegue) → SPA (con la configuración del ambiente), paquete de Teams y sondas `/salud` y `/listo`.
+
+Para activarlo, TI debe crear:
+1. Una *service connection* de Azure (`AZURE_SUBSCRIPTION`) con federación de identidad.
+2. Grupos de variables `apih-dev` y `apih-prod` con: `AZURE_SUBSCRIPTION`, `AZURE_SUBSCRIPTION_ID`, `TENANT_ID`, `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`, `TF_STATE_KEY`, `SQL_ADMIN_OBJECT_ID`, `SQL_ADMIN_NOMBRE`, `SQL_GRUPO_BI`, `TEAMS_APP_ID`.
+3. Ambientes `apih-dev` y `apih-prod` con aprobadores (Arquitectura, Seguridad, dueño del servicio). La aprobación llega después del plan y antes del apply.
+4. La cuenta de almacenamiento del estado remoto de Terraform.
+
+La etapa de Producción solo corre desde `main` y tras Dev; no debe aprobarse hasta cerrar la revisión de Arquitectura, el pentest y QA. **Nada de esto se ha ejecutado en Azure DevOps**: la primera corrida en dev validará la sintaxis de la plantilla, la federación y el flujo de la imagen.
+
 ## Reversión
 
 - API: volver a la imagen anterior. SPA: volver a publicar el paquete anterior. Datos: restauración a un punto en el tiempo de Azure SQL; las migraciones son hacia adelante (para deshacer una, se agrega una nueva).

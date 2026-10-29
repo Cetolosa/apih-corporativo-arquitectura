@@ -1,4 +1,5 @@
 /* Contrato OpenAPI 3.1, generado desde el registro de comandos (siempre al día con el código). */
+import { esquemaDe } from './esquemas.js';
 import { COMANDOS } from '../commands/index.js';
 
 export function openapi(): Record<string, unknown> {
@@ -14,7 +15,7 @@ export function openapi(): Record<string, unknown> {
     '/api/v1/auditoria': { get: { summary: 'Historial de cambios (solo Administra)', security: seg, responses: { 200: { description: 'auditoría' }, 403: err } } },
   };
   for (const [n, def] of Object.entries(COMANDOS).sort(([a], [b]) => (a < b ? -1 : 1)))
-    paths[`/api/v1/comandos/${n}`] = { post: { summary: `Comando ${n}`, description: def.escribe ? 'Escribe datos (transacción exclusiva).' : 'Solo lectura.', security: seg, requestBody: { content: { 'application/json': { schema: { type: 'object', description: 'Argumentos p_* del comando' } } } }, responses: { 200: { description: 'resultado' }, 400: err, 403: err, 404: err, 409: err } } };
+    paths[`/api/v1/comandos/${n}`] = { post: { summary: `Comando ${n}`, description: def.escribe ? 'Escribe datos (transacción exclusiva).' : 'Solo lectura.', security: seg, requestBody: { content: { 'application/json': { schema: esquemaDe(n) ?? { type: 'object' } } } }, responses: { 200: { description: 'resultado' }, 400: err, 403: err, 404: err, 409: err } } };
   return {
     openapi: '3.1.0',
     info: { title: 'APIH Corporativo · API', version: '1.0.0', description: 'Tres capas: SPA (Entra ID, Teams) → esta API → Azure SQL. La autorización por rol, área y monto se resuelve aquí.' },

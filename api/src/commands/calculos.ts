@@ -138,8 +138,7 @@ const sumaMes = (s: string, n: number): string => { const d = new Date(s + 'T00:
 /** apih_capacidad */
 export async function capacidad(ctx: Ctx, c: Obj): Promise<Obj> {
   const hoy = await ctx.hoy(), cfg = await ctx.cfg();
-  const cm = T(cfg, 'capacidadMax');
-  const capmax = Math.max(1, Math.round(cm === null || cm === '' || isNaN(Number(cm)) ? 5 : Number(cm)));
+  const capmax = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
   const m0 = hoy.slice(0, 8) + '01';
   const meses = Array.from({ length: 12 }, (_, k) => ({ s: sumaMes(m0, k), e: iso(dia(sumaMes(m0, k + 1)) - 1) }));
   const capp = isObj(cfg.capPers) ? cfg.capPers : {};

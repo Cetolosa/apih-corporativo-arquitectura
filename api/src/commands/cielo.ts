@@ -1,7 +1,7 @@
 /* «Cielo» (tenedores semanales, rachas e insignias) y «Siguientes pasos»: apih_cielo*, apih_pasos. */
 import { T, arr, num, vacio, cut, isObj, rnd, type Obj } from '../lib/j.js';
 import { dia, iso, fechaDe, fzd } from '../lib/fecha.js';
-import { Ctx, jd } from '../domain/ctx.js';
+import { CFG_DEF, Ctx, jd } from '../domain/ctx.js';
 import { vis, en } from '../domain/lectura.js';
 import { calculosBase } from './calculos.js';
 import { cat } from './hallazgos.js';
@@ -189,7 +189,7 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
   const ucfg = jd(await ctx.uow.row('APIH_Config', 'cfgU:' + mail));
   const fijo = T(isObj(cfg.fijos) ? cfg.fijos : {}, 'cieloMeta') ?? '';
   const uv = ucfg && isObj(ucfg.v) && isObj(ucfg.v.cfg) ? ucfg.v.cfg.cieloMeta : undefined;
-  const meta = (['', '0', 'false'].includes(fijo) && typeof uv === 'number' ? uv : null) ?? (num(cfg, 'cieloMeta') || null) ?? 80;
+  const meta = (['', '0', 'false'].includes(fijo) && typeof uv === 'number' ? uv : null) ?? (num(cfg, 'cieloMeta') || null) ?? CFG_DEF.cieloMeta;
   let on = 0, off = 0;
   for (const v of Object.values(proy)) for (const q of ['dia', 'hit', 'cmp', 'rsk', 'gob']) { if (v.st[q] === 'on') on++; if (v.st[q] === 'off') off++; }
   const pct = on + off > 0 ? rnd(on / (on + off) * 100) : 0;
@@ -218,5 +218,14 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
     ins = { p1: it(total, 1), r4: it(racha, 4), cs: it(cs, 4), av: it(aviso, 1), cu: it(cump, 10), ci: it(cierres, 1), bv: it(sem, 8), m1: it(ms1, 1), m3: it(ms3, 1), eq: { v: pct >= meta ? 1 : 0, of: 1, ok: pct >= meta } };
   }
   const pas = await pasos(ctx, calc, cx, M, proy, hoy);
-  return { W: w0, proy, hist, personas: per, impecables: imp, pasos: pas, yo: { nombre: me, meta, pct, insignias: me !== null ? ins : {} } };
+  /* Importancia base (0–100) de cada paso: urgencia + cercanía de la fecha + criticidad. La persona suma luego su ajuste personal. */
+  const baseImp = (u: number, f: string | null | undefined, tipo: string): number => { const d = f ? dia(hoy) - dia(f) : 0; return [75, 50, 25][u] + (d > 0 ? 8 + Math.min(7, d) : Math.max(0, 7 + d)) + (/cr[ií]tico|vencido/i.test(tipo) ? 10 : 0); };
+  for (const L of Object.values(pas)) for (const p of L as Obj[]) p.base = baseImp(p.u, p.f, String(p.tipo ?? ''));
+  /* Pendientes personales (viven en las preferencias de la persona): también los ordena el servidor */
+  const sem = ucfg && isObj(ucfg.v) && isObj(ucfg.v.sem) ? ucfg.v.sem : {};
+  const tareas = arr(sem.t).filter((t: any) => isObj(t) && !t.hecha).map((t: any) => {
+    const f = typeof t.f === 'string' && t.f !== '' ? t.f : null, u = f ? (f <= hoy ? 0 : dia(f) - dia(hoy) <= 7 ? 1 : 2) : 2;
+    return { k: 'T:' + t.id, u, tipo: t.cat, t: t.t, por: f ? (f < hoy ? 'Venció el ' : 'Fecha: ') + fzd(f, hoy) + '.' : 'Sin fecha.', prot: 'Tu lista personal', btn: 'Marcar hecho', act: 'tareahecha', d: { id: t.id }, f: f ?? '9999-12-31', tarea: t, base: baseImp(u, f, String(t.cat ?? '')) };
+  });
+  return { W: w0, proy, hist, personas: per, impecables: imp, pasos: pas, tareas, yo: { nombre: me, meta, pct, insignias: me !== null ? ins : {} } };
 }

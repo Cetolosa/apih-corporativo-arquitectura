@@ -1,6 +1,6 @@
 /* Identidad, perfiles y «Ver como» (apih_contexto, apih_usuarios, apih_guardar_usuario, apih_desactivar_usuario, apih_ver_como, apih_solicitar_acceso, apih_personas). */
 import { T, arr, deny, err, isArr, isObj, noExiste, txt, type Obj } from '../lib/j.js';
-import { Ctx, areas, restringido } from '../domain/ctx.js';
+import { CFG_DEF, Ctx, areas, restringido } from '../domain/ctx.js';
 import { cmdEscritura, cmdLectura, bool } from './tipos.js';
 import type { Perfil } from '../store/types.js';
 
@@ -38,6 +38,8 @@ export async function contexto(ctx: Ctx): Promise<Obj | null> {
 const soloAdmin = async (ctx: Ctx) => { if ((await ctx.rol()) !== 'admin') deny('solo Administra gestiona usuarios'); };
 
 export const acceso = {
+  /** Valores por defecto de los parámetros de negocio (única fuente) */
+  apih_defaults: cmdLectura(async () => ({ ...CFG_DEF })),
   apih_contexto: cmdLectura(async ctx => contexto(ctx)),
 
   apih_usuarios: cmdLectura(async ctx => {

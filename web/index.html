@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- CSP: limita a dónde puede conectarse la app (impide enviar datos o tokens a un servidor ajeno), bloquea plugins, <base> y formularios externos -->
 <!-- connect-src: la API de APIH (mismo origen o el dominio configurado en apih-config.js) y el inicio de sesión de Microsoft. Si la API vive en otro dominio, agregarlo aquí en el despliegue. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://login.microsoftonline.com https://res.cdn.office.net;  object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; style-src-elem 'self'; style-src-attr 'none'; img-src 'self' blob: data:; font-src 'self'; connect-src 'self' https://login.microsoftonline.com https://res.cdn.office.net;  object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'">
 
 <title>APIH · Aramark Portfolio Intelligence Hub</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230F6CBD'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Segoe UI,Arial' font-weight='800' fill='white' text-anchor='middle'%3EA%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/mejoras.css">
 <link rel="stylesheet" href="css/extensiones.css">

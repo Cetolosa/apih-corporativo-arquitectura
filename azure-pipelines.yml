@@ -1,0 +1,137 @@
+# APIH Corporativo · Azure DevOps (repositorio ar-az-apih)
+# Construye una sola vez (fuentes verificadas + imagen de la API), prueba y promueve esos mismos artefactos a dev y a producción
+# con la plantilla pipelines/desplegar.yml: no se reconstruye nada durante el despliegue.
+# Variables esperadas en cada grupo de variables (apih-dev, apih-prod; ver docs/despliegue.md §Pipeline):
+#   AZURE_SUBSCRIPTION (service connection), AZURE_SUBSCRIPTION_ID, TENANT_ID, TF_STATE_RG, TF_STATE_SA, TF_STATE_CONTAINER, TF_STATE_KEY,
+#   SQL_ADMIN_OBJECT_ID, SQL_ADMIN_NOMBRE, SQL_GRUPO_BI, TEAMS_APP_ID
+# Ambientes de Azure DevOps con aprobación manual: apih-dev, apih-prod (la aprobación llega después del plan y antes del apply).
+trigger:
+  branches:
+    include: [main, develop, release/*]
+pr:
+  branches:
+    include: [main, develop]
+
+variables:
+  nodeVersion: '22.x'
+  tofuVersion: '1.8.5'
+  imagen: 'apih-api'
+  swaCliVersion: '2.1.0'
+
+stages:
+  - stage: Construir
+    displayName: Construir y probar
+    jobs:
+      - job: api
+        displayName: API · tipos, pruebas y cobertura
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: $(nodeVersion) }
+          - script: npm ci
+            workingDirectory: api
+            displayName: Instalar dependencias (npm ci, con lockfile)
+          - script: npm run typecheck
+            workingDirectory: api
+          - script: npm run test:ci
+            workingDirectory: api
+            displayName: Pruebas de la API (JUnit + cobertura)
+          - script: |
+              npm run openapi
+              git diff --exit-code ../docs/openapi.json
+            workingDirectory: api
+            displayName: Contrato OpenAPI al día
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs: { testResultsFormat: JUnit, testResultsFiles: test-results/api-junit.xml, testRunTitle: API }
+          - task: PublishCodeCoverageResults@2
+            condition: succeededOrFailed()
+            inputs: { summaryFileLocation: test-results/cobertura/cobertura-coverage.xml }
+
+      - job: calidad
+        displayName: Calidad · reglas únicas, términos vetados, migraciones
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: $(nodeVersion) }
+          - script: node tools/lint-terminos.mjs
+            displayName: Términos vetados
+          - script: node tools/lint-front.mjs
+            displayName: Sin lógica de negocio en la SPA
+          - script: node tools/migrar.mjs --seco
+            displayName: Migraciones (orden y huellas)
+
+      - job: e2e
+        displayName: SPA + API · extremo a extremo (Playwright)
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: $(nodeVersion) }
+          - script: |
+              npm ci
+              npm ci --prefix api
+              npx playwright install --with-deps chromium
+            displayName: Instalar
+          - script: node tools/correr-e2e.mjs
+            displayName: Pruebas e2e
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs: { testResultsFormat: JUnit, testResultsFiles: test-results/e2e-junit.xml, testRunTitle: e2e }
+
+      - job: infra
+        displayName: Terraform · formato y validación
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - template: pipelines/instalar-tofu.yml
+          - script: |
+              tofu fmt -check -recursive
+              tofu init -backend=false -input=false
+              tofu validate
+            workingDirectory: infra/terraform
+
+      - job: imagen
+        displayName: Construir la imagen de la API (una sola vez)
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - script: |
+              set -euo pipefail
+              docker build -t $(imagen):$(Build.BuildId) api
+              mkdir -p $(Build.ArtifactStagingDirectory)/imagen
+              docker image inspect --format '{{.Id}}' $(imagen):$(Build.BuildId) > $(Build.ArtifactStagingDirectory)/imagen/imagen-id.txt
+              docker save $(imagen):$(Build.BuildId) -o $(Build.ArtifactStagingDirectory)/imagen/apih-api.tar
+            displayName: docker build y guardar como artefacto (con su id)
+          - publish: $(Build.ArtifactStagingDirectory)/imagen
+            artifact: apih-imagen
+
+      - job: artefacto
+        displayName: Empaquetar el artefacto único
+        dependsOn: [api, calidad, e2e, infra, imagen]
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: $(nodeVersion) }
+          - script: |
+              mkdir -p $(Build.ArtifactStagingDirectory)/apih
+              cp -r api web db infra tools docs pipelines package.json package-lock.json $(Build.ArtifactStagingDirectory)/apih/
+              rm -rf $(Build.ArtifactStagingDirectory)/apih/api/node_modules
+            displayName: Reunir fuentes verificadas (migraciones, Terraform y SPA se despliegan desde este mismo artefacto)
+          - task: PublishPipelineArtifact@1
+            inputs: { targetPath: $(Build.ArtifactStagingDirectory)/apih, artifact: apih }
+
+  - stage: Dev
+    displayName: Desplegar en dev
+    dependsOn: Construir
+    condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/develop'))
+    jobs:
+      - template: pipelines/desplegar.yml
+        parameters: { ambiente: dev, grupoVariables: apih-dev, ambienteAzdo: apih-dev, redPrivada: false, waf: false }
+
+  - stage: Produccion
+    displayName: Desplegar en producción (27-11)
+    dependsOn: Dev
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+    jobs:
+      # Mismos pasos que Dev; el ambiente apih-prod debe tener aprobadores (Arquitectura, Seguridad, dueño del servicio).
+      # Requisitos previos de producción: Arquitectura aprobada, pentest cerrado y QA validado (docs/checklist-ti.md, P2, P3, P8).
+      - template: pipelines/desplegar.yml
+        parameters: { ambiente: prod, grupoVariables: apih-prod, ambienteAzdo: apih-prod, redPrivada: true, waf: true }
