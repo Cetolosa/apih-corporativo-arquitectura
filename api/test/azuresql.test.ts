@@ -1,4 +1,4 @@
-/* V3 · adaptador Azure SQL con un `mssql` simulado: transacciones, bloqueo de aplicación, rollback, serialización y mapeo de filas.
+/* V3 · adaptador Azure SQL con un doble de prueba de `mssql`: transacciones, bloqueo de aplicación, rollback, serialización y mapeo de filas.
    No prueba SQL real (eso lo hace test/azuresql.integ.test.ts contra una base de verdad); prueba el control de flujo del adaptador. */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
@@ -16,7 +16,7 @@ vi.mock('mssql', () => {
     async query(t: string) {
       h.log.push(`${this.tx ? 'tx' : 'pool'}:${t.replace(/\s+/g, ' ').trim().slice(0, 60)}`);
       if (h.pausa && /sp_getapplock/.test(t) === false && /FIN_PAUSA/.test(t)) await h.pausa;
-      if (h.falla && h.falla.test(t)) throw new Error('fallo simulado');
+      if (h.falla && h.falla.test(t)) throw new Error('fallo de prueba');
       if (/sp_getapplock/.test(t)) return { recordset: [{ r: h.lock }] };
       for (const [re, rs] of h.respuestas) if (re.test(t)) return { recordset: rs };
       return { recordset: [] };
@@ -91,7 +91,7 @@ describe('commit', () => {
   });
   it('si una sentencia falla revierte todo y relanza', async () => {
     const b = nuevo(); h.falla = /DELETE FROM apih\.registros/;
-    await expect(b.commit([{ t: 'put', row: fila('H1'), nuevo: true }, { t: 'del', lista: 'APIH_Hitos', id: 'H2' }])).rejects.toThrow('fallo simulado');
+    await expect(b.commit([{ t: 'put', row: fila('H1'), nuevo: true }, { t: 'del', lista: 'APIH_Hitos', id: 'H2' }])).rejects.toThrow('fallo de prueba');
     expect(h.log.slice(-1)).toEqual(['rollback']); expect(h.log).not.toContain('commit');
   });
   it('cubre todos los tipos de cambio en el orden recibido', async () => {
