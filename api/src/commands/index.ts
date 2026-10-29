@@ -13,5 +13,6 @@ import { presentaciones } from './presentaciones.js';
 import { notas } from './notas.js';
 import { trabajoCmd } from './trabajo.js';
 import { metodologia } from './metodologia.js';
+import { ajustes } from './ajustes.js';
 
-export const COMANDOS: Record<string, Def> = { ...acceso, ...ciclo, ...hitos, ...gestion, ...iniciativa, ...comites, ...seguimiento, ...importacion, ...archivo, ...presentaciones, ...notas, ...trabajoCmd, ...metodologia };
+export const COMANDOS: Record<string, Def> = { ...acceso, ...ciclo, ...hitos, ...gestion, ...iniciativa, ...comites, ...seguimiento, ...importacion, ...archivo, ...presentaciones, ...notas, ...trabajoCmd, ...metodologia, ...ajustes };

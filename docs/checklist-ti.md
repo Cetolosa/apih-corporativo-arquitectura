@@ -15,7 +15,7 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 
 | # | Recomendación | Estado | Qué se hizo / evidencia | Falta |
 |---|---|---|---|---|
-| J1 | Separación de responsabilidades (UI / reglas / datos) | 🟡 | La SPA ya no calcula ni decide: umbrales y parámetros por defecto (`apih_defaults`), señales y «mi trabajo» (`apih_trabajo`), importancia base de pasos y pendientes (`apih_cielo`), reglas de presentaciones (`apih_pres_evaluar`/`marcar`/`aplicar_reglas`), notas (`apih_nota_*`) y cascada de fases (`apih_fase_cascada`) viven en la API. Guarda `tools/lint-front.mjs` en CI falla si vuelve a aparecer lógica. | Quedan residuos de presentación en el navegador, listados en la sección D. |
+| J1 | Separación de responsabilidades (UI / reglas / datos) | ✅ | La SPA ya no calcula ni decide: umbrales y parámetros por defecto (`apih_defaults`), señales y «mi trabajo» (`apih_trabajo`), importancia de pasos y pendientes con su ajuste personal y puntaje 0–100 (`apih_cielo`: `base`, `aj`, `pts`; `apih_ajustar_paso`, `apih_guardar_tarea`, `apih_tarea_estado`), reglas de presentaciones (`apih_pres_evaluar`/`marcar`/`aplicar_reglas`), notas (`apih_nota_*`), cascada de fases (`apih_fase_cascada`) y carga de archivo de proyecto (`apih_importar_proyecto`) viven en la API. Los ajustes y preferencias tienen una sola vía de escritura (`apih_guardar_ajuste`: clave permitida, permiso, rangos de umbrales, tamaño); la escritura genérica de `APIH_Config` responde 403. Guarda `tools/lint-front.mjs` en CI falla si vuelve a aparecer lógica. | Lo que queda en el navegador es presentación (sección D). |
 | J2 | Eliminar lógica duplicada: aprobación de propuestas, completar hitos, solicitudes de cambio, reapertura | ✅ | Cada una existe una sola vez, como comando del servidor (`apih_aprobar_propuesta`, `apih_hito_estado`, `apih_solicitar_cambio`/`apih_resolver_cambio`, `apih_reabrir`, `apih_transicion`). La escritura genérica de las 11 listas de dominio responde **403**, así que no hay segunda vía para saltarse la regla. Pruebas: bloque «una sola vía de escritura» en `api/test/http.test.ts`; e2e `aprob-srv`, `cmd-srv`, `ciclo1`. | — |
 | J2b | Eliminar comandos que la UI no usa | ✅ | Se retiraron `apih_compuertas`, `apih_compuertas_aprobar`, `apih_faltan_aprobar`, `apih_faltan_transicion` (sin consumidor; sus funciones siguen como apoyo interno de la transición y de los cálculos). Revisión automática: ningún comando registrado queda sin uso en la SPA, las herramientas o las pruebas. | — |
 | J3 | Integridad transaccional | ✅ ⏳ | Una solicitud = una `UnitOfWork`; si algo falla se revierte todo (`mark`/`rollback`). En Azure SQL, transacción + `sp_getapplock` exclusivo entre instancias. Prueba: `api/test/nucleo.test.ts`. | El adaptador SQL no se ejecutó contra Azure SQL real (⏳ dev). |
@@ -60,14 +60,14 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 | P7 | NIST 800-171 / ISO 27034 (§12, §26.5) | 🟡 | Controles cubiertos: autenticación, mínimo privilegio, auditoría, cifrado en tránsito, sin secretos. | Mapa formal de controles; lo prepara Seguridad. |
 | P8 | Pentest y red privada/WAF en producción (§13) | ❌ | Variables `red_privada`/`waf` listas. | Coordinar el pentest antes del 27-11. |
 
-## D. Residuos honestos (lo que aún no es «cero lógica en el front»)
+## D. Residuos: cerrados o presentación por naturaleza
 
-1. **Ajustes, eventos, presentaciones y plantillas** siguen guardándose por la escritura genérica de `APIH_Config` (son configuración sin reglas de negocio). Las listas de dominio ya no.
-2. **Gating de la interfaz** (`puedeGobernar`, `esMia`): solo oculta botones; el servidor autoriza igual.
-3. **Ajuste personal de importancia**: la suma y el límite 0–100 se hacen en el navegador para mostrar el valor al instante (el servidor entrega la base).
-4. **Filtro de área de pantalla** y **exportación a Excel**: se arman en el navegador con datos ya autorizados por la API.
-5. `fieldsOf` conserva el cálculo de columnas heredadas para la sincronización de ajustes.
-6. **Vista previa de «cargar archivo de proyecto»** (importación de JSON en `06-administracion.js`): valida tipos, rangos, listas de valores y pertenencia, y aplica la regla «riesgo crítico sin mitigación se omite» en el navegador; el servidor valida de nuevo al guardar cada elemento (campos, rangos, permisos), pero no la regla del umbral. Pendiente: comando `apih_importar_proyecto` con simulación.
+1. **Ajustes, eventos, presentaciones y plantillas**: ✅ resuelto. Se guardan solo con `apih_guardar_ajuste`, que valida la clave, el permiso (`cfgU:` solo su dueño o Administra; `cfg`/`ptema` quien gobierna), los rangos de los umbrales, el tipo y el tamaño; la escritura genérica de `APIH_Config` responde 403. Prueba: `api/test/ajustes.test.ts` y e2e `ajuste-srv`.
+2. **Gating de la interfaz** (`puedeGobernar`, `esMia`): presentación. Solo oculta botones; el servidor autoriza igual cada comando.
+3. **Ajuste personal de importancia**: ✅ resuelto. El ajuste (`apih_ajustar_paso`, solo −20/0/15/30) lo guarda el servidor y `apih_cielo` entrega `base`, `aj` y `pts` (0–100); el navegador ya no suma ni acota.
+4. **Filtro de área de pantalla** y **exportación a Excel/PNG/PDF**: presentación. Se arman en el navegador con datos que la API ya autorizó.
+5. `fieldsOf` y el resto de la API de escritura de dominio del transporte: ✅ eliminados (código muerto).
+6. **Vista previa de «cargar archivo de proyecto»**: ✅ resuelto con `apih_importar_proyecto` (simulación y aplicación en el servidor).
 
 ## E. Lo que no se pudo comprobar desde este repositorio
 
