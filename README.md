@@ -11,6 +11,10 @@ Versión corporativa de APIH con la arquitectura de tres capas que pidió TI:
 
 Es la contraparte corporativa del prototipo `apih-prototipo-arquitectura`: mismas funciones, mismos nombres de comando (`apih_*`), misma interfaz.
 
+## Paridad con el Prototipo
+
+Este repositorio y [`apih-prototipo-arquitectura`](https://github.com/Cetolosa/apih-prototipo-arquitectura) son funcionalmente equivalentes. **Todo cambio parte en el Prototipo y se traspasa al Corporativo en la misma entrega**; el CI lo verifica con `node tools/paridad.mjs`. Detalle en [docs/paridad.md](docs/paridad.md).
+
 ## Documentación
 
 - [`docs/checklist-ti.md`](docs/checklist-ti.md) · checklist exhaustivo de la revisión de TI (José Curihuinca, Antonio Vital y política), con estado y lo pendiente.
