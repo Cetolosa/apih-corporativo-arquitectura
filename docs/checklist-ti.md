@@ -5,7 +5,7 @@ Estado al 29-10-2026, sobre la rama `feature/v2-sin-logica-front` (base `825ceb1
 
 **Leyenda.** ✅ Cumple (probado automáticamente en este repositorio) · 🟡 Parcial (se explica qué falta) · ❌ No cumple todavía · ⏳ Construido, solo se puede comprobar en dev con los servicios reales de Azure/Entra · ➖ No aplica a esta arquitectura.
 
-Resumen: de **35 ítems**, ✅ 14 (4 de ellos con validación pendiente en dev) · 🟡 13 · ❌ 6 · ➖ 2. Lo que sigue en ❌ depende de decisiones o acciones de TI (revisión de Arquitectura, QA, SharePoint, comprar vs construir, pentest, red privada/WAF en producción); ninguno es un defecto técnico del código.
+Resumen: de **34 ítems**, ✅ 14 (4 de ellos con validación pendiente en dev) · 🟡 13 · ❌ 5 · ➖ 2. Lo que sigue en ❌ depende de decisiones o acciones de TI (revisión de Arquitectura, QA, SharePoint, pentest, red privada/WAF en producción); ninguno es un defecto técnico del código.
 
 Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit y cobertura), `npm run e2e` (SPA + API reales en navegador), `npm run lint:front` (guarda: sin lógica en la SPA), `npm run lint:terminos`, `npm run db:seco`, `tofu validate`. Todo corre en `azure-pipelines.yml` (y en GitHub Actions como espejo).
 
@@ -58,8 +58,7 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 | P5 | Continuidad Operacional y Plan de Soporte (§16, §27) | 🟡 | `docs/continuidad-operacional.md` y `docs/plan-soporte.md` (borradores completos). | Revisión y firma de TI, datos de contacto y horarios. |
 | P6 | GitFlow y commits (§6, §7) | 🟡 | Ramas `feature/*`, PR por cambio, pipeline con `main`/`develop`/`release/*`. | Creación de `develop` y convención de commits en el repo `ar-az-apih`. |
 | P7 | NIST 800-171 / ISO 27034 (§12, §26.5) | 🟡 | Controles cubiertos: autenticación, mínimo privilegio, auditoría, cifrado en tránsito, sin secretos. | Mapa formal de controles; lo prepara Seguridad. |
-| P8 | Comprar vs construir (§15) | ❌ | — | Decisión de negocio/TI; no es técnica. |
-| P9 | Pentest y red privada/WAF en producción (§13) | ❌ | Variables `red_privada`/`waf` listas. | Coordinar el pentest antes del 27-11. |
+| P8 | Pentest y red privada/WAF en producción (§13) | ❌ | Variables `red_privada`/`waf` listas. | Coordinar el pentest antes del 27-11. |
 
 ## D. Residuos honestos (lo que aún no es «cero lógica en el front»)
 

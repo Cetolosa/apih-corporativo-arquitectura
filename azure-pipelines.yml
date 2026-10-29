@@ -132,6 +132,6 @@ stages:
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       # Mismos pasos que Dev; el ambiente apih-prod debe tener aprobadores (Arquitectura, Seguridad, dueño del servicio).
-      # Requisitos previos de producción: Arquitectura aprobada, pentest cerrado y QA validado (docs/checklist-ti.md, P2, P3, P9).
+      # Requisitos previos de producción: Arquitectura aprobada, pentest cerrado y QA validado (docs/checklist-ti.md, P2, P3, P8).
       - template: pipelines/desplegar.yml
         parameters: { ambiente: prod, grupoVariables: apih-prod, ambienteAzdo: apih-prod, redPrivada: true, waf: true }
