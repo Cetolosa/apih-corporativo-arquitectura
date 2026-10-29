@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const sql = require(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../api/node_modules/mssql'));
+const cargarSql = () => require(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../api/node_modules/mssql'));   // solo se necesita para conectarse (no con --seco)
 
 const a = process.argv.slice(2), arg = (k, d) => { const i = a.indexOf('--' + k); return i >= 0 ? a[i + 1] : d; };
 const vars = {}; a.forEach((x, i) => { if (x === '--var') { const [k, ...v] = a[i + 1].split('='); vars[k] = v.join('='); } });
@@ -19,6 +19,7 @@ const sust = t => t.replace(/\$\(([A-Z_]+)\)/g, (_, k) => { if (!(k in vars)) { 
 const huella = t => createHash('sha256').update(t.replace(/\r\n/g, '\n')).digest('hex');
 
 if (seco) { for (const f of archivos) console.log(f, huella(readFileSync(path.join(dir, f), 'utf8')).slice(0, 12)); process.exit(0); }
+const sql = cargarSql();
 const cfg = { server: arg('servidor'), database: arg('base'), options: { encrypt: true }, requestTimeout: 300000,
   ...(arg('usuario') ? { user: arg('usuario'), password: arg('clave') } : { authentication: { type: 'azure-active-directory-default' } }) };
 const pool = await new sql.ConnectionPool(cfg).connect();

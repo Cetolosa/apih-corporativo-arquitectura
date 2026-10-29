@@ -24,7 +24,8 @@ jobs:
       - name: Contrato OpenAPI al día
         run: |
           npm run openapi
-          git diff --exit-code docs/openapi.json
+          git diff --exit-code ../docs/openapi.json
+        working-directory: api
 
   e2e:
     name: SPA + API · pruebas de extremo a extremo
