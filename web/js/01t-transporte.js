@@ -14,6 +14,10 @@ import { APIH_CONFIG, St, _nrm, esAdminReal } from './01-nucleo.js';
    ==========================================================================
 */
 
+/* Esquema y mapeo de datos: los define 02-datos.js (común) y los entrega al cargar, con usarDatos() */
+let ESQUEMA = {}, MapaDatos = null, DATOS_COL = null;
+export function usarDatos(d) { ({ ESQUEMA, MapaDatos, DATOS_COL } = d); }
+
 export const BACKEND = {
   nombre: 'la API de APIH', etiqueta: 'Servidor seguro · acceso individual',
   modo: c => ((c.auth.provider === 'entra' || c.auth.provider === 'dev') && c.api && typeof c.api.url === 'string' ? 'servidor' : 'demo'),
