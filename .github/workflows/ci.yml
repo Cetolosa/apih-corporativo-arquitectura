@@ -46,6 +46,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with: { name: e2e-junit, path: test-results/ }
 
+  imagen:
+    name: Imagen de la API (docker build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t apih-api:ci api
+      - run: docker image inspect --format '{{.Id}} {{.Config.User}}' apih-api:ci
+
   lint:
     name: Términos vetados y migraciones
     runs-on: ubuntu-latest

@@ -1,0 +1,10 @@
+# Instala OpenTofu en la versión fijada (variable tofuVersion del pipeline) y verifica su suma de comprobación publicada por el proyecto.
+steps:
+  - script: |
+      set -euo pipefail
+      V=$(tofuVersion); B="https://github.com/opentofu/opentofu/releases/download/v${V}"
+      curl -fsSL "$B/tofu_${V}_linux_amd64.zip" -o tofu.zip
+      curl -fsSL "$B/tofu_${V}_SHA256SUMS" -o SHA256SUMS
+      grep " tofu_${V}_linux_amd64.zip\$" SHA256SUMS | sha256sum -c -
+      mkdir -p "$HOME/bin" && unzip -o tofu.zip tofu -d "$HOME/bin" && echo "##vso[task.prependpath]$HOME/bin"
+    displayName: Instalar OpenTofu (versión fija, con suma de comprobación)
