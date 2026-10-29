@@ -3,7 +3,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
-  const st: { log: string[]; lock: number; falla: RegExp | null; respuestas: [RegExp, any[]][]; pausa: Promise<void> | null } = { log: [], lock: 0, falla: null, respuestas: [], pausa: null };
+  const st: { log: string[]; lock: number; falla: RegExp | null; respuestas: [RegExp, any[]][]; pausa: Promise<void> | null; niveles: any[]; fallas: any[] } = { log: [], lock: 0, falla: null, respuestas: [], pausa: null, niveles: [], fallas: [] };
   return st;
 });
 
@@ -17,6 +17,7 @@ vi.mock('mssql', () => {
       h.log.push(`${this.tx ? 'tx' : 'pool'}:${t.replace(/\s+/g, ' ').trim().slice(0, 60)}`);
       if (h.pausa && /sp_getapplock/.test(t) === false && /FIN_PAUSA/.test(t)) await h.pausa;
       if (h.falla && h.falla.test(t)) throw new Error('fallo de prueba');
+      if (/sp_getapplock/.test(t) && h.fallas.length) throw h.fallas.shift();
       if (/sp_getapplock/.test(t)) return { recordset: [{ r: h.lock }] };
       for (const [re, rs] of h.respuestas) if (re.test(t)) return { recordset: rs };
       return { recordset: [] };
@@ -24,7 +25,7 @@ vi.mock('mssql', () => {
   }
   class Transaction {
     constructor(public pool: any) {}
-    async begin() { h.log.push('begin'); }
+    async begin(nivel?: any) { h.niveles.push(nivel); h.log.push('begin'); }
     async commit() { h.log.push('commit'); }
     async rollback() { h.log.push('rollback'); }
   }
@@ -34,16 +35,16 @@ vi.mock('mssql', () => {
     request() { return new Request(); }
     async close() { h.log.push('close'); }
   }
-  const sql = { ConnectionPool, Transaction, Request, NVarChar: tipo('NVarChar'), Int: tipo('Int'), Bit: tipo('Bit'), DateTime2: tipo('DateTime2'), MAX: 'MAX' };
+  const sql = { ConnectionPool, Transaction, Request, NVarChar: tipo('NVarChar'), Int: tipo('Int'), Bit: tipo('Bit'), DateTime2: tipo('DateTime2'), MAX: 'MAX', ISOLATION_LEVEL: { SERIALIZABLE: 'SERIALIZABLE' } };
   return { default: sql };
 });
 
-import { AzureSqlBackend } from '../src/store/azuresql.js';
+import { AzureSqlBackend, esTransitorio } from '../src/store/azuresql.js';
 import type { Row } from '../src/store/types.js';
 
-const nuevo = () => new AzureSqlBackend({ servidor: 's', base: 'b', identidadAdministrada: false, usuario: 'u', clave: 'c' });
+const nuevo = () => new AzureSqlBackend({ servidor: 's', base: 'b', identidadAdministrada: false, usuario: 'u', clave: 'c', esperasMs: [1, 1] });
 const fila = (id: string): Row => ({ lista: 'APIH_Hitos', id, datos: 'p1.{}', actualizado: '2026-10-29T10:00:00.000Z', modificado_por: 'a@x.cl', area: null, propietario: null });
-beforeEach(() => { h.log.length = 0; h.lock = 0; h.falla = null; h.respuestas = []; h.pausa = null; });
+beforeEach(() => { h.log.length = 0; h.lock = 0; h.falla = null; h.respuestas = []; h.pausa = null; h.niveles = []; h.fallas = []; });
 
 describe('exclusivo (sp_getapplock dentro de una transacción)', () => {
   it('abre la transacción, toma el bloqueo exclusivo, ejecuta y confirma', async () => {
@@ -151,5 +152,55 @@ describe('lecturas y utilidades', () => {
     const b = new AzureSqlBackend({ servidor: 's', base: 'b', identidadAdministrada: true, clientId: 'cid' });
     expect(((b as any).pool.cfg)).toMatchObject({ authentication: { type: 'azure-active-directory-default', options: { clientId: 'cid' } }, options: { encrypt: true, trustServerCertificate: false } });
     expect((b as any).pool.cfg.user).toBeUndefined();
+  });
+});
+
+describe('V3 · aislamiento SERIALIZABLE', () => {
+  it('la transacción de escritura y la de commit suelto usan SERIALIZABLE', async () => {
+    const b = nuevo();
+    await b.exclusivo(async () => 1);
+    await b.commit([{ t: 'del', lista: 'L', id: '1' }]);
+    expect(h.niveles).toEqual(['SERIALIZABLE', 'SERIALIZABLE']);
+  });
+});
+
+describe('V9 · tiempos acotados y reintento corto solo ante errores transitorios', () => {
+  it('tiempos por defecto: sentencia 15 s, conexión 15 s, bloqueo 5 s', async () => {
+    const b = nuevo();
+    expect((b as any).pool.cfg).toMatchObject({ requestTimeout: 15000, connectionTimeout: 15000 });
+    expect((b as any).esperaBloqueo).toBe(5000); expect((b as any).reintentos).toBe(2);
+  });
+  it('reintenta la transacción completa ante un error transitorio y luego confirma', async () => {
+    const b = nuevo(); h.fallas = [Object.assign(new Error('deadlock'), { number: 1205 })];
+    let veces = 0;
+    expect(await b.exclusivo(async () => { veces++; return 'ok'; })).toBe('ok');
+    expect(veces).toBe(1);
+    expect(h.log.filter(x => x === 'begin').length).toBe(2);
+    expect(h.log.filter(x => x === 'rollback').length).toBe(1);
+    expect(h.log.filter(x => x === 'commit').length).toBe(1);
+  });
+  it('a lo más 2 reintentos: el tercer fallo transitorio se propaga', async () => {
+    const b = nuevo(); h.fallas = [1, 2, 3].map(() => Object.assign(new Error('Azure SQL no disponible'), { number: 40613 }));
+    await expect(b.exclusivo(async () => 1)).rejects.toThrow(/no disponible/);
+    expect(h.log.filter(x => x === 'begin').length).toBe(3);
+  });
+  it('«sistema ocupado» (bloqueo no obtenido) se reintenta y, si persiste, responde 503', async () => {
+    h.lock = -1;
+    const b = nuevo();
+    await expect(b.exclusivo(async () => 1)).rejects.toMatchObject({ status: 503 });
+    expect(h.log.filter(x => x === 'begin').length).toBe(3);
+  });
+  it('los errores de negocio no se reintentan', async () => {
+    const b = nuevo(); let veces = 0;
+    await expect(b.exclusivo(async () => { veces++; throw Object.assign(new Error('regla'), { status: 422 }); })).rejects.toThrow('regla');
+    expect(veces).toBe(1);
+  });
+  it('clasifica errores transitorios', () => {
+    expect(esTransitorio({ number: 40501 })).toBe(true);
+    expect(esTransitorio({ originalError: { info: { number: 1205 } } })).toBe(true);
+    expect(esTransitorio({ code: 'ESOCKET' })).toBe(true);
+    expect(esTransitorio({ number: 2627 })).toBe(false);
+    expect(esTransitorio({ status: 403, number: 1205 })).toBe(false);
+    expect(esTransitorio(null)).toBe(false);
   });
 });
