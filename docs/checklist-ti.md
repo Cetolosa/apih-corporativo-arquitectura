@@ -57,7 +57,7 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 | P4 | SharePoint + readme (§2, §27) | ❌ | `README.md` apunta a la documentación. | Carpeta en SharePoint y enlace oficial. |
 | P5 | Continuidad Operacional y Plan de Soporte (§16, §27) | 🟡 | `docs/continuidad-operacional.md` y `docs/plan-soporte.md` (borradores completos). | Revisión y firma de TI, datos de contacto y horarios. |
 | P6 | GitFlow y commits (§6, §7) | 🟡 | Ramas `feature/*`, PR por cambio, pipeline con `main`/`develop`/`release/*`. | Creación de `develop` y convención de commits en el repo `ar-az-apih`. |
-| P7 | NIST 800-171 / ISO 27034 (§12, §26.5) | 🟡 | Controles cubiertos: autenticación, mínimo privilegio, auditoría, cifrado en tránsito, sin secretos. | Mapa formal de controles; lo prepara Seguridad. |
+| P7 | NIST 800-171 / ISO 27034 (§12, §26.5) | 🟡 | **Borrador del mapa de controles** en `docs/mapa-controles-seguridad.md`: NIST 800-171 r2 por familia (responsable App/Plataforma/Org, evidencia y estado) e ISO/IEC 27034 (ONF, ANF, ASC, ciclo de vida). Cubiertos en la aplicación: autenticación, mínimo privilegio, auditoría, cifrado en tránsito, sin secretos, control de cambios. | Revisión de Seguridad: marco normativo y nivel de confianza; TI define MFA, escaneo de imágenes y plazos de corrección. |
 | P8 | Pentest y red privada/WAF en producción (§13) | ❌ | Variables `red_privada`/`waf` listas. | Coordinar el pentest antes del 27-11. |
 
 ## D. Residuos: cerrados o presentación por naturaleza
