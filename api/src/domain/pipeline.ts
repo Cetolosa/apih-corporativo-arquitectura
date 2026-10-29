@@ -282,3 +282,14 @@ export async function nuevoId(ctx: Ctx, lista: string, pre: string): Promise<str
   return pre + '-' + String(Math.max(n, s) + 1).padStart(3, '0');
 }
 export { deny };
+
+/** apih_escribir: escritura del servidor que NO fuerza el modo interno (las reglas de campos y montos siguen aplicando según la sesión) */
+export async function escribirPlano(ctx: Ctx, lista: string, id: string, j: Obj): Promise<Row> {
+  return (await escribirFila(ctx, lista, id, 'p1.' + JSON.stringify(merge(j, { id })))).row;
+}
+
+/** delete del servidor (interno): borra la fila con auditoría; `audita` solo informa si existía */
+export async function borrarFilaCmd(ctx: Ctx, lista: string, id: string, _enInterno = true): Promise<boolean> {
+  const prev = ctx.interno; ctx.interno = true;
+  try { return await borrarFila(ctx, lista, id); } finally { ctx.interno = prev; }
+}
