@@ -46,12 +46,12 @@ npm run db:seco           # migraciones en seco
 
 ## 3. Estado por punto de TI
 
-Detalle completo, fila por fila, en `docs/checklist-ti.md` (34 ítems: ✅ 15 · 🟡 12 · ❌ 5 · ➖ 2).
+Detalle completo, fila por fila, en `docs/checklist-ti.md` (34 ítems: ✅ 17 · 🟡 10 · ❌ 5 · ➖ 2).
 
 | Punto | Estado | Resumen |
 |---|---|---|
 | V1 Autorización | ✅ | Rol, área y monto se resuelven en la API en cada solicitud |
-| V2 Validación de contrato | 🟡 | Campos fuera de catálogo rechazados con 400 en los 8 comandos; falta esquema formal por comando |
+| V2 Validación de contrato | ✅ | Catálogo de campos y esquema JSON por comando (`esquemas.ts`), publicado en OpenAPI |
 | V3 Concurrencia SQL | 🟡 ⏳ | `sp_getapplock` exclusivo en transacción, no SERIALIZABLE. 14 pruebas con doble de `mssql`. La prueba de integración con SQL real **no se ha ejecutado** |
 | V4 Build reproducible | ✅ ⏳ | Locks, versiones fijas, imagen construida una vez y promovida. No probado en Azure DevOps ni con Docker |
 | V5 Reglas duplicadas | ✅ | Parámetros en una sola fuente (`CFG_DEF`); «Completar con archivo» lo decide el servidor (`apih_importar_proyecto`, `p_simular`) |

@@ -71,10 +71,15 @@ export const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
     });
     return t.innerHTML;
   };
+  /* V11 · CSP sin 'unsafe-inline' en atributos: el HTML generado no lleva style="…"; cada estilo viaja como data-css y se
+     aplica por CSSOM (el.style.cssText), que la CSP no bloquea. Solo pasa por aquí HTML ya filtrado por limpiarHTML. */
+  const ATTR = /(<[a-zA-Z][^<>]*?\s)style\s*=\s*"/g, sinEstilo = h => (h.includes('style') ? h.replace(ATTR, '$1data-css="') : h);
+  const aplicar = r => { if (r && r.querySelectorAll) r.querySelectorAll('[data-css]').forEach(el => { el.style.cssText = el.getAttribute('data-css'); el.removeAttribute('data-css'); }); };
+  window.aplicarEstilos = aplicar;
   const dI = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'), dO = Object.getOwnPropertyDescriptor(Element.prototype, 'outerHTML'), insHTML = Element.prototype.insertAdjacentHTML;
-  Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, enumerable: dI.enumerable, get: dI.get, set(v) { dI.set.call(this, window.limpiarHTML(v)); } });
-  Object.defineProperty(Element.prototype, 'outerHTML', { configurable: true, enumerable: dO.enumerable, get: dO.get, set(v) { dO.set.call(this, window.limpiarHTML(v)); } });
-  Element.prototype.insertAdjacentHTML = function (pos, html) { return insHTML.call(this, pos, window.limpiarHTML(html)); };
+  Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, enumerable: dI.enumerable, get: dI.get, set(v) { dI.set.call(this, sinEstilo(window.limpiarHTML(v))); aplicar(this.content || this); } });
+  Object.defineProperty(Element.prototype, 'outerHTML', { configurable: true, enumerable: dO.enumerable, get: dO.get, set(v) { const pa = this.parentNode; dO.set.call(this, sinEstilo(window.limpiarHTML(v))); aplicar(pa); } });
+  Element.prototype.insertAdjacentHTML = function (pos, html) { const r = insHTML.call(this, pos, sinEstilo(window.limpiarHTML(html))); aplicar(/^(beforebegin|afterend)$/i.test(pos) ? this.parentNode : this); return r; };
 })();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const uid = p => p + '-' + Math.random().toString(36).slice(2, 8);
