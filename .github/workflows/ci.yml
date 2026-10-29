@@ -19,8 +19,11 @@ jobs:
         working-directory: api
       - run: npm run typecheck
         working-directory: api
-      - run: npm test
+      - run: npm run test:ci
         working-directory: api
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: api-junit-cobertura, path: test-results/ }
       - name: Contrato OpenAPI al día
         run: |
           npm run openapi
@@ -51,6 +54,8 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node tools/lint-terminos.mjs
+      - name: La SPA no contiene lógica de negocio
+        run: node tools/lint-front.mjs
       - name: Migraciones (huellas y orden, sin base de datos)
         run: node tools/migrar.mjs --seco
       - name: Paquete de Teams y SPA se arman con valores de ejemplo

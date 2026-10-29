@@ -1,0 +1,9 @@
+# Fin de línea estable en todos los sistemas (Windows/Linux): evita diffs ruidosos y rompe menos los hashes de las migraciones
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary
+*.zip binary
+*.sql text eol=lf
+*.tf text eol=lf
+*.yml text eol=lf

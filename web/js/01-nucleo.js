@@ -44,7 +44,6 @@ export const APIH_CONFIG = {
 /* Logotipos corporativos (PNG embebidos; archivos entregados por el usuario) */
 export const LOGO = {"arBR": "img/ar-br.png", "arC": "img/ar-c.png", "bwdw": "img/bwdw.png"};
 
-const SEED = {"iniciativas":[],"hitos":[],"riesgos":[],"decisiones":[],"comites":[],"bitacora":[],"presentaciones":[],"usuarios":[{"n":"Christian Tolosa","rol":"Administra","cargo":"","area":"BISE","correo":"","capacidad":9,"veTodo":true}]};
 
 /* ============================================================
    APIH · Core: utilidades, fechas, estado, cálculos de dominio
@@ -98,7 +97,7 @@ export const fmtD = s => { if (!s) return '—'; const d = pD(s); return pad(d.g
 export const fmtDL = s => { if (!s) return '—'; const d = pD(s); return d.getDate() + ' de ' + MESES[d.getMonth()].toLowerCase() + ' de ' + d.getFullYear(); };
 export const fmtTS = s => { if (!s) return ''; return fmtD(s.slice(0, 10)) + (s.length > 10 ? ' · ' + s.slice(11, 16) : ''); };
 export const quarter = s => Math.floor(pD(s).getMonth() / 3) + 1;
-export const hoy = () => (St && St.cfg.hoyFija) || toISO(new Date());
+export const hoy = () => (St && St.cfg.hoyFija) || (typeof CALC !== 'undefined' && CALC.hoy) || toISO(new Date());   // la fecha de hoy la fija el servidor (zona horaria de Chile)
 export const rel = s => { if (!s) return ''; const d = diffD(s, hoy()); return d === 0 ? 'hoy' : d === 1 ? 'mañana' : d === -1 ? 'ayer' : d > 0 ? 'en ' + d + ' d' : 'hace ' + (-d) + ' d'; };
 
 /* ---------- formato ---------- */
@@ -231,14 +230,14 @@ export function syncFases() {
 }
 const tipoDe = n => ((St.cfg.metodo || {}).tipos || []).find(t => t.nombre === n);
 export const defaultCfg = () => ({
-  metodo: METODO_DEF(), cieloOn: true, cieloMeta: 80,
-  unidad: 'MM CLP', diasSinUpdate: 14, tolDesv: 7, umbralCritico: 15, hoyFija: '', readOnly: false, anio: 2026,
-  areas: [...AREAS_DEF], categorias: [...CATS_DEF], usuario: 'Christian Tolosa', cargo: 'IT Business Partner RP · Aramark Chile',
-  reglas: { pmo: true, riesgos: true, ejecutivo: true, roadmap: true }, capacidadMax: 5, propDiasAmb: 30, propDiasRojo: 60, areaGlobal: 'Todas'
+  metodo: METODO_DEF(), cieloOn: true,
+  unidad: 'MM CLP', hoyFija: '', readOnly: false, anio: new Date().getFullYear(),
+  areas: [...AREAS_DEF], categorias: [...CATS_DEF], usuario: '', cargo: '',
+  reglas: { pmo: true, riesgos: true, ejecutivo: true, roadmap: true }, areaGlobal: 'Todas'   // los parámetros de negocio (umbrales, plazos) vienen del servidor: apih_defaults
 });
+/* Estado inicial vacío: solo para pintar el armazón mientras el servidor responde. Ningún dato ni usuario vive en el navegador. */
 export function seedState() {
-  const s = clone(SEED);
-  return (0, ENLACES.migrateV5)({ v: 3, cfg: Object.assign(defaultCfg(), { comiteParts: s.comiteParts || [] }), ini: s.iniciativas, compromisos: s.compromisos || [], cambios: s.cambios || [], notas: [], documentos: [], hitos: s.hitos, riesgos: s.riesgos, decisiones: s.decisiones, comites: s.comites, bitacora: s.bitacora, ptpl: [], psnap: {}, pres: s.presentaciones, usuarios: s.usuarios, eventos: [], seq: {} });
+  return { v: 3, cfg: defaultCfg(), ini: [], compromisos: [], cambios: [], notas: [], documentos: [], hitos: [], riesgos: [], decisiones: [], comites: [], bitacora: [], ptpl: [], psnap: {}, pres: [], usuarios: [], eventos: [], seq: {} };
 }
 /* V4: sin localStorage. El estado inicial lo entrega DataService.init() (API o demo en memoria). */
 export function save() { _ixGen++; ppInval(); try { audit(); } catch (e) { } ENLACES.DataService.commit(); }
@@ -250,9 +249,7 @@ export function nextId(prefix, list) {   // F-12: contador monótono; un id elim
 }
 export const byId = id => St.ini.find(i => i.id === id);
 export const nameOf = id => { const i = byId(id); return i ? i.titulo : '—'; };
-export function log(tipo, ini, texto, meta) {
-  St.bitacora.unshift({ id: 'BIT-' + String(St.bitacora.length + 1).padStart(4, '0') + Math.random().toString(36).slice(2, 4), ts: hoy() + 'T' + pad(new Date().getHours()) + ':' + pad(new Date().getMinutes()), tipo, ini: ini || null, autor: St.cfg.usuario, texto, meta: meta || null });
-}
+/* La bitácora la escribe solo el servidor (cada comando deja su anotación); el navegador no registra nada. */
 
 /* ---------- V22.43: Historial por registro (auditoría por diferencias) ----------
    Al guardar se compara cada registro con su foto anterior y se escribe UNA entrada «Edición» por registro con los campos que cambiaron.
@@ -344,7 +341,7 @@ export const hitosDe = id => _porIni('hitos', id);
 export const riesgosDe = id => _porIni('riesgos', id);
 /* Valores calculados: los entrega el SERVIDOR (apih_calculos). Aquí solo se leen; si aún no llegó el dato (registro recién creado, sin sincronizar)
    se devuelve un valor neutro y la pantalla se completa en cuanto el servidor responde. No hay fórmulas en el navegador. */
-export const CALC = { hoy: '', ini: {}, hitos: {}, riesgos: {}, hallazgos: [], puntajes: {}, evm: {}, sem: {}, cambios: {}, capacidad: null, personas: [], mision: {}, cielo: null, notif: { catalogo: { tipos: [], grupos: {}, destinos: [], canales: [] }, prefs: {}, avisos: [] }, resumen: { ontrack: {}, tonos: [], ventanas: { hitosDias: 30, cierreDias: 45, proximosDias: 30 } } };
+export const CALC = { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, hallazgos: [], puntajes: {}, evm: {}, sem: {}, cambios: {}, capacidad: null, personas: [], mision: {}, cielo: null, notif: { catalogo: { tipos: [], grupos: {}, destinos: [], canales: [] }, prefs: {}, avisos: [] }, resumen: { ontrack: {}, tonos: [], ventanas: { hitosDias: 30, cierreDias: 45, proximosDias: 30 } } };
 const _ci = i => (i && CALC.ini[i.id]) || null;
 const HITO_NEUTRO = { k: 'ok', t: 'En plazo', c: '#0D446A' }, NIVEL_NEUTRO = { n: 'Bajo', c: '#107C10' };
 export const hitoEstado = h => (h && CALC.hitos[h.id]) || HITO_NEUTRO;

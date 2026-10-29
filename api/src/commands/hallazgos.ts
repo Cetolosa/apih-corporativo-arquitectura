@@ -1,7 +1,7 @@
 /* apih_hallazgos y apih_hf: reglas PMO, de riesgos y de roadmap sobre el portafolio visible para quien llama. */
 import { T, arr, num, rnd, isArr, isObj, vacio, type Obj } from '../lib/j.js';
 import { dia, fd, fechaDe, pct } from '../lib/fecha.js';
-import { Ctx } from '../domain/ctx.js';
+import { CFG_DEF, Ctx } from '../domain/ctx.js';
 import { vis, en, noEn } from '../domain/lectura.js';
 import { puntaje } from './calculos.js';
 
@@ -20,10 +20,8 @@ const trimestre = (f: string) => Math.floor((Number(f.slice(5, 7)) - 1) / 3) + 1
 
 export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   const hoy = await ctx.hoy(), cfg = await ctx.cfg();
-  const cm = T(cfg, 'capacidadMax');
-  const cap = Math.max(1, Math.round(cm === null || cm === '' || isNaN(Number(cm)) ? 5 : Number(cm)));
-  const ee = T(cfg, 'decEscalaDias');
-  const esc = ee === null || ee === '' || isNaN(Number(ee)) ? 7 : Math.round(Number(ee));
+  const cap = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
+  const esc = Math.round(await ctx.cfgNum('decEscalaDias'));
   const M: Record<string, Obj> = {}, ids: string[] = [];
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) { M[r.id] = { ...r.j, _prop: T(r.j, 'tipo') === 'Propuesta' || r.lista === 'APIH_Propuestas' }; ids.push(r.id); }
   const out: Obj[] = [], pun: Obj = {}, evmm: Obj = {}, semm: Obj = {}, camm: Obj = {};
@@ -203,7 +201,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     const f0 = fechaDe(j, 'faseDesde') ?? fechaDe(j, 'actualizada') ?? fechaDe(j, 'creada') ?? hoy;
     const dias = dia(hoy) - dia(f0);
     const ua = await ctx.umbral(j, 'propDiasAmb'), ur = await ctx.umbral(j, 'propDiasRojo');
-    const amb = ua ? ua : 30, roj = ur ? ur : 60;
+    const amb = ua || CFG_DEF.propDiasAmb, roj = ur || CFG_DEF.propDiasRojo;
     const x = [{ t: 'Abrir propuesta', a: 'fxsel', id: k }];
     semm[k] = { dias, nivel: dias > roj ? 'rojo' : dias > amb ? 'amb' : 'ok' };
     if (T(j, 'estado') === 'Vigente' && dias > amb)

@@ -44,6 +44,10 @@ async function puedeInsertar(ctx: Ctx, lista: string, id: string, j: Obj): Promi
   if (lista === 'APIH_Notas' && (await ctx.veArea(area))) return true;
   return ctx.escribe(lista, id, area);
 }
+/** Listas de dominio: solo se modifican mediante comandos (cada comando aplica las reglas del negocio y deja la bitácora). La escritura genérica queda para
+ *  comentarios, ajustes y presentaciones, que no tienen reglas propias. Una única fuente: nadie puede saltarse una regla escribiendo la fila directamente. */
+export const LISTAS_SOLO_COMANDO = new Set(['APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos', 'APIH_Comites', 'APIH_Documentos', 'APIH_Bitacora', 'APIH_Notas']);
+export function exigirGenerica(lista: string) { if (LISTAS_SOLO_COMANDO.has(lista)) throw new ApihError(`${lista} se modifica solo mediante comandos del servidor`, '42501'); }
 export async function guardarLote(ctx: Ctx, items: EntradaLote[]): Promise<ResultadoLote[]> {
   const out: ResultadoLote[] = [];
   for (const it of items) {

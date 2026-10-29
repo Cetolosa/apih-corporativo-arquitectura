@@ -1322,142 +1322,6 @@
         }
       }
     },
-    "/api/v1/comandos/apih_compuertas": {
-      "post": {
-        "summary": "Comando apih_compuertas",
-        "description": "Solo lectura.",
-        "security": [
-          {
-            "entra": [
-              "api.acceso"
-            ]
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "description": "Argumentos p_* del comando"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "resultado"
-          },
-          "400": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/comandos/apih_compuertas_aprobar": {
-      "post": {
-        "summary": "Comando apih_compuertas_aprobar",
-        "description": "Solo lectura.",
-        "security": [
-          {
-            "entra": [
-              "api.acceso"
-            ]
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "description": "Argumentos p_* del comando"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "resultado"
-          },
-          "400": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/comandos/apih_confirmar_consumo": {
       "post": {
         "summary": "Comando apih_confirmar_consumo",
@@ -1597,6 +1461,74 @@
     "/api/v1/comandos/apih_contexto": {
       "post": {
         "summary": "Comando apih_contexto",
+        "description": "Solo lectura.",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_defaults": {
+      "post": {
+        "summary": "Comando apih_defaults",
         "description": "Solo lectura.",
         "security": [
           {
@@ -2002,78 +1934,10 @@
         }
       }
     },
-    "/api/v1/comandos/apih_faltan_aprobar": {
+    "/api/v1/comandos/apih_fase_cascada": {
       "post": {
-        "summary": "Comando apih_faltan_aprobar",
-        "description": "Solo lectura.",
-        "security": [
-          {
-            "entra": [
-              "api.acceso"
-            ]
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "description": "Argumentos p_* del comando"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "resultado"
-          },
-          "400": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Error de negocio o de permiso",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/comandos/apih_faltan_transicion": {
-      "post": {
-        "summary": "Comando apih_faltan_transicion",
-        "description": "Solo lectura.",
+        "summary": "Comando apih_fase_cascada",
+        "description": "Escribe datos (transacción exclusiva).",
         "security": [
           {
             "entra": [
@@ -3022,9 +2886,281 @@
         }
       }
     },
+    "/api/v1/comandos/apih_nota_eliminar": {
+      "post": {
+        "summary": "Comando apih_nota_eliminar",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_nota_estado": {
+      "post": {
+        "summary": "Comando apih_nota_estado",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comandos/apih_nota_fase": {
       "post": {
         "summary": "Comando apih_nota_fase",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_nota_guardar": {
+      "post": {
+        "summary": "Comando apih_nota_guardar",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_nota_visto": {
+      "post": {
+        "summary": "Comando apih_nota_visto",
         "description": "Escribe datos (transacción exclusiva).",
         "security": [
           {
@@ -3162,6 +3298,210 @@
       "post": {
         "summary": "Comando apih_plan_cambio_fase",
         "description": "Solo lectura.",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_pres_aplicar_reglas": {
+      "post": {
+        "summary": "Comando apih_pres_aplicar_reglas",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_pres_evaluar": {
+      "post": {
+        "summary": "Comando apih_pres_evaluar",
+        "description": "Solo lectura.",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_pres_marcar": {
+      "post": {
+        "summary": "Comando apih_pres_marcar",
+        "description": "Escribe datos (transacción exclusiva).",
         "security": [
           {
             "entra": [
@@ -3706,6 +4046,74 @@
       "post": {
         "summary": "Comando apih_solicitar_cambio",
         "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "description": "Argumentos p_* del comando"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_trabajo": {
+      "post": {
+        "summary": "Comando apih_trabajo",
+        "description": "Solo lectura.",
         "security": [
           {
             "entra": [

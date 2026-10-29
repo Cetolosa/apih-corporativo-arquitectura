@@ -1,8 +1,8 @@
 import { ENLACES } from './00-registro.js';
-import { $, CALC, ACUERDOS, APIH_CONFIG, CAMBIOS, DECS, ESTADOS_PRJ, FASES, FASES_ACT, FASES_FIJAS, FASES_PRJ, FASES_PROP, FASE_COLOR, FL, HITOS, METODO_DEF, MONEDAS, PRIOS, RAGS, RIESGOS, RISK_CATS, RISK_ESTADOS, St, _ixGen, _nrm, addD, atrasado, audParse, avatar, avg, by, byId, clone, completitud, defaultCfg, desv, diasSinUpd, diffD, esProp, esSB, esc, esperado, expo, fasesDe, fmtD, fmtMon, fmtN, forecast, hitoCats, hitosDe, hoy, icon, inArea, isActive, isLive, log, miUsuario, monOf, nameOf, nextId, pD, pct, ragSugerido, riesgoAbierto, riesgoCritico, riesgosDe, save, scopeP, seedState, tipoLbl } from './01-nucleo.js';
+import { $, CALC, ACUERDOS, APIH_CONFIG, CAMBIOS, DECS, ESTADOS_PRJ, FASES, FASES_ACT, FASES_FIJAS, FASES_PRJ, FASES_PROP, FASE_COLOR, FL, HITOS, METODO_DEF, MONEDAS, PRIOS, RAGS, RIESGOS, RISK_CATS, RISK_ESTADOS, St, _ixGen, _nrm, addD, atrasado, audParse, avatar, avg, by, byId, clone, completitud, defaultCfg, desv, diasSinUpd, diffD, esProp, esSB, esc, esperado, expo, fasesDe, fmtD, fmtMon, fmtN, forecast, hitoCats, hitosDe, hoy, icon, inArea, isActive, isLive, miUsuario, monOf, nameOf, nextId, pD, pct, ragSugerido, riesgoAbierto, riesgoCritico, riesgosDe, save, scopeP, seedState, tipoLbl } from './01-nucleo.js';
 import { AuthService, DataService, SETTINGS_KEYS, ESQUEMA } from './02-datos.js';
 import { Acts, BK, Chg, F, Modal, UI, Views, avFase, btn, closePops, confirmBox, download, downloadBlob, empty, go, iniLink, iniOpts, iniOptsF, openForm, pageHead, people, prog, refresh, render, sanSt, selOpts, selectEntity, shell, syncInfo, syncPop, toast } from './03-interfaz.js';
-import { cmdServidor, diasEnFase, migrateV5 } from './04-flujos.js';
+import { cmdServidor, diasEnFase } from './04-flujos.js';
 import { DESC_MAX, cutDesc, faseNotaP, fasesVentana, hitosSub, rangoTx, sfImportar, sfRef, subfasesDe, ventanaDe } from './05-vistas.js';
 /* ======================= ADMINISTRACIÓN ======================= */
 const umbralNote = () => `<div class="note" style="margin-top:12px">${icon('info', 14)}<span>Los umbrales de alerta (desviación, días sin actualización, riesgo crítico, semáforo de propuestas y meta de «Mi cocina») se ajustan en <button class="lnk" data-act="go" data-v="miconfig">Mi configuración</button>, donde Administra los fija para todos y cada líder puede personalizarlos.</span></div>` + ((0, ENLACES.esAdministra)() && window.V22 && V22.MENU ? (0, ENLACES.menuRolCard)() : '');
@@ -84,8 +84,8 @@ Views.admin = {
       const c = St.cfg;
       b = `<div class="card"><header><h2>Parámetros de negocio</h2><small>Alimentan reglas de negocio, semáforos y KPIs</small></header><div class="fgrid">
         <div class="fld"><label>Unidad monetaria</label><input value="${esc(c.unidad)}" data-chg="cfg" data-k="unidad" data-key="c-unidad"><small>Los montos del portafolio se expresan en esta unidad</small></div>
-        <div class="fld"><label>Plazo máximo de una decisión (días)</label><input type="number" min="1" value="${c.decMaxDias || 30}" data-chg="cfg" data-k="decMaxDias" data-num="1" data-key="c-dmax"><small>No se puede registrar una decisión con fecha límite más lejana</small></div>
-        <div class="fld"><label>Escalar decisiones tras (días de atraso)</label><input type="number" min="1" value="${c.decEscalaDias || 7}" data-chg="cfg" data-k="decEscalaDias" data-num="1" data-key="c-desc"><small>Pasan a «escalada a Administra», quedan en bitácora y generan alerta del Reglas PMO</small></div>
+        <div class="fld"><label>Plazo máximo de una decisión (días)</label><input type="number" min="1" value="${c.decMaxDias}" data-chg="cfg" data-k="decMaxDias" data-num="1" data-key="c-dmax"><small>No se puede registrar una decisión con fecha límite más lejana</small></div>
+        <div class="fld"><label>Escalar decisiones tras (días de atraso)</label><input type="number" min="1" value="${c.decEscalaDias}" data-chg="cfg" data-k="decEscalaDias" data-num="1" data-key="c-desc"><small>Pasan a «escalada a Administra», quedan en bitácora y generan alerta del Reglas PMO</small></div>
         <div class="fld"><label>Capacidad máx. de proyectos por líder</label><input type="number" min="1" value="${c.capacidadMax}" data-chg="cfg" data-k="capacidadMax" data-num="1" data-key="c-cap"><small>Reglas de roadmap: sobrecarga de líderes</small></div>
         <div class="fld"><label>Fecha de referencia ("hoy")</label><input type="date" value="${esc(c.hoyFija)}" data-chg="cfg" data-k="hoyFija"><small>Vacío = fecha real del sistema. Útil para demos congeladas.</small></div>
         <div class="fld"><label>Usuario actual</label><input value="${esc(c.usuario)}" disabled><small>Viene del inicio de sesión Microsoft. Para probar como otra persona usa «Ver como» en la barra superior.</small></div>
@@ -106,9 +106,8 @@ Views.admin = {
       b = `<div class="card"><header><h2>Auditoría de calidad de datos</h2><small>Promedio ${pct(avg(rows, r => r.c.pct))} · críticos = Sponsor, Líder, Área, Prioridad, Fechas plan</small></header><div class="tbl-w"><table class="tbl"><thead><tr><th>Iniciativa</th><th>Completitud</th><th>Faltan (crítico)</th><th>Faltan (recomendado)</th><th>Faltan (opcional)</th></tr></thead><tbody>${rows.map(({ i, c }) => `<tr data-act="sel" data-t="ini" data-id="${i.id}"><td><b>${esc(i.titulo)}</b><small>${i.id}</small></td><td style="min-width:130px">${prog(c.pct, c.pct > 80 ? 'Verde' : c.pct > 60 ? 'Ámbar' : 'Rojo', 6)}<small>${c.pct}%</small></td><td class="${c.crit.length ? 'neg' : ''}">${esc(c.crit.join(', ') || '—')}</td><td>${esc(c.rec.join(', ') || '—')}</td><td>${esc(c.opt.join(', ') || '—')}</td></tr>`).join('')}</tbody></table></div></div>`;
     } else if (f.tab === 'dat') {
       const sz = Math.round(JSON.stringify(St).length / 1024), cnt = St.ini.length + St.hitos.length + St.riesgos.length + St.decisiones.length + St.bitacora.length + St.comites.length;
-      b = `<div class="grid12"><section class="card c6"><header><h2>Exportación y respaldo</h2><small>${cnt} registros · ${sz} KB</small></header><p class="desc">${DataService.svc ? 'Los datos se guardan automáticamente en el servidor (API de APIH).' : '<b>Modo demo:</b> los datos viven solo en memoria. Exporta un respaldo antes de cerrar o conecta SharePoint.'} El Excel completo replica las columnas de cada lista (útil para carga masiva).</p><div class="chips">${btn('Excel completo (6 hojas)', 'xlsxall', { ic: 'down', cls: 'pri' })}${btn('Respaldo JSON', 'expjson', { ic: 'down' })}${btn('Importar respaldo', 'impjson', { ic: 'up', title: 'Restaura un respaldo JSON completo (reemplaza los datos actuales)' })}${btn('Importar iniciativas', 'impini', { ic: 'up', title: 'Agrega o actualiza iniciativas desde un archivo JSON/CSV' })}${btn('Plantilla iniciativas', 'inipl', { ic: 'down' })}${btn('Portfolio CSV', 'pcsv', { ic: 'down' })}${btn('Riesgos CSV', 'riskcsv', { ic: 'down' })}${btn('Hitos CSV', 'hitocsv', { ic: 'down' })}${btn('Bitácora CSV', 'bitcsv', { ic: 'down' })}</div><input type="file" id="impfile" accept="application/json" style="display:none" data-chg="impfile"><input type="file" id="impinifile" accept="application/json" style="display:none" data-chg="impinifile"></section>
-      <section class="card c6"><header><h2>Origen de los datos</h2></header><p class="desc">Datos cargados <b>solo desde el archivo Iniciativas IT ARAMARK</b> (iniciativas, propuestas, hitos, riesgos, decisiones pendientes, bitácora, ciclos del calendario, presentaciones y usuarios con su rol y área). No hay estimaciones ni iniciativas de ejemplo: lo que el archivo no trae (presupuesto, beneficio, sponsor de proyectos, fechas, responsable de hitos, mitigaciones) queda vacío y se completa desde la plataforma.</p>
-      <div class="chips">${btn(DataService.svc ? 'Restablecer a los datos del archivo (reescribe el servidor)' : 'Restaurar datos del archivo', 'reset', { ic: 'undo', cls: 'danger' })}</div></section></div>`;
+      b = `<div class="grid12"><section class="card c6"><header><h2>Exportación y respaldo</h2><small>${cnt} registros · ${sz} KB</small></header><p class="desc">${DataService.svc ? 'Los datos se guardan automáticamente en el servidor (API de APIH).' : '<b>Modo demo:</b> los datos viven solo en memoria. Exporta un respaldo antes de cerrar o conecta SharePoint.'} El Excel completo replica las columnas de cada lista (útil para carga masiva).</p><div class="chips">${btn('Excel completo (6 hojas)', 'xlsxall', { ic: 'down', cls: 'pri' })}${btn('Respaldo JSON', 'expjson', { ic: 'down' })}${btn('Importar iniciativas', 'impini', { ic: 'up', title: 'Agrega o actualiza iniciativas desde un archivo JSON/CSV' })}${btn('Plantilla iniciativas', 'inipl', { ic: 'down' })}${btn('Portfolio CSV', 'pcsv', { ic: 'down' })}${btn('Riesgos CSV', 'riskcsv', { ic: 'down' })}${btn('Hitos CSV', 'hitocsv', { ic: 'down' })}${btn('Bitácora CSV', 'bitcsv', { ic: 'down' })}</div><input type="file" id="impinifile" accept="application/json" style="display:none" data-chg="impinifile"></section>
+      </div>`;
     } else if (f.tab === 'sp') {
       b = spTab();
     }
@@ -120,18 +119,6 @@ Chg.cfg = el => { const k = el.dataset.k; St.cfg[k] = el.dataset.bool ? el.check
 Acts.catadd = d => { const el = $('#new_' + d.k), v = el.value.trim(); if (!v) return; if (!St.cfg[d.k].includes(v)) St.cfg[d.k].push(v); refresh(); };
 Acts.catdel = d => { St.cfg[d.k].splice(+d.n, 1); refresh(); };
 Acts.expjson = () => { download('APIH_respaldo_' + hoy() + '.json', JSON.stringify(St, null, 1), 'application/json'); toast('Respaldo exportado'); };
-Acts.impjson = () => $('#impfile').click();
-Chg.impfile = el => { const fl = el.files[0]; el.value = ''; if (!fl) return;
-  if (!(0, ENLACES.esAdministra)() || FL.verComo) { toast('Solo el rol Administra puede importar un respaldo', 'err'); return; }
-  const r = new FileReader(); r.onload = () => { try {
-    const o = JSON.parse(r.result); if (!o || o.v !== 3 || !Array.isArray(o.ini)) throw new Error('Formato inválido');
-    const ks = [['ini', 'Iniciativas'], ['hitos', 'Hitos'], ['riesgos', 'Riesgos'], ['decisiones', 'Decisiones']], len = (x, k) => Array.isArray(x[k]) ? x[k].length : 0;
-    const bad = ks.filter(([k]) => o[k] != null && !Array.isArray(o[k])).map(x => x[1]); if (bad.length) throw new Error('Datos dañados en: ' + bad.join(', '));
-    const cmp = ks.map(([k, n]) => n + ': ' + len(St, k) + ' → ' + len(o, k)).join(' · '), loss = len(o, 'ini') < len(St, 'ini') * 0.5 && len(St, 'ini') >= 4;
-    const msg = 'Se reemplazarán TODOS los datos actuales por el respaldo' + (DataService.svc ? ' y el cambio se sincronizará para todos los usuarios' : '') + '.<br><br>Actual → Respaldo<br>' + cmp + (loss ? '<br><br>⚠ El respaldo tiene menos de la mitad de las iniciativas actuales.' : '') + '<br><br>Antes de importar se descargará una copia de los datos actuales. ¿Continuar?';
-    confirmBox(msg, () => { try { download('APIH_antes_de_importar_' + hoy() + '.json', JSON.stringify(St, null, 1), 'application/json'); } catch (e) { }
-      ENLACES.St = migrateV5(o); ['hitos', 'riesgos', 'decisiones', 'comites', 'bitacora', 'usuarios', 'eventos', 'compromisos', 'cambios', 'notas', 'documentos', 'pres'].forEach(k => { St[k] = St[k] || []; }); St.comites.forEach(c => { if (c && typeof c === 'object') ['acciones', 'compromisos', 'decisiones'].forEach(k => { if (!Array.isArray(c[k])) c[k] = []; }); }); St.cfgU = St.cfgU || {}; St.ini.forEach(x => { if (!x || typeof x !== 'object') return; ['deps', 'subfases', 'hist', 'est', 'tags'].forEach(k => { if (!Array.isArray(x[k])) x[k] = []; }); if (!x.faseNota || typeof x.faseNota !== 'object') x.faseNota = {}; ['titulo', 'lider', 'sponsor', 'negocio', 'proveedor', 'desc', 'bc', 'resumen', 'proximos', 'folio', 'oc', 'estadoMotivo', 'tipoIni'].forEach(k => { if (typeof x[k] !== 'string') x[k] = x[k] == null ? '' : String(x[k]); }); if (typeof x.area !== 'string') x.area = 'BISE'; if (typeof x.rag !== 'string') x.rag = 'Verde'; if (typeof x.prioridad !== 'string') x.prioridad = 'Media'; if (typeof x.moneda !== 'string') x.moneda = 'CLP'; if (typeof x.estado !== 'string') x.estado = 'En curso'; if (typeof x.fase !== 'string') x.fase = 'Planificación'; }); /* F-03: respaldo parcial */ sanSt(St); St.cfg = Object.assign(defaultCfg(), St.cfg); St.ptpl = St.ptpl || []; St.psnap = St.psnap || {}; toast('Respaldo importado (copia previa descargada)'); shell(); refresh(); if (DataService.svc) save(); }, 'Importar', true);
-  } catch (e) { toast('No se pudo importar: ' + e.message, 'err'); } }; r.readAsText(fl); };
 /* V22.50: importar iniciativas (suma registros, no reemplaza) */
 export const INI_PLANTILLA = () => ({ formato: 'apih-iniciativas', v: 1, iniciativas: [
   { tipo: 'Proyecto', titulo: 'APIH Corporativo', desc: 'APIH Corporativo: SPA + API + Azure SQL. Fuente de verdad de las reglas de negocio y las vistas.', area: 'BISE', lider: St.cfg.usuario || '', sponsor: '', fase: 'Ejecución', estado: 'En curso', rag: 'Verde', prioridad: 'Alta', avance: 70, inicioPlan: hoy(), finPlan: addD(hoy(), 120), presupuesto: 0 },
@@ -260,7 +247,6 @@ Chg.proyarchf = el => { const fl = el.files[0], id = el.dataset.id; el.value = '
       const all = []; if (Object.keys(dI).length) all.push({ k: 'ini', id: i.id, datos: dI }); hFase.forEach(h => all.push({ k: 'hito', id: h.id, datos: { fase: h.fase } })); all.push(...items);
       cmdServidor('apih_cargar_lote', { p_origen: 'Completado con archivo', p_ini: i.id, p_items: all }, null).then(r => { if (r === null) return; const e = r.errores || []; toast(r.ok + ' cambio(s) aplicados' + (e.length ? ' · ' + e.length + ' omitidos: ' + e.slice(0, 2).join(' | ') : ''), e.length ? 'warn' : undefined); refresh(); }); }, 'Aplicar');
   } catch (e) { toast(e instanceof SyntaxError ? 'El archivo no es un JSON válido' : 'No se pudo leer: ' + e.message, 'err'); } }; r.readAsText(fl); };
-Acts.reset = () => confirmBox(DataService.svc ? 'Se reemplazarán TODOS los datos de ' + BK() + ' por los datos del archivo original. ¿Continuar?' : 'Se perderán los cambios y se restaurarán los datos de demostración. ¿Continuar?', () => { ENLACES.St = seedState(); UI.sel = null; shell(); toast('Datos restaurados'); refresh(); }, 'Restaurar', true);
 
 
 /* ---------- Administración → Usuarios (servidor): cuentas pendientes, rol, áreas y proyectos asignados ---------- */
@@ -313,7 +299,7 @@ function spTab() {
     <div class="note ${d.svc ? '' : 'warn'}">${icon('db', 14)}<span>${d.svc ? 'Conectado. Los cambios se sincronizan solos (registro por registro, con reintentos y detección de conflictos). ' + (d.st.last ? 'Último sync: ' + d.st.last.toTimeString().slice(0, 8) + '.' : '') : esc(i.tip)}</span></div>
     <div class="fgrid sp-fg"><div class="fld"><label>Servidor</label><input value="${esc(host)}" readonly></div><div class="fld"><label>Sesión</label><input value="${esc(u ? u.email : 'sin sesión')}" readonly></div>
     <div class="fld"><label>Refresco automático (s)</label><input value="${esc(c.pollSec)}" data-chg="spc" data-p="pollSec" data-key="sp-pollSec"><small>0 = desactivado</small></div></div>
-    <div class="chips" style="margin-top:12px">${btn('Conectar / recargar', 'spconnect', { ic: 'refresh', cls: 'pri' })}${btn('Probar conexión', 'sptest', { ic: 'check' })}${btn('Cargar datos del archivo', 'spseed', { ic: 'down' })}${btn('Sincronizar ahora', 'spsync', { ic: 'refresh' })}${u ? btn('Cerrar sesión (' + u.name + ')', 'splogout', { ic: 'lock' }) : btn('Iniciar sesión', 'login', { ic: 'lock' })}</div>
+    <div class="chips" style="margin-top:12px">${btn('Conectar / recargar', 'spconnect', { ic: 'refresh', cls: 'pri' })}${btn('Probar conexión', 'sptest', { ic: 'check' })}${btn('Sincronizar ahora', 'spsync', { ic: 'refresh' })}${u ? btn('Cerrar sesión (' + u.name + ')', 'splogout', { ic: 'lock' }) : btn('Iniciar sesión', 'login', { ic: 'lock' })}</div>
     <div class="logbox" id="splog" style="margin-top:12px">${esc(UI.splog || 'Sin actividad. Use “Probar conexión” para validar el acceso a las listas.')}</div></section>
     <section class="card c5"><header><h2>Listas</h2><small>Fijas: coinciden con las reglas del servidor</small></header><div class="tbl-w"><table class="tbl"><thead><tr><th>Contenido</th><th>Lista</th></tr></thead><tbody>${lista('Proyectos', c.projectsList)}${lista('Propuestas', c.proposalsList)}${lista('Riesgos', c.risksList)}${lista('Hitos', c.milestonesList)}${lista('Decisiones', c.decisionsList)}${lista('Bitácora (auditoría)', c.auditList)}${lista('Comités', c.committeesList)}${lista('Configuración', c.settingsList)}${lista('Roles y usuarios', c.rolesList)}</tbody></table></div>
     <p class="mut" style="font-size:12px;margin-top:10px">Las tablas, políticas y comandos del servidor se crean con las migraciones de <b>db/azure-sql/migraciones</b>. La autorización por rol, área y monto se aplica en el servidor, no en esta pantalla.</p></section></div>
@@ -389,25 +375,27 @@ Acts.fasadd = d => {
 };
 Acts.fasdel = d => {
   const m = MET(), L = d.w === 'prop' ? m.fasesProp : m.fasesPrj, x = L[+d.n]; if (!x || FASES_FIJAS.includes(x)) return;
-  if (enUso(x)) return toast(`Hay ${enUso(x)} iniciativa(s) en «${x}»: muévelas de fase antes de eliminarla`, 'err');
   const prev = L[+d.n - 1];
-  confirmBox(`¿Eliminar la fase <b>${esc(x)}</b>? Los hitos tipo de esa fase pasan a «${esc(prev)}».`, () => { L.splice(+d.n, 1); m.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === x) h.fase = prev; })); St.hitos.forEach(h => { if (h.fase === x) h.fase = prev; }); refresh(); }, 'Eliminar', true);
+  confirmBox(`¿Eliminar la fase <b>${esc(x)}</b>? Los hitos de esa fase pasan a «${esc(prev)}». Si hay iniciativas en ella, el servidor no lo permite.`, async () => {
+    const r = await cmdServidor('apih_fase_cascada', { p_accion: 'eliminar', p_de: x, p_a: prev }, null);   // el servidor valida y mueve los hitos
+    if (r === null) return;
+    L.splice(+d.n, 1); m.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === x) h.fase = prev; })); refresh();
+  }, 'Eliminar', true);
 };
 Acts.fasmv = d => { const m = MET(), L = d.w === 'prop' ? m.fasesProp : m.fasesPrj, n = +d.n, k = n + (+d.d); if (n <= 0 || n >= L.length - 1 || k <= 0 || k >= L.length - 1) return; [L[n], L[k]] = [L[k], L[n]]; refresh(); };
-Chg.fasren = el => {
+Chg.fasren = async el => {
   const m = MET(), L = el.dataset.w === 'prop' ? m.fasesProp : m.fasesPrj, n = +el.dataset.n, old = L[n], v = el.value.trim();
   if (!v || v === old) return render(); if (FASES_FIJAS.includes(old)) return render();
   if ([...m.fasesProp, ...m.fasesPrj].some(x => x.toLowerCase() === v.toLowerCase())) { toast('Ya existe una fase con ese nombre', 'err'); return render(); }
   L[n] = v; FASE_COLOR[v] = FASE_COLOR[old];
-  // N-U-02: al renombrar, migrar también subfases, notas de fase y descripción global (antes quedaban huérfanas)
-  St.ini.forEach(i => { if (i.fase === old) i.fase = v; subfasesDe(i).forEach(sf => { if (sf.fase === old) sf.fase = v; }); if (i.faseNota && i.faseNota[old] !== undefined) { i.faseNota[v] = i.faseNota[old]; delete i.faseNota[old]; } });
   if (m.faseDesc && m.faseDesc[old] !== undefined) { m.faseDesc[v] = m.faseDesc[old]; delete m.faseDesc[old]; }
-  St.hitos.forEach(h => { if (h.fase === old) h.fase = v; }); m.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === old) h.fase = v; })); refresh();
+  m.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === old) h.fase = v; }));
+  save();   // primero la configuración (nombre nuevo); el servidor lo espera y mueve iniciativas, subfases, notas y hitos
+  await cmdServidor('apih_fase_cascada', { p_accion: 'renombrar', p_de: old, p_a: v }, null); render();
 };
-Acts.metreset = () => confirmBox('Se restablecen fases y tipos a la metodología sugerida. Las iniciativas en fases personalizadas pasan a la fase anterior base. ¿Continuar?', () => {
-  const def = METODO_DEF(), keep = new Set([...def.fasesProp, ...def.fasesPrj]);
-  St.ini.forEach(i => { if (!keep.has(i.fase)) i.fase = esProp(i) ? 'Evaluación' : 'Ejecución'; }); St.hitos.forEach(h => { if (h.fase && !keep.has(h.fase)) h.fase = ''; });
-  St.cfg.metodo = def; F('adm', {}).tipo = null; refresh(); toast('Metodología restablecida');
+Acts.metreset = () => confirmBox('Se restablecen fases y tipos a la metodología sugerida. Las iniciativas en fases personalizadas pasan a la fase base. ¿Continuar?', async () => {
+  St.cfg.metodo = METODO_DEF(); F('adm', {}).tipo = null; save();
+  await cmdServidor('apih_fase_cascada', { p_accion: 'restablecer', p_de: '', p_a: null }, 'Metodología restablecida');
 }, 'Restablecer', true);
 
 /* ============================================================

@@ -13,8 +13,10 @@ Es la contraparte corporativa del prototipo `apih-prototipo-arquitectura`: misma
 
 ## Documentación
 
+- [`docs/checklist-ti.md`](docs/checklist-ti.md) · checklist exhaustivo de la revisión de TI (José Curihuinca, Antonio Vital y política), con estado y lo pendiente.
 - [`docs/cumplimiento-ti.md`](docs/cumplimiento-ti.md) · matriz de cumplimiento de los requisitos de TI, con evidencia y estado.
-- [`docs/arquitectura.md`](docs/arquitectura.md) · capas, rutas, seguridad y roles.
+- [`docs/arquitectura.md`](docs/arquitectura.md) · Documento de Arquitectura (Anexo 1): capas, una sola vía de escritura, rutas, seguridad y roles.
+- [`docs/continuidad-operacional.md`](docs/continuidad-operacional.md) · [`docs/plan-soporte.md`](docs/plan-soporte.md) · borradores para revisión de TI.
 - [`docs/despliegue.md`](docs/despliegue.md) · paso a paso, fechas (dev 04-11, prod 27-11) y listas de verificación.
 - [`docs/portabilidad.md`](docs/portabilidad.md) · equivalencias con el prototipo y diferencias conocidas.
 - [`docs/openapi.json`](docs/openapi.json) · contrato de la API (generado desde el código).
@@ -24,7 +26,8 @@ Es la contraparte corporativa del prototipo `apih-prototipo-arquitectura`: misma
 ```bash
 npm ci && (cd api && npm ci)
 npm run local            # http://localhost:8765/ · SPA + API en memoria, acceso de desarrollo (sin Entra)
-npm run api:test         # pruebas de la API (nucleo, http, contrato)
+npm run test:ci          # pruebas de la API con JUnit y cobertura (nucleo, http, contrato)
+npm run lint:front       # la SPA no contiene lógica de negocio
 npm run e2e              # regresión de navegador (39 pruebas) contra la API real; requiere `npx playwright install chromium`
 npm run lint:terminos    # falla si aparecen términos vetados
 npm run db:seco          # huellas de las migraciones
@@ -39,6 +42,7 @@ web/                SPA (index.html, js/, css/, vendor/ = MSAL y SDK de Teams), 
 api/                API (src/commands, src/domain, src/store, src/http) y sus pruebas (test/)
 db/azure-sql/       migraciones V001–V004 (esquema, catálogo, vistas BI, permisos)
 infra/terraform/    recursos de Azure y registros/grupos de Entra
-tools/              migrar, config-web, teams-paquete, lint-terminos, servir-local, correr-e2e
+tools/              migrar, config-web, teams-paquete, lint-terminos, lint-front, servir-local, correr-e2e
+azure-pipelines.yml pipeline de Azure DevOps (repositorio ar-az-apih): construir → artefacto único → dev → producción
 tests/e2e/          pruebas de navegador (Playwright)
 ```

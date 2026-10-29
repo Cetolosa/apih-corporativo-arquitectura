@@ -96,6 +96,18 @@ abre la SPA; el inicio de sesión usa la ventana de autenticación de Teams.
 - [ ] Alertas en Log Analytics (5xx, latencia, fallos de `/listo`).
 - [ ] Plan de reversión: imagen anterior de la API (`az containerapp update --image …:<anterior>`) y restauración de punto en el tiempo de SQL.
 
+## Pipeline (Azure DevOps · repositorio `ar-az-apih`)
+
+`azure-pipelines.yml` define: **Construir** (API: tipos, pruebas con JUnit y cobertura, contrato OpenAPI; calidad: términos vetados, `lint-front`, migraciones; e2e; Terraform fmt/validate) → **artefacto único** → **Dev** (Terraform plan/apply, migraciones, imagen en ACR, Container App, SPA, sondas) → **Producción** (ambiente con aprobación).
+
+Para activarlo, TI debe crear:
+1. Una *service connection* de Azure (`AZURE_SUBSCRIPTION`) con federación de identidad.
+2. Grupos de variables `apih-dev` y `apih-prod`: `AZURE_SUBSCRIPTION`, `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`, `TF_STATE_KEY`, `SQL_GRUPO_BI`.
+3. Ambientes `apih-dev` y `apih-prod` con aprobadores (Arquitectura, Seguridad, dueño del servicio).
+4. La cuenta de almacenamiento del estado remoto de Terraform.
+
+La etapa de Producción es una plantilla: se completa tras la aprobación del ARB y el cierre del pentest.
+
 ## Reversión
 
 - API: volver a la imagen anterior. SPA: volver a publicar el paquete anterior. Datos: restauración a un punto en el tiempo de Azure SQL; las migraciones son hacia adelante (para deshacer una, se agrega una nueva).

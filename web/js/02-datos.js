@@ -203,13 +203,12 @@ export const DataService = {
     this.svc = newSvc();
     this.setStatus({ state: 'syncing', msg: 'Conectando con ' + backendName() + '…', err: '' });
     try {
-      const t0 = performance.now(), S = await this.loadRemote(), raw = S._raw; delete S._raw;
+      const t0 = performance.now(), S = await this.loadRemote();
       this.st.msLoad = Math.round(performance.now() - t0); this.fullAt = Date.now(); if (this.svc.stamp) { try { this.stampV = await this.svc.stamp(); } catch (e) { } }
-      this.snap = this.snapshot(raw || S); this.dirty = false; this.tries = 0;
+      this.snap = this.snapshot(S); this.dirty = false; this.tries = 0;
       if (S.empty) { ['cfg'].forEach(k => this.snap.settings.delete(k)); this.dirty = true; setTimeout(() => this.commit(), 600); }   // base vacía: se guardan usuarios y parámetros iniciales
       this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), pending: 0 });
       this.startPoll();
-      if (raw) { this.dirty = true; setTimeout(() => { this.commit(); if (typeof ENLACES.toast === 'function') (0, ENLACES.toast)('Datos migrados al modelo V5 (Propuestas / Proyectos); sincronizando…'); }, 800); }
       return S;
     } catch (e) {
       console.error(e);
@@ -220,10 +219,11 @@ export const DataService = {
   async loadRemote() {
     const v = this.svc; v.edit = new Map();
     const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; })]);
-    const seed = seedState(), cfg = Object.assign(defaultCfg(), set.cfg || {});
+    const df = await v.rpc('apih_defaults', {}).catch(() => ({}));   // valores por defecto de los parámetros de negocio: del servidor
+    const cfg = Object.assign(defaultCfg(), df, set.cfg || {});
     LOCAL_CFG.forEach(k => { cfg[k] = (St && St.cfg && St.cfg[k]) || defaultCfg()[k]; });
-    const [ctx, personas, calc] = await Promise.all([v.contexto(), v.personas(), v.calculos()]);
-    Object.assign(CALC, { hoy: '', ini: {}, hitos: {}, riesgos: {} }, calc);   // valores calculados: del servidor
+    const [ctx, personas, calc, cielo, tr] = await Promise.all([v.contexto(), v.personas(), v.calculos(), v.rpc('apih_cielo', {}).catch(() => null), v.rpc('apih_trabajo', {}).catch(() => null)]);
+    Object.assign(CALC, { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null }, calc, { cielo }, tr || {});   // valores calculados: del servidor
     if (!ctx) {   // cuenta creada pero sin rol: queda pendiente hasta que Administra la habilite
       const a = await v.rpc('apih_solicitar_acceso', { p_nombre: null }).catch(() => null);
       PantallaAcceso.espera(a && a.estado === 'inactivo' ? 'inactivo' : 'pendiente', a && a.email);
@@ -234,7 +234,6 @@ export const DataService = {
     const ini = [...prjs, ...props];
     let S = { v: 3, cfg, ini, hitos, riesgos, decisiones, comites, bitacora, compromisos: compromisos || [], cambios: cambios || [], notas: notas || [], documentos: docs || [], pres: set.pres || [], ptpl: set.ptpl || [], ptema: set.ptema || {}, psnap: Object.fromEntries(Object.keys(set).filter(k => k.startsWith('psnap:')).map(k => [k.slice(6), set[k]])), usuarios: personas, eventos: set.eventos || [], cfgU: set.cfgU || {}, seq: set.seq || {} };
     S.empty = !ini.length && !hitos.length && !riesgos.length;
-    if (ini.some(i => !i.tipo)) { const raw = JSON.parse(JSON.stringify(S)); S = (0, ENLACES.migrateV5)(S); S._raw = raw; }   // datos de versiones anteriores
     return S;
   },
   /* firma por registro = JSON de los campos resultantes (incluye columnas derivadas) */
@@ -253,13 +252,10 @@ export const DataService = {
     if (!this.svc || !this.snap) { if (typeof ENLACES.updateSyncUI === 'function') (0, ENLACES.updateSyncUI)(); return; }
     clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 500);
   },
+  /* Cambios pendientes: SOLO ajustes de usuario (preferencias, presentaciones, eventos). Todo registro de negocio se escribe con comandos del servidor (cmdServidor);
+     la API rechaza la escritura genérica de las listas de dominio. */
   diff() {
-    const ops = []; const S = St;
-    COLLS.forEach(ent => {
-      const arr = (S[ESQUEMA[ent].coll] || []).filter(ESQUEMA[ent].filter || (() => true)), prev = this.snap[ent], seen = new Set();
-      arr.forEach(o => { seen.add(o.id); const sig = JSON.stringify(MapaDatos.fieldsOf(ent, o)); if (this.bad && this.bad.has(ent + ':' + o.id + ':' + sig)) return; if (!prev.has(o.id)) ops.push({ t: 'c', ent, o, sig }); else if (prev.get(o.id) !== sig) ops.push({ t: 'u', ent, o, sig }); });
-      prev.forEach((sig, id) => { if (!seen.has(id)) ops.push({ t: 'd', ent, id }); });
-    });
+    const ops = [], S = St;
     settingKeys(S).forEach(k => { const sig = JSON.stringify(this.settingValue(S, k)); if (this.snap.settings.get(k) !== sig) ops.push({ t: 's', k, v: this.settingValue(S, k), sig }); });
     return ops;
   },
@@ -269,82 +265,21 @@ export const DataService = {
     const ops = this.diff(); this.setStatus({ pending: ops.length });
     if (!ops.length) { this.dirty = false; this.setStatus({ state: 'ok', msg: backendLabel() }); return; }
     this.busy = true; this.setStatus({ state: 'syncing', msg: 'Sincronizando ' + ops.length + ' cambio(s)…', err: '' });
-    const v = this.svc; let fail = null, done = 0;
-    const run = async op => {
-      try {
-        if (op.t === 'c') { await v._create(op.ent, op.o); this.snap[op.ent].set(op.o.id, op.sig); }
-        else if (op.t === 'u') { await v._update(op.ent, op.o); this.snap[op.ent].set(op.o.id, op.sig); }
-        else if (op.t === 'd') { await v._delete(op.ent, op.id); this.snap[op.ent].delete(op.id); }
-        else { await v.saveSetting(op.k, op.v); this.snap.settings.set(op.k, op.sig); }
-        done++; this.setStatus({ pending: ops.length - done });
-      } catch (e) { fail = fail || e; }
-    };
-    const t0 = performance.now();
-    const gr = !!v.batchOps, bat = gr ? ops.filter(o => o.t !== 's') : [], q = (gr ? ops.filter(o => o.t === 's') : ops).slice();
-    const chunks = []; for (let i = 0; i < bat.length; i += 20) chunks.push(bat.slice(i, i + 20));
-    const batchWorker = async () => {
-      while (chunks.length) {
-        const ch = chunks.shift();
-        try {
-          const rs = await v.batchOps(ch);
-          ch.forEach((op, i) => {
-            if (!rs[i].ok && rs[i].conflict) { (this.conf = this.conf || []).push({ ent: op.ent, id: op.o.id, datos: JSON.parse(JSON.stringify(op.o)) }); return; }
-            if (!rs[i].ok) { if (rs[i].perm && op.t !== 'd') { (this.bad = this.bad || new Set()).add(op.ent + ':' + op.o.id + ':' + op.sig); (this.badMsg = this.badMsg || []).push(op.ent + ' ' + op.o.id + ': ' + rs[i].err); return; } fail = fail || new Error(rs[i].err); return; }
-            if (op.t === 'd') this.snap[op.ent].delete(op.id); else this.snap[op.ent].set(op.o.id, op.sig);
-            done++;
-          });
-          this.setStatus({ pending: ops.length - done });
-        } catch (e) { fail = fail || e; }
-      }
-    };
-    const workers = [...Array.from({ length: 4 }, async () => { while (q.length) await run(q.shift()); }), ...(gr ? [batchWorker(), batchWorker()] : [])];
-    await Promise.all(workers);
-    this.setStatus({ msSave: Math.round(performance.now() - t0) });
-    this.busy = false;
-    if (this.conf && this.conf.length) {
-      const L = this.conf; this.conf = []; this.busy = false; this.dirty = !!fail;   // S-02: si además hubo fallo de red, conservar los cambios pendientes
-      const ids = L.map(x => x.id).join(', ');
-      const bajar = confirm('Otra persona modificó mientras tanto: ' + ids + '.\n\nTus cambios en esos registros NO se guardaron para no pisar los suyos. Se cargarán los datos actuales.\n\n¿Descargar tus cambios no guardados (archivo JSON) para volver a aplicarlos?');
-      if (bajar) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(L, null, 1)], { type: 'application/json' })); a.download = 'apih_cambios_no_guardados_' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '') + '.json'; document.body.appendChild(a); a.click(); a.remove(); }
-      if (fail) { this.tries++; this.setStatus({ state: 'error', msg: 'Error de sincronización', err: fail.message, pending: this.diff().length }); clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), Math.min(60000, 5000 * this.tries)); return; }   // no recargar: se perderían las ediciones pendientes
-      await this.refresh(false, true); return;
+    let fail = null, done = 0;
+    for (const op of ops) {
+      try { await this.svc.saveSetting(op.k, op.v); this.snap.settings.set(op.k, op.sig); done++; this.setStatus({ pending: ops.length - done }); }
+      catch (e) { fail = fail || e; }
     }
-    if (this.badMsg && this.badMsg.length) { const n = this.badMsg.length; console.warn('APIH: registros rechazados por el servidor', this.badMsg); this.badMsg = []; if (typeof ENLACES.toast === 'function') (0, ENLACES.toast)(n + ' registro(s) fueron rechazados por el servidor y no se guardaron (revisa tus datos o recarga la página). El resto sí se guardó.', 'err'); }
+    this.busy = false;
     if (fail) {
       this.tries++; this.setStatus({ state: 'error', msg: 'Error de sincronización', err: fail.message, pending: this.diff().length });
       if (this.tries === 1 && typeof ENLACES.toast === 'function') (0, ENLACES.toast)('No se pudo guardar en ' + backendName() + ': ' + fail.message, 'err');
       clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), Math.min(60000, 5000 * this.tries));
     } else {
       this.tries = 0; this.dirty = false;
-      await this.recalcular();   // los valores calculados los entrega el servidor tras cada escritura
       this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), pending: 0 });
       if (this.again) { this.again = false; this.commit(); }
     }
-  },
-  /* pide al servidor los valores calculados y repinta solo si cambiaron */
-  async recalcular() {
-    if (!this.svc) return;
-    try {
-      const c = await this.svc.calculos(), antes = JSON.stringify(CALC), cielo = await this.svc.rpc('apih_cielo', {}).catch(() => null);
-      Object.assign(CALC, { hoy: '', ini: {}, hitos: {}, riesgos: {}, hallazgos: [], puntajes: {}, evm: {}, sem: {}, cambios: {}, capacidad: null, personas: [], mision: {}, cielo: null, notif: { catalogo: { tipos: [], grupos: {}, destinos: [], canales: [] }, prefs: {}, avisos: [] }, resumen: { ontrack: {}, tonos: [], ventanas: { hitosDias: 30, cierreDias: 45, proximosDias: 30 } } }, c, { cielo });
-      this.aplicarDerivados();
-      if (JSON.stringify(CALC) !== antes) { ENLACES._alertCache = null; if (typeof ENLACES.render === 'function') (0, ENLACES.render)(); }
-    } catch (e) { console.warn('APIH: no se pudieron leer los valores calculados', e); }
-  },
-  /* El servidor guarda el avance de cada proyecto (valor derivado, no una edición): se copia a la copia local sin marcarla como cambio propio.
-     Un proyecto con cambios locales pendientes no se toca. */
-  aplicarDerivados() {
-    if (!this.snap || !this.snap.projects) return;
-    (St.ini || []).forEach(o => {
-      if (esProp(o)) return; const c = CALC.ini[o.id]; if (!c || c.avance == null) return;
-      if (this.snap.projects.get(o.id) !== JSON.stringify(MapaDatos.fieldsOf('projects', o))) return;
-      let ch = false;
-      if (o.avance !== c.avance) { o.avance = c.avance; ch = true; }
-      if (o.avanceCalc !== c.avanceCalc) { o.avanceCalc = c.avanceCalc; ch = true; }
-      if ((o.avanceManual == null ? null : o.avanceManual) !== (c.avanceManual == null ? null : c.avanceManual)) { o.avanceManual = c.avanceManual; ch = true; }
-      ['fasesFechas', 'inicioPlan', 'finPlan'].forEach(k => { if (c[k] !== undefined && JSON.stringify(o[k] === undefined ? null : o[k]) !== JSON.stringify(c[k])) { if (c[k] === null) delete o[k]; else o[k] = c[k]; ch = true; } });
-      if (ch) this.snap.projects.set(o.id, JSON.stringify(MapaDatos.fieldsOf('projects', o)));
-    });
   },
   /* relectura desde la API (manual o periódica). force = descarta cambios locales */
   async refresh(silent, force) {
@@ -358,7 +293,7 @@ export const DataService = {
         this._nextStamp = st;
       }
       const t0 = performance.now(), gen0 = this.gen || 0;
-      const S = await this.loadRemote(); if (S._raw) return; const snap = this.snapshot(S);
+      const S = await this.loadRemote(); const snap = this.snapshot(S);
       /* si el usuario editó mientras se leía, no se pisa su trabajo con la lectura (salvo force) */
       if (!force && (this.dirty || this.busy || (this.gen || 0) !== gen0 || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur))) return;
       this.setStatus({ msLoad: Math.round(performance.now() - t0) }); this.fullAt = Date.now(); if (this.svc.stamp) { try { this.stampV = this._nextStamp || await this.svc.stamp(); } catch (e) { } this._nextStamp = null; }
@@ -371,13 +306,6 @@ export const DataService = {
   },
   startPoll() {
     clearInterval(this.poll); const s = APIH_CONFIG.pollSec; if (s > 0) this.poll = setInterval(() => { if (document.visibilityState === 'visible') this.refresh(true); }, s * 1000);
-  },
-  /* carga el estado de demostración en las listas vacías */
-  async seedRemote() {
-    if (!this.svc) throw new Error('Sin conexión a la API');
-    const keepUser = St.cfg.usuario; ENLACES.St = seedState(); St.cfg.usuario = keepUser;
-    this.snap = {}; COLLS.forEach(e => this.snap[e] = new Map()); this.snap.settings = new Map();
-    this.dirty = true; await this.flush();
   },
   async testConnection() {
     const t = newSvc(), out = [];
@@ -573,27 +501,6 @@ export class ApiService {
   }
 
   /* --- API de dominio (escritura) --- */
-  async _create(ent, o) { const spid = await this.createItem(ent, MapaDatos.fieldsOf(ent, o)); this.ids[ent][o.id] = spid; return spid; }
-  async _update(ent, o) { const spid = this.ids[ent][o.id]; if (!spid) return this._create(ent, o); await this.updateItem(ent, spid, MapaDatos.fieldsOf(ent, o)); return spid; }
-  async _delete(ent, id) { const spid = this.ids[ent][id]; if (!spid) return; await this.deleteItem(ent, spid); delete this.ids[ent][id]; }
-  createProject(p) { return this._create('projects', p); }
-  updateProject(p) { return this._update('projects', p); }
-  deleteProject(id) { return this._delete('projects', id); }
-  createProposal(p) { return this._create('proposals', p); }
-  updateProposal(p) { return this._update('proposals', p); }
-  deleteProposal(id) { return this._delete('proposals', id); }
-  createRisk(r) { return this._create('risks', r); }
-  updateRisk(r) { return this._update('risks', r); }
-  deleteRisk(id) { return this._delete('risks', id); }
-  createMilestone(h) { return this._create('milestones', h); }
-  updateMilestone(h) { return this._update('milestones', h); }
-  deleteMilestone(id) { return this._delete('milestones', id); }
-  createDecision(d) { return this._create('decisions', d); }
-  updateDecision(d) { return this._update('decisions', d); }
-  deleteDecision(id) { return this._delete('decisions', id); }
-  createAudit(b) { return this._create('audit', b); }
-  updateAudit(b) { return this._update('audit', b); }
-  deleteAudit(id) { return this._delete('audit', id); }
   async _guardarAjuste(k, v) {
     const ent = k === 'usuarios' ? 'roles' : 'settings';   // los roles viven en su propia lista (permisos exclusivos del administrador)
     const put = async (key, txt) => { const f = { Title: key, [DATOS_COL.n]: txt }; if (this.ids[ent][key]) await this.updateItem(ent, this.ids[ent][key], f); else this.ids[ent][key] = await this.createItem(ent, f); };
@@ -648,37 +555,6 @@ export class ApiService {
   async createItem(ent, fields) { const r = await this._row(ent, fields), [x] = await this._lote([r]); if (!x.ok) throw this._errLote(x); return r.id; }
   async updateItem(ent, spid, fields) { const r = await this._row(ent, fields), [x] = await this._lote([r]); if (!x.ok) throw this._errLote(x); }
   _errLote(x) { const e = new Error(x.error || 'Error al guardar'); e.status = x.status || 400; if (x.error) e.detalle = x.error; if (x.campo) e.campo = x.campo; if (x.conflicto) e.conflict = true; return e; }
-  async deleteItem(ent, spid) { const [x] = (await this._http('registros/borrar', { method: 'POST', body: JSON.stringify({ lista: this.listName(ent), ids: [spid] }) })).data; if (x && !x.ok) throw this._errLote(x); }
-  async batchOps(ops) {
-    const out = ops.map(() => ({ ok: true, err: '' })), items = [], idx = [], del = {};
-    for (let i = 0; i < ops.length; i++) {
-      const op = ops[i];
-      if (op.t === 'd') { (del[op.ent] = del[op.ent] || []).push([i, op.id]); continue; }
-      const row = await this._row(op.ent, MapaDatos.fieldsOf(op.ent, op.o));
-      if (op.t === 'u' && this.ver && this.ver[op.ent + ':' + op.o.id]) row.version = this.ver[op.ent + ':' + op.o.id];   // actualización condicional: detecta cambios de otra persona
-      else if (op.t === 'c') row.modo = 'alta';                                                                        // un alta no pisa un id ya usado
-      items.push(row); idx.push(i);
-    }
-    for (let a = 0; a < items.length; a += 500) {
-      const parte = items.slice(a, a + 500);
-      let res;
-      try { res = await this._lote(parte); }
-      catch (e) { const perm = e.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status); parte.forEach((_, k) => { out[idx[a + k]] = { ok: false, err: e.message, perm: perm && items.length === 1 }; }); continue; }
-      res.forEach((x, k) => {
-        const i = idx[a + k], op = ops[i], key = op.ent + ':' + op.o.id;
-        if (x.ok) { this.ver = this.ver || {}; this.ver[key] = x.actualizado || null; this.ids[op.ent][op.o.id] = op.o.id; }
-        else if (x.conflicto) out[i] = { ok: false, conflict: true, err: x.error || ('«' + op.o.id + '» fue modificado por otra persona') };
-        else out[i] = { ok: false, err: x.error || 'Error al guardar', perm: x.status >= 400 && x.status < 500 && ![401, 403, 408, 429].includes(x.status) };
-      });
-    }
-    for (const ent of Object.keys(del)) {
-      try {
-        const res = (await this._http('registros/borrar', { method: 'POST', body: JSON.stringify({ lista: this.listName(ent), ids: del[ent].map(x => String(x[1])) }) })).data || [];
-        del[ent].forEach((x, k) => { const r = res[k]; if (r && !r.ok) out[x[0]] = { ok: false, err: r.error || 'No se pudo eliminar' }; else delete this.ids[ent][x[1]]; });
-      } catch (e) { del[ent].forEach(x => { out[x[0]] = { ok: false, err: e.message }; }); }
-    }
-    return out;
-  }
   async stamp() { const { data } = await this._http('stamp'); return ((data && data.actualizado) || '0') + '|' + ((data && data.n) != null ? data.n : '?'); }
   /* Comandos del servidor: la lógica transaccional vive en la API, no en el navegador */
   async rpc(nombre, args) { const { data } = await this._http('comandos/' + nombre, { method: 'POST', body: JSON.stringify(args || {}) }); return data; }

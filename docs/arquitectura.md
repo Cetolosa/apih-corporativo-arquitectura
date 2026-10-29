@@ -1,4 +1,6 @@
-# Arquitectura
+# Documento de Arquitectura · APIH Corporativo (Anexo 1)
+
+Versión 2 · 29-10-2026 · Responsable: Christian Tolosa (IT Business Partner). Para revisión de Arquitectura/ARB antes de producción (27-11).
 
 ```mermaid
 flowchart LR
@@ -27,6 +29,15 @@ datos: `ApiService` (mismos nombres de método que usaba la interfaz).
 dominio como JSON versionado; `perfiles`, `auditoria`, `claves_monto` y `campos_permitidos` completan el modelo. Las vistas `bi.*`
 exponen columnas planas para Power BI.
 
+## Una sola vía de escritura y una sola fuente de reglas
+
+- Las listas de dominio (proyectos, propuestas, hitos, riesgos, decisiones, cambios, compromisos, comités, documentos, bitácora, notas) **solo se modifican con comandos** (`POST /comandos/:nombre`). La escritura genérica (`/registros/lote`, `/registros/borrar`) responde **403** para esas listas y queda para configuración y ajustes (`APIH_Config`).
+- Cada comando valida, aplica la regla, escribe y deja la bitácora dentro de la misma transacción. No hay segunda implementación en el navegador.
+- Los parámetros por defecto (umbral crítico, tolerancias, días sin actualización, capacidad, meta del cielo, etc.) tienen una sola fuente (`CFG_DEF`, expuesta por `apih_defaults`). La SPA no tiene literales de respaldo.
+- Lo que antes calculaba la SPA ahora lo entrega el servidor: avisos y matriz de notificaciones, señales y «mi trabajo» (`apih_trabajo`), pasos y pendientes del cielo (`apih_cielo`), reglas de presentaciones (`apih_pres_*`), notas (`apih_nota_*`), cascada de fases (`apih_fase_cascada`).
+- La guarda `tools/lint-front.mjs` (CI) impide volver a mutar colecciones de dominio en el navegador, escribir por la vía genérica o fijar umbrales por defecto.
+- Cada petición lleva un **id de correlación** (`X-Request-Id`), presente en los logs, en la respuesta y en el cuerpo de cualquier error (`id`).
+
 ## Rutas
 
 | Método y ruta | Uso |
@@ -34,8 +45,8 @@ exponen columnas planas para Power BI.
 | `GET /salud`, `GET /listo` | Sondas (sin token). `/listo` consulta la base. |
 | `GET /api/v1/registros?lista=` | Lectura paginada con visibilidad por área y montos ocultos según permiso. |
 | `GET /api/v1/stamp` | Última modificación visible (la SPA sondea cambios con esto). |
-| `POST /api/v1/registros/lote[?simular=true]` | Altas/cambios con control de versión; resultado por registro (ok, conflicto, permiso, error y campo). |
-| `POST /api/v1/registros/borrar` | Eliminación con permisos por registro. |
+| `POST /api/v1/registros/lote[?simular=true]` | Solo configuración y ajustes (las listas de dominio responden 403). Control de versión; resultado por registro. |
+| `POST /api/v1/registros/borrar` | Eliminación en configuración, con permisos por registro (dominio: 403). |
 | `POST /api/v1/comandos/:nombre` | Comandos de dominio (`apih_aprobar_propuesta`, `apih_transicion`, `apih_calculos`, …). |
 | `GET /api/v1/auditoria` | Auditoría (solo Administra). |
 | `GET /api/v1/openapi.json` | Contrato generado desde el código (`docs/openapi.json`). |

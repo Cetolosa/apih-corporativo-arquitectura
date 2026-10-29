@@ -419,10 +419,6 @@ export async function fasesFechas(ctx: Ctx, id: string, pFf: Obj | null): Promis
 }
 
 export const ciclo = {
-  apih_compuertas: cmdLectura(async (ctx, a) => compuertas(ctx, a.p_id, a.p_hasta)),
-  apih_compuertas_aprobar: cmdLectura(async (ctx, a) => compuertasAprobar(ctx, a.p_id)),
-  apih_faltan_aprobar: cmdLectura(async (ctx, a) => faltanAprobar(ctx, a.p_id)),
-  apih_faltan_transicion: cmdLectura(async (ctx, a) => faltanTransicion(ctx, a.p_id, a.p_hasta)),
   apih_etapas: cmdLectura(async (ctx, a) => etapas(ctx, a.p_id)),
   apih_plan_cambio_fase: cmdLectura(async (ctx, a) => planCambioFase(ctx, a.p_id, a.p_to)),
   apih_aprobar_propuesta: cmdEscritura(async (ctx, a) => aprobarPropuesta(ctx, a.p_id, a.p_nota ?? '', bool(a.p_forzar))),

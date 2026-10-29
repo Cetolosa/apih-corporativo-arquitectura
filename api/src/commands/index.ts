@@ -8,5 +8,9 @@ import { iniciativa } from './iniciativa.js';
 import { comites } from './comites.js';
 import { seguimiento } from './seguimiento.js';
 import { importacion } from './importacion.js';
+import { presentaciones } from './presentaciones.js';
+import { notas } from './notas.js';
+import { trabajoCmd } from './trabajo.js';
+import { metodologia } from './metodologia.js';
 
-export const COMANDOS: Record<string, Def> = { ...acceso, ...ciclo, ...hitos, ...gestion, ...iniciativa, ...comites, ...seguimiento, ...importacion };
+export const COMANDOS: Record<string, Def> = { ...acceso, ...ciclo, ...hitos, ...gestion, ...iniciativa, ...comites, ...seguimiento, ...importacion, ...presentaciones, ...notas, ...trabajoCmd, ...metodologia };

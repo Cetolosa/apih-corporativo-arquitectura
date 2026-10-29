@@ -10,6 +10,7 @@ import { crearApp } from '../api/src/http/app.js';
 import { Servicio } from '../api/src/servicio.js';
 import { MemoriaBackend } from '../api/src/store/memoria.js';
 import { VerificadorDev, SincronizadorPerfiles } from '../api/src/http/auth.js';
+import { guardarLote, borrarLote } from '../api/src/domain/registros.js';
 import type { Config } from '../api/src/http/config.js';
 import type { Perfil } from '../api/src/store/types.js';
 
@@ -45,6 +46,15 @@ function puente(): string {
 for (const ns of [${mods.map((_, i) => 'm' + i).join(', ')}]) for (const k of Object.keys(ns)) {
   try { Object.defineProperty(window, k, { configurable: true, get: () => ns[k], set: v => { if (!(k in ENLACES)) throw new Error('sin accesor de escritura para ' + k); ENLACES[k] = v; } }); } catch (e) { }
 }
+window.sembrarSt = async () => {   // solo pruebas: envía a /__pruebas/sembrar lo que el test agregó o cambió en St
+  const D = window.DataService, items = [], borrar = [], now = D.snapshot(window.St);
+  for (const ent of Object.keys(window.ESQUEMA)) { const S = window.ESQUEMA[ent], lista = window.APIH_CONFIG[S.cfg], a = now[ent], b = D.snap[ent], objs = new Map(((window.St[S.coll]) || []).filter(S.filter || (() => true)).map(o => [o.id, o]));
+    for (const [id, sig] of a) if (b.get(id) !== sig) items.push({ lista, id, datos: 'p1.' + JSON.stringify(objs.get(id)) });
+    const del = [...b.keys()].filter(id => !a.has(id)); if (del.length) borrar.push({ lista, ids: del }); }
+  const r = await fetch('/__pruebas/sembrar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items, borrar }) });
+  const j = await r.json(); const mal = (j.lote || []).filter(x => !x.ok); if (mal.length) throw new Error('siembra: ' + JSON.stringify(mal[0]));
+  await D.flush(); await D.refresh(false, true);
+};
 window.__puenteListo = true;
 ${process.env.CAPTURA_CLAVES ? `
 const enviar = () => { try { const out = {}; for (const ent of Object.keys(window.ESQUEMA)) { const S = window.ESQUEMA[ent], lista = window.APIH_CONFIG[S.cfg], ks = out[lista] = out[lista] || {}; const add = o => Object.keys(o || {}).forEach(k => ks[k] = 1);
@@ -63,6 +73,14 @@ app.get('/apih-config.js', configDev); app.get('/demo/apih-config.js', configDev
 if (PRUEBAS) {
   app.get('/__pruebas/reiniciar', async () => { sembrar(); sinc.olvidar(); return { ok: true }; });
   app.get('/__pruebas/sesion', async (rq) => { const e = String((rq.query as any).email ?? ADMIN).toLowerCase(); return { email: e, token: `dev:${e}:${grupoDe(e)}` }; });
+  /* Siembra de datos para las pruebas e2e: escribe filas directamente (como servicio), sin pasar por la API pública, que prohíbe la escritura genérica de dominio. */
+  app.post('/__pruebas/sembrar', async (rq) => {
+    const b = (rq.body ?? {}) as any;
+    return servicio.ejecutar({ email: ADMIN, service: true }, true, async ctx => ({
+      lote: b.items?.length ? await guardarLote(ctx, b.items) : [],
+      borrar: await Promise.all((b.borrar ?? []).map((x: any) => borrarLote(ctx, x.lista, x.ids))),
+    }));
+  });
   app.post('/__claves', async (rq, rep) => { for (const [l, ks] of Object.entries(rq.body as any ?? {})) Object.assign(CLAVES[l] ??= {}, ks); rep.code(204); return ''; });
   app.get('/__claves', async () => CLAVES);
 }
