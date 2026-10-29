@@ -21,6 +21,14 @@ jobs:
         working-directory: api
       - run: npm run test:ci
         working-directory: api
+      - name: Cobertura (aviso visible en el resumen)
+        if: always()
+        run: |
+          f=test-results/cobertura/cobertura-coverage.xml
+          if [ -f "$f" ]; then
+            l=$(grep -m1 -o 'line-rate="[0-9.]*"' "$f" | grep -o '[0-9.]*'); b=$(grep -m1 -o 'branch-rate="[0-9.]*"' "$f" | grep -o '[0-9.]*')
+            echo "::notice title=Cobertura API::líneas $(awk "BEGIN{printf \"%.1f\", $l*100}") % · ramas $(awk "BEGIN{printf \"%.1f\", $b*100}") %"
+          fi
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: api-junit-cobertura, path: test-results/ }
