@@ -1,20 +1,34 @@
-/* Almacén Azure SQL. Las escrituras se serializan con un bloqueo de aplicación (sp_getapplock) dentro de una transacción: vale entre instancias de la API. */
+/* Almacén Azure SQL. Las escrituras corren en una transacción SERIALIZABLE (V3) y además se serializan con un bloqueo de aplicación (sp_getapplock): vale entre instancias de la API.
+   V9: sin esperas largas dentro de la petición. Tiempo máximo por sentencia 15 s, espera del bloqueo 5 s y, ante un error transitorio de Azure SQL,
+   a lo más 2 reintentos cortos (250 ms y 750 ms) de la transacción completa; los errores de negocio nunca se reintentan. */
 import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo } from './types.js';
 
-export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
+export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
 const j = (s: string | null): any => (s ? JSON.parse(s) : []);
+/** Errores transitorios de Azure SQL (documentados por Microsoft) y cortes de conexión: se pueden reintentar porque la transacción se revirtió completa. */
+const TRANSITORIOS = new Set([1205, 4060, 4221, 10928, 10929, 40143, 40197, 40501, 40540, 40613, 49918, 49919, 49920]);
+const CODIGOS_RED = new Set(['ESOCKET', 'ECONNRESET', 'ECONNCLOSED', 'ETIMEOUT', 'ETIMEDOUT']);
+export function esTransitorio(e: any): boolean {
+  if (!e || (typeof e.status === 'number' && e.status !== 503)) return false;
+  if (e.ocupado) return true;
+  const n = e.number ?? e.originalError?.info?.number ?? e.originalError?.number;
+  return (typeof n === 'number' && TRANSITORIOS.has(n)) || CODIGOS_RED.has(e.code) || CODIGOS_RED.has(e.originalError?.code);
+}
+const dormir = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export class AzureSqlBackend implements Backend {
   private pool: sql.ConnectionPool;
   private tx = new AsyncLocalStorage<sql.Transaction>();
   private cola: Promise<unknown> = Promise.resolve();
+  private reintentos: number; private esperas: number[]; private esperaBloqueo: number;
   constructor(o: OpcionesSql) {
+    this.reintentos = o.reintentos ?? 2; this.esperas = o.esperasMs ?? [250, 750]; this.esperaBloqueo = o.esperaBloqueoMs ?? 5000;
     const cfg: sql.config = {
       server: o.servidor, database: o.base, pool: { max: o.tamanoPool ?? 10, min: 0, idleTimeoutMillis: 30000 },
-      options: { encrypt: true, trustServerCertificate: o.confiarCertificado ?? false, enableArithAbort: true }, requestTimeout: 60000, connectionTimeout: 30000,
+      options: { encrypt: true, trustServerCertificate: o.confiarCertificado ?? false, enableArithAbort: true }, requestTimeout: 15000, connectionTimeout: 15000,
       ...(o.identidadAdministrada
         ? { authentication: { type: 'azure-active-directory-default', options: { clientId: o.clientId ?? process.env.AZURE_CLIENT_ID } } as any }
         : { user: o.usuario, password: o.clave }),
@@ -63,7 +77,7 @@ export class AzureSqlBackend implements Backend {
   async commit(cs: Cambio[]): Promise<void> {
     const propia = !this.tx.getStore();
     const t = this.tx.getStore() ?? new sql.Transaction(await this.conectar());
-    if (propia) await t.begin();
+    if (propia) await t.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
       const rq = () => new sql.Request(t);
       for (const c of cs) {
@@ -123,11 +137,19 @@ export class AzureSqlBackend implements Backend {
     return p;
   }
   private async conLock<T>(fn: () => Promise<T>): Promise<T> {
+    for (let intento = 0; ; intento++) {
+      try { return await this.unaVez(fn); } catch (e) {
+        if (intento >= this.reintentos || !esTransitorio(e)) throw e;
+        await dormir(this.esperas[Math.min(intento, this.esperas.length - 1)] ?? 0);
+      }
+    }
+  }
+  private async unaVez<T>(fn: () => Promise<T>): Promise<T> {
     const pool = await this.conectar(), t = new sql.Transaction(pool);
-    await t.begin();
+    await t.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
-      const r = await new sql.Request(t).query(`DECLARE @r int; EXEC @r = sp_getapplock @Resource='apih_escritura', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=30000; SELECT @r AS r;`);
-      if ((r.recordset[0].r as number) < 0) throw Object.assign(new Error('APIH: el sistema está ocupado, intenta de nuevo'), { status: 503 });
+      const r = await new sql.Request(t).input('ms', sql.Int, this.esperaBloqueo).query(`DECLARE @r int; EXEC @r = sp_getapplock @Resource='apih_escritura', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=@ms; SELECT @r AS r;`);
+      if ((r.recordset[0].r as number) < 0) throw Object.assign(new Error('APIH: el sistema está ocupado, intenta de nuevo'), { status: 503, ocupado: true });
       const out = await this.tx.run(t, fn);
       await t.commit();
       return out;
