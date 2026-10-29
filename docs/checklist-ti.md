@@ -5,7 +5,7 @@ Estado al 29-10-2026, sobre la rama `feature/v2-sin-logica-front` (base `825ceb1
 
 **Leyenda.** ✅ Cumple (probado automáticamente en este repositorio) · 🟡 Parcial (se explica qué falta) · ❌ No cumple todavía · ⏳ Construido, solo se puede comprobar en dev con los servicios reales de Azure/Entra · ➖ No aplica a esta arquitectura.
 
-Resumen: de **34 ítems**, ✅ 17 (4 de ellos con validación pendiente en dev) · 🟡 10 · ❌ 5 · ➖ 2. Lo que sigue en ❌ depende de decisiones o acciones de TI (revisión de Arquitectura, QA, SharePoint, pentest, red privada/WAF en producción); ninguno es un defecto técnico del código.
+Resumen: de **34 ítems**, ✅ 22 (7 de ellos con validación pendiente en dev) · 🟡 5 · ❌ 5 · ➖ 2. Lo que sigue en ❌ depende de decisiones o acciones de TI (revisión de Arquitectura, QA, SharePoint, pentest, red privada/WAF en producción); ninguno es un defecto técnico del código.
 
 Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit y cobertura), `npm run e2e` (SPA + API reales en navegador), `npm run lint:front` (guarda: sin lógica en la SPA), `npm run lint:terminos`, `npm run db:seco`, `tofu validate`. Todo corre en `azure-pipelines.yml` (y en GitHub Actions como espejo).
 

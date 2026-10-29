@@ -56,12 +56,12 @@ Detalle completo, fila por fila, en `docs/checklist-ti.md` (34 ítems: ✅ 17 ·
 |---|---|---|
 | V1 Autorización | ✅ | Rol, área y monto se resuelven en la API en cada solicitud |
 | V2 Validación de contrato | ✅ | Catálogo de campos y esquema JSON por comando (`esquemas.ts`), publicado en OpenAPI |
-| V3 Concurrencia SQL | 🟡 ⏳ | `sp_getapplock` exclusivo en transacción, no SERIALIZABLE. 14 pruebas con doble de `mssql`. La prueba de integración con SQL real **no se ha ejecutado** |
+| V3 Concurrencia SQL | ✅ ⏳ | Transacciones SERIALIZABLE + `sp_getapplock` exclusivo (PR #9). Pruebas con doble de `mssql`; la prueba de integración con SQL real sigue sin correr en verde (job informativo). |
 | V4 Build reproducible | ✅ ⏳ | Locks, versiones fijas, imagen construida una vez y promovida. No probado en Azure DevOps ni con Docker |
 | V5 Reglas duplicadas | ✅ | Parámetros en una sola fuente (`CFG_DEF`); «Completar con archivo» lo decide el servidor (`apih_importar_proyecto`, `p_simular`) |
 | V6 Pipeline | ✅ ⏳ | `azure-pipelines.yml` + `pipelines/desplegar.yml`; no ejecutado en Azure DevOps |
 | V7–V15 | ✅/🟡/➖ | Ver checklist |
-| V16 Pruebas/JUnit/cobertura | 🟡 | Cobertura 53 % líneas, sin umbral (TI no lo pidió) |
+| V16 Pruebas/JUnit/cobertura | ✅ | Cobertura 64,6 % líneas / 63,5 % ramas, umbral 62/60 en CI, aviso con el % en cada ejecución; `robustez.test.ts` (ningún comando responde 500) (PR #10) |
 | V17 Higiene de repo | 🟡 | README único, `.gitattributes` |
 
 Lo que sigue en ❌ depende de TI, no del código: revisión de Arquitectura (P2/J8), ambiente QA (P3), carpeta SharePoint (P4), pentest y red privada/WAF en producción (P8).
@@ -76,7 +76,7 @@ Decisiones de Christian (29-10): V5 hecho; **se conservan** los extras no pedido
 ## 5. Pendientes que dependen de TI / Christian
 
 - Crear en Azure DevOps (repo `ar-az-apih`): *service connection*, grupos de variables `apih-dev` y `apih-prod`, ambientes con aprobadores; primera ejecución en dev. No aprobar producción antes de la revisión de Arquitectura, el pentest y QA (producción prevista 27-11).
-- Decisión de TI: bloqueo de aplicación vs SERIALIZABLE (V3).
+- V3 resuelto con SERIALIZABLE + bloqueo de aplicación (PR #9); V9 con tiempos de 15 s/5 s y a lo más 2 reintentos cortos ante errores transitorios. P7: borrador `docs/mapa-controles-seguridad.md` para Seguridad (PR #11).
 - Convención de módulos y estado remoto de Terraform; `tofu plan/apply` en dev (OpenTofu no está instalado en el entorno de desarrollo, no se ejecutó).
 - Entra/Teams reales, Azure SQL real y Power BI: no verificados.
 - Christian envía el correo a José (Para José, Cc Antonio y Jaime sin nombrarlo) desde su correo corporativo, **después** de subir el ZIP `ar-az-apih.zip` al repo de Azure DevOps. Borrador en el Project de claude.ai «Iniciativas corporativas y temporal» (`traspaso-ti/01_respuesta_revision_ti_borrador.md`).
