@@ -16,6 +16,7 @@ const correr = t => new Promise(ok => {
   let so = '', se = ''; const h = spawn('node', [path.join(RAIZ, 'tests/e2e', t + '.js')], { cwd: os.tmpdir(), env: { ...env, APIH_URL: BASE + '/demo/index.html', APIH_BACKEND_URL: BASE } });
   const k = setTimeout(() => h.kill('SIGKILL'), 120000); h.stdout.on('data', d => { so += d; }); h.stderr.on('data', d => { se += d; }); h.on('close', c => { clearTimeout(k); ok({ status: c, stdout: so, stderr: se }); });
 });
+fs.mkdirSync('/tmp/t/out', { recursive: true }); fs.copyFileSync(path.join(RAIZ, 'tests/e2e/fixtures/iniciativas-sinteticas.json'), '/tmp/t/out/iniciativas-sinteticas.json');   // algunas pruebas leen el archivo de ejemplo de esa ruta
 let fallas = 0; const R = [];
 try {
   await esperar();
