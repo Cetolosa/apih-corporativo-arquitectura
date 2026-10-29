@@ -243,7 +243,7 @@ resource "azurerm_container_app" "api" {
       }
       env {
         name  = "ENTRA_API_AUDIENCIA"
-        value = "api://${azuread_application.api.client_id}"
+        value = azuread_application.api.client_id
       }
       env {
         name  = "ENTRA_GRUPO_ADMIN"

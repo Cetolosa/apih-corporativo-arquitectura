@@ -2,7 +2,7 @@
 import { T, has, isArr, isObj, jeq, merge, omit, arr, objOr, rnd, err, deny, noExiste, num, vacio, type Obj, ApihError } from '../lib/j.js';
 import { ISO, add, dia, fechaValida, fmtFecha, horaChile, iso } from '../lib/fecha.js';
 import { Ctx, jd, objOf } from '../domain/ctx.js';
-import { avanceCalc, avanceFila, distribuirFases, fasesError, hitosDe, ventanas } from '../domain/plan.js';
+import { avanceCalc, avanceFila, distribuirFases, fasesError, fasesMaterializadas, hitosDe, ventanas } from '../domain/plan.js';
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura, cmdLectura, bool, strOrNull } from './tipos.js';
 
@@ -396,6 +396,28 @@ export async function congelarBase(ctx: Ctx, id: string, rebase: boolean): Promi
   return b;
 }
 
+/** apih_fases_fechas: fija las fechas explícitas de cada fase (las valida el servidor) y recalcula el rango plan */
+export async function fasesFechas(ctx: Ctx, id: string, pFf: Obj | null): Promise<Obj> {
+  if ((await ctx.rol()) === null) deny('sin perfil');
+  const ir = await ctx.uow.row('APIH_Proyectos', id), j0 = jd(ir);
+  if (!ir || !j0) noExiste(`el proyecto ${id} no existe`, 'ini');
+  if (!(await ctx.editaArea(ir!.area))) deny('sin permiso para editar este proyecto');
+  let i: Obj = j0!;
+  const fs = await ctx.fases(false), hoy = await ctx.hoy();
+  const ff = pFf ?? (await fasesMaterializadas(ctx, i, id));
+  if (ff === null) err('define el inicio y el fin plan (o al menos un hito) para fijar las fases', 'fasesFechas');
+  const e = await fasesError(ctx, i, ff!);
+  if (e !== '') err(e, 'fasesFechas');
+  const limpio: Obj = {}; let txt = '';
+  for (const f of fs) { const x = ff![f] as Obj; limpio[f] = { ini: T(x, 'ini'), fin: T(x, 'fin') }; txt += (txt === '' ? '' : ' · ') + f + ' ' + T(x, 'ini') + ' → ' + T(x, 'fin'); }
+  const ini = Object.values(limpio).map(v => (v as Obj).ini as string).filter(x => x != null), fin = Object.values(limpio).map(v => (v as Obj).fin as string).filter(x => x != null);
+  const ri = ini.length ? ini.reduce((a, b) => (b < a ? b : a)) : null, rf = fin.length ? fin.reduce((a, b) => (b > a ? b : a)) : null;
+  i = merge(i, { fasesFechas: limpio, inicioPlan: ri, finPlan: rf, actualizada: hoy });
+  await conInterno(ctx, () => escribirFila(ctx, ir!.lista, ir!.id, 'p1.' + JSON.stringify(i)));
+  await bitacora(ctx, id, 'Cambio', `Fechas de las fases: ${txt} (plan ${ri} → ${rf})`);
+  return { fasesFechas: limpio, inicioPlan: ri, finPlan: rf };
+}
+
 export const ciclo = {
   apih_compuertas: cmdLectura(async (ctx, a) => compuertas(ctx, a.p_id, a.p_hasta)),
   apih_compuertas_aprobar: cmdLectura(async (ctx, a) => compuertasAprobar(ctx, a.p_id)),
@@ -407,6 +429,7 @@ export const ciclo = {
   apih_transicion: cmdEscritura(async (ctx, a) => transicion(ctx, a)),
   apih_reabrir: cmdEscritura(async (ctx, a) => reabrir(ctx, a.p_id, a.p_nota)),
   apih_nota_fase: cmdEscritura(async (ctx, a) => notaFase(ctx, a.p_ini, a.p_fase, a.p_nota)),
+  apih_fases_fechas: cmdEscritura(async (ctx, a) => fasesFechas(ctx, a.p_id, isObj(a.p_ff) ? a.p_ff : null)),
   apih_congelar_base: cmdEscritura(async (ctx, a) => congelarBase(ctx, a.p_id, bool(a.p_rebase))),
 };
 export { ApihError, jeq, has };

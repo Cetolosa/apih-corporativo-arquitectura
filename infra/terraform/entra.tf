@@ -20,7 +20,9 @@ resource "azuread_application" "api" {
   display_name     = "APIH API (${var.entorno})"
   sign_in_audience = "AzureADMyOrg"
   owners           = [data.azuread_client_config.actual.object_id]
-  identifier_uris  = ["api://${local.p}-api"]
+  lifecycle {
+    ignore_changes = [identifier_uris] # se fija abajo con el client id, que solo existe después de crear la aplicación
+  }
   # Solo viajan en el token los grupos asignados a esta aplicación (evita el exceso de grupos)
   group_membership_claims = ["ApplicationGroup"]
 
@@ -50,6 +52,10 @@ resource "azuread_application" "api" {
       name = "groups"
     }
   }
+}
+resource "azuread_application_identifier_uri" "api" {
+  application_id = azuread_application.api.id
+  identifier_uri = "api://${azuread_application.api.client_id}"
 }
 resource "azuread_service_principal" "api" {
   client_id                    = azuread_application.api.client_id

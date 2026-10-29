@@ -11,13 +11,16 @@ export class ErrorAuth extends Error { constructor(m: string, public status = 40
 export class VerificadorEntra implements Verificador {
   private jwks: ReturnType<typeof createRemoteJWKSet>;
   private emisores: string[];
+  /** El token v2 trae el client id como `aud`; el v1 trae el URI `api://<client id>`. Se aceptan ambos. */
+  private audiencias: string[];
   constructor(private cfg: Config['entra']) {
+    this.audiencias = cfg.audiencia.startsWith('api://') ? [cfg.audiencia, cfg.audiencia.slice(6)] : [cfg.audiencia, 'api://' + cfg.audiencia];
     this.jwks = createRemoteJWKSet(new URL(`https://login.microsoftonline.com/${cfg.tenantId}/discovery/v2.0/keys`));
     this.emisores = cfg.emisor ? [cfg.emisor] : [`https://login.microsoftonline.com/${cfg.tenantId}/v2.0`, `https://sts.windows.net/${cfg.tenantId}/`];
   }
   async verificar(token: string): Promise<Identidad> {
     let p: JWTPayload;
-    try { ({ payload: p } = await jwtVerify(token, this.jwks, { audience: this.cfg.audiencia, issuer: this.emisores, algorithms: ['RS256'], clockTolerance: 30 })); }
+    try { ({ payload: p } = await jwtVerify(token, this.jwks, { audience: this.audiencias, issuer: this.emisores, algorithms: ['RS256'], clockTolerance: 30 })); }
     catch (e: any) { throw new ErrorAuth('Token inválido: ' + (e?.code ?? e?.message ?? 'error')); }
     if (p.tid !== undefined && p.tid !== this.cfg.tenantId) throw new ErrorAuth('Token de otro directorio');
     const email = String(p.preferred_username ?? p.upn ?? p.email ?? '').trim().toLowerCase();
@@ -50,6 +53,8 @@ export function rolDesdeGrupos(grupos: string[], g: Config['grupos']): Rol | nul
 export class SincronizadorPerfiles {
   private visto = new Map<string, { rol: Rol; hasta: number }>();
   constructor(private servicio: Servicio, private grupos: Config['grupos'], private ttlMs = 5 * 60_000) {}
+  /** Olvida lo aprendido (pruebas y reinicios) */
+  olvidar(): void { this.visto.clear(); }
   async asegurar(id: Identidad): Promise<Rol> {
     const rol = rolDesdeGrupos(id.grupos, this.grupos);
     if (rol === null) throw new ErrorAuth('Tu cuenta no pertenece a ningún grupo con acceso a APIH', 403);

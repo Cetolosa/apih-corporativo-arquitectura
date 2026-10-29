@@ -15,7 +15,10 @@ output "entra_api_client_id" {
   value = azuread_application.api.client_id
 }
 output "entra_api_audiencia" {
-  value = "api://${azuread_application.api.client_id}"
+  value = azuread_application.api.client_id
+}
+output "entra_api_scope" {
+  value = "api://${azuread_application.api.client_id}/api.acceso"
 }
 output "entra_tenant_id" {
   value = var.tenant_id
