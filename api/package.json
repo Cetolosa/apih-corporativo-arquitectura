@@ -1,0 +1,29 @@
+{
+  "name": "apih-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "APIH Corporativo · API de dominio (Fastify + Azure SQL + Entra ID)",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "node dist/http/main.js",
+    "dev": "tsx watch src/http/main.ts",
+    "test": "vitest run",
+    "openapi": "tsx src/http/openapi-gen.ts > ../docs/openapi.json"
+  },
+  "dependencies": {
+    "fastify": "^5.2.0",
+    "@fastify/cors": "^10.0.1",
+    "jose": "^5.9.6",
+    "mssql": "^11.0.1"
+  },
+  "devDependencies": {
+    "@types/mssql": "^9.1.5",
+    "@types/node": "^20.17.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}
