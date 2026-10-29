@@ -1,7 +1,9 @@
 import { ENLACES } from './00-registro.js';
+import { BACKEND, AuthService, Sesion, PantallaAcceso, usarDatos } from './01t-transporte.js';
 import { APIH_CONFIG, BIT_TIPOS, DEC_TIPOS, ESTADOS_PRJ, ESTADOS_PROP, CALC, FL, PERM, RAGS, RISK_ESTADOS, St, _nrm, defaultCfg, diffD, esAdminReal, esProp, hitoEstado, hoy, roi, seedState } from './01-nucleo.js';
 /* =====================================================================
-   CAPA DE DATOS · DataService · ApiService · AuthService
+   CAPA DE DATOS · DataService (común a todos los ambientes). Lo propio de cada ambiente —servidor, acceso y
+   transporte— vive en 01t-transporte.js
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
@@ -179,15 +181,17 @@ const MapaDatos = {
 /* ---------------------------------------------------------------------
    4. DataService · carga, diff y sincronización con la API de APIH
    --------------------------------------------------------------------- */
+usarDatos({ ESQUEMA, MapaDatos, DATOS_COL });   // el transporte del ambiente usa el mismo esquema
 const COLLS = Object.keys(ESQUEMA);   // projects, risks, milestones, decisions, audit, committees
-const backendName = () => 'API de APIH';
-const backendLabel = () => 'Servidor seguro · acceso individual';
-const newSvc = () => new ApiService(APIH_CONFIG);
+const backendName = () => BACKEND.nombre;
+const backendLabel = () => BACKEND.etiqueta;
+const newSvc = () => BACKEND.nuevo(APIH_CONFIG);
+export { BACKEND, AuthService, Sesion, PantallaAcceso };
 export const DataService = {
   mode: 'demo', svc: null, snap: null, timer: null, poll: null, busy: false, again: false, dirty: false, tries: 0,
   st: { state: 'demo', msg: 'Sin conexión', last: null, pending: 0, err: '' },
   setStatus(o) { Object.assign(this.st, o); if (typeof ENLACES.updateSyncUI === 'function') (0, ENLACES.updateSyncUI)(); },
-  resolveMode() { const c = APIH_CONFIG; return (c.auth.provider === 'entra' || c.auth.provider === 'dev') && c.api && typeof c.api.url === 'string' ? 'servidor' : 'demo'; },
+  resolveMode() { return BACKEND.modo(APIH_CONFIG); },
   /* arranque: devuelve el estado inicial de la aplicación */
   async init() {
     this.mode = this.resolveMode();
@@ -319,271 +323,9 @@ export const DataService = {
 };
 
 
-/* ==========================================================================
-   Acceso y servicio de datos · APIH Corporativo
-   - Acceso: Microsoft Entra ID (MSAL en el navegador; dentro de Teams, ventana de autenticación de Teams). Sin contraseñas propias.
-   - Datos: API de APIH (/api/v1). El rol sale de los grupos de Entra y la autorización la aplica el servidor.
-   - `datos` = 'p1.' + JSON en texto (mismo formato de registro que el prototipo).
-   ========================================================================== */
-const cfgAuth = () => APIH_CONFIG.auth || {};
-const cfgApi = () => APIH_CONFIG.api || {};
-const b64 = s => { try { return JSON.parse(atob(String(s).split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { return {}; } };
-
-/* Sesión en memoria: el token de acceso nunca se guarda en localStorage (lo custodia MSAL en sessionStorage) */
-export const Sesion = {
-  sess: null, msal: null, enTeams: false, _rp: null,
-  /* detecta si la SPA corre dentro de Teams (iframe + SDK) */
-  async detectarTeams() {
-    if (window.self === window.top) return false;   // fuera de un iframe no puede ser Teams: ni siquiera se carga el SDK
-    if (!window.microsoftTeams) await new Promise(ok => { const s = document.createElement('script'); s.src = 'vendor/MicrosoftTeams.min.js'; s.onload = s.onerror = ok; document.head.appendChild(s); });
-    const T = window.microsoftTeams;
-    if (!T) return false;
-    try { await Promise.race([T.app.initialize(), new Promise((_, no) => setTimeout(() => no(new Error('t')), 2000))]); this.enTeams = true; try { T.app.notifySuccess(); } catch (e) { } }
-    catch (e) { this.enTeams = false; }
-    return this.enTeams;
-  },
-  async init() {
-    const c = cfgAuth();
-    if (c.provider === 'dev') {   /* solo desarrollo local y pruebas: el servidor lo rechaza en producción */
-      const t = String(c.devToken || ''), p = t.split(':');
-      if (p[0] === 'dev' && p[1]) this.sess = { email: p[1].toLowerCase(), nombre: p[1].split('@')[0], access: t, exp: Infinity };
-      return;
-    }
-    if (c.provider !== 'entra') return;
-    if (!c.clientId || !c.tenantId || !c.scope) throw new Error('auth.tenantId / auth.clientId / auth.scope sin configurar');
-    await this.detectarTeams();
-    if (this.enTeams) { try { const r = sessionStorage.getItem('APIH_TEAMS'); if (r) { const s = JSON.parse(r); if (s.exp * 1000 > Date.now() + 60000) this.sess = s; } } catch (e) { } return; }
-    if (!window.msal) throw new Error('Falta vendor/msal-browser.min.js');
-    this.msal = new window.msal.PublicClientApplication({
-      auth: { clientId: c.clientId, authority: 'https://login.microsoftonline.com/' + c.tenantId, redirectUri: location.origin + '/', navigateToLoginRequestUrl: false },
-      cache: { cacheLocation: 'sessionStorage' }
-    });
-    await this.msal.initialize();
-    const r = await this.msal.handleRedirectPromise().catch(e => { console.warn('MSAL', e); return null; });
-    const cuenta = (r && r.account) || this.msal.getAllAccounts()[0];
-    if (cuenta) { this.msal.setActiveAccount(cuenta); this._poner(cuenta, r && r.accessToken, r && r.expiresOn); }
-  },
-  _poner(cuenta, access, expiresOn) {
-    const email = String(cuenta.username || (cuenta.idTokenClaims && (cuenta.idTokenClaims.preferred_username || cuenta.idTokenClaims.email)) || '').toLowerCase();
-    this.sess = { email, nombre: cuenta.name || email.split('@')[0], access: access || null, exp: expiresOn ? Math.floor(new Date(expiresOn).getTime() / 1000) : 0 };
-  },
-  /* inicio de sesión interactivo */
-  async login() {
-    const c = cfgAuth();
-    if (this.enTeams) {
-      const T = window.microsoftTeams;
-      const raw = await T.authentication.authenticate({ url: location.origin + '/auth-start.html', width: 560, height: 640 });
-      const s = JSON.parse(raw); this.sess = s; try { sessionStorage.setItem('APIH_TEAMS', raw); } catch (e) { }
-      return;
-    }
-    if (!this.msal) throw new Error('El acceso con Microsoft no está configurado');
-    await this.msal.loginRedirect({ scopes: [c.scope], prompt: 'select_account' });
-  },
-  async token() {
-    const s = this.sess;
-    if (!s) throw new Error('Sesión no iniciada');
-    if (cfgAuth().provider === 'dev') return s.access;
-    if (s.access && s.exp - 60 > Date.now() / 1000) return s.access;
-    return this.refrescar();
-  },
-  /* una sola renovación a la vez */
-  refrescar() {
-    if (this._rp) return this._rp;
-    this._rp = (async () => {
-      try {
-        if (this.enTeams) { this.sess = null; try { sessionStorage.removeItem('APIH_TEAMS'); } catch (e) { } PantallaAcceso.show('Tu sesión expiró. Ingresa nuevamente.'); throw new Error('Sesión expirada'); }
-        const c = cfgAuth(), cuenta = this.msal && (this.msal.getActiveAccount() || this.msal.getAllAccounts()[0]);
-        if (!cuenta) throw new Error('Sesión no iniciada');
-        try { const r = await this.msal.acquireTokenSilent({ scopes: [c.scope], account: cuenta }); this._poner(cuenta, r.accessToken, r.expiresOn); return r.accessToken; }
-        catch (e) { if (e && /interaction_required|login_required|consent_required|no_tokens|invalid_grant/i.test(String(e.errorCode || e.name || e.message))) { await this.msal.acquireTokenRedirect({ scopes: [c.scope], account: cuenta }); throw new Error('Redirigiendo a Microsoft…'); } throw new Error('Sin conexión para renovar la sesión'); }
-      } finally { this._rp = null; }
-    })();
-    return this._rp;
-  },
-  logout() {
-    const c = cfgAuth(); this.sess = null; try { sessionStorage.removeItem('APIH_TEAMS'); } catch (e) { }
-    if (c.provider === 'entra' && this.msal && !this.enTeams) return this.msal.logoutRedirect({ postLogoutRedirectUri: location.origin + '/' });
-  }
-};
-
-/* Pantallas de acceso: inicio con Microsoft y cuenta pendiente/desactivada */
-export const PantallaAcceso = {
-  show(msg) {
-    const prev = document.getElementById('sb-login');
-    if (prev) { const m = document.getElementById('sb-msg'); if (m && msg) m.textContent = msg; return; }
-    const d = document.createElement('div'); d.id = 'sb-login'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Iniciar sesión');
-    d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:var(--bg,#f3f4f6);padding:16px';
-    d.innerHTML = `<div class="sb-card"><h1>APIH</h1><p class="sb-sub">Portfolio Intelligence Hub</p>
-      <p>Ingresa con tu cuenta corporativa de Microsoft. Tu rol se define por los grupos de acceso de tu organización.</p>
-      <button class="btn pri" id="sb-go" type="button">Iniciar sesión con Microsoft</button><p id="sb-msg" role="alert">${msg ? esc0(msg) : ''}</p>
-      <small style="text-align:center;opacity:.6;margin-top:6px">APIH ${(window.APIH_BUILD || {}).v || ''}</small></div>`;
-    document.body.appendChild(d);
-    const b = d.querySelector('#sb-go'), m = d.querySelector('#sb-msg');
-    b.addEventListener('click', async () => {
-      b.disabled = true; m.style.color = ''; m.textContent = 'Abriendo Microsoft…';
-      try { await Sesion.login(); location.reload(); } catch (e) { m.style.color = '#c0392b'; m.textContent = (e && e.message) || 'No se pudo iniciar sesión'; b.disabled = false; }
-    });
-    setTimeout(() => b.focus(), 50);
-  },
-  /* cuenta sin acceso: pantalla de espera (cubre la aplicación; no se ve ningún dato) */
-  espera(estado, email) {
-    if (document.getElementById('sb-espera')) return;
-    const d = document.createElement('div'); d.id = 'sb-espera'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-label', 'Acceso no habilitado');
-    d.style.cssText = 'position:fixed;inset:0;z-index:99999;display:grid;place-items:center;background:var(--bg,#f3f4f6);padding:16px';
-    const em = email || (Sesion.sess && Sesion.sess.email) || '';
-    d.innerHTML = `<div class="sb-card"><h1>APIH</h1>${estado === 'inactivo'
-      ? `<h2>Acceso desactivado</h2><p class="sb-sub">${esc0(em)}</p><p>Tu acceso fue desactivado por Administra. Si crees que es un error, pídele que lo revise.</p>`
-      : `<h2>Sin acceso asignado</h2><p class="sb-sub">${esc0(em)}</p><p>Tu cuenta no pertenece a ningún grupo de acceso de APIH. Pide a TI que te agregue al grupo que corresponda y presiona «Revisar de nuevo».</p>`}
-      <button class="btn pri" id="sb-re">Revisar de nuevo</button><button type="button" class="sb-lnk" id="sb-out">Cerrar sesión</button></div>`;
-    document.body.appendChild(d);
-    d.querySelector('#sb-re').addEventListener('click', () => location.reload());
-    d.querySelector('#sb-out').addEventListener('click', async () => { await Sesion.logout(); location.reload(); });
-  }
-};
-const esc0 = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-/* ---- AuthService · fachada que usa el resto de la interfaz ---- */
-export const AuthService = {
-  get cfg() { return APIH_CONFIG.auth; },
-  get provider() { return this.cfg.provider || 'none'; },
-  get needsLogin() { return (this.provider === 'entra' || this.provider === 'dev') && !Sesion.sess; },
-  user() {
-    if (this.provider === 'none' || !Sesion.sess) return null;
-    const e = Sesion.sess.email;
-    return { name: Sesion.sess.nombre || e.split('@')[0].split(/[._-]/).map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' '), email: e };
-  },
-  async init() {
-    if (this.provider === 'none') return;
-    await Sesion.init();
-    if (!Sesion.sess) PantallaAcceso.show();
-  },
-  getToken() { return this.provider === 'none' ? null : Sesion.token(); },
-  async login() { PantallaAcceso.show(); throw new Error('Presiona «Iniciar sesión con Microsoft»'); },
-  async logout() { await Sesion.logout(); }
-};
-
-/* ---- Servicio de datos (API de APIH) ---- */
-export class ApiService {
-  constructor(cfg) {
-    this.cfg = cfg;
-    this.ids = {};                       // ent -> { id: id del registro }
-    Object.keys(ESQUEMA).forEach(e => this.ids[e] = {}); this.ids.settings = {}; this.ids.roles = {};
-  }
-  get mode() { return 'servidor'; }
-  get api() { return this.cfg.api || {}; }
-  listName(ent) { return ent === 'settings' ? this.cfg.settingsList : ent === 'roles' ? (this.cfg.rolesList || 'APIH_Roles') : this.cfg[ESQUEMA[ent].cfg]; }
-  /* --- API de dominio (lectura) --- */
-  async _read(ent) {
-    const items = await this.listItems(ent);
-    this.ids[ent] = {};
-    return items.map(it => { const o = MapaDatos.objOf(ent, it.f); this.ids[ent][o.id] = it.spid; return o; })
-      .filter(o => o.id || ent === 'committees');
-  }
-  getProjects() { return this._read('projects'); }
-  async getProject(id) {
-    return (await this.getProjects()).find(p => p.id === id) || null;
-  }
-  getProposals() { return this._read('proposals'); }
-  getRisks() { return this._read('risks'); }
-  getMilestones() { return this._read('milestones'); }
-  getDecisions() { return this._read('decisions'); }
-  getCommitments() { return this._read('commitments'); }
-  getChanges() { return this._read('changes'); }
-  getNotes() { return this._read('notes'); }
-  getDocs() { return this._read('docs'); }
-  getAudit() { return this._read('audit'); }
-  getCommittees() { return this._read('committees'); }
-  async _leerAjustes() {
-    const items = await this.listItems('settings'), out = {}; this.ids.settings = {}; this.ids.roles = {};
-    const raw = {}; items.forEach(it => { const k = it.f.Title; if (!k) return; this.ids.settings[k] = it.spid; raw[k] = it.f[DATOS_COL.n]; });
-    Object.keys(raw).forEach(k => { if (/#\d+$/.test(k)) return; try { let v = JSON.parse(raw[k]); if (v && v.__chunks) { let s = ''; for (let n = 1; n <= v.__chunks; n++) s += raw[k + '#' + n] || ''; v = JSON.parse(s); } out[k] = v; } catch (e) { } });
-    return out;
-  }
-
-  /* --- API de dominio (escritura) --- */
-  async _guardarAjuste(k, v) {
-    const ent = k === 'usuarios' ? 'roles' : 'settings';   // los roles viven en su propia lista (permisos exclusivos del administrador)
-    const put = async (key, txt) => { const f = { Title: key, [DATOS_COL.n]: txt }; if (this.ids[ent][key]) await this.updateItem(ent, this.ids[ent][key], f); else this.ids[ent][key] = await this.createItem(ent, f); };
-    const js = JSON.stringify(v), MAX = 50000;
-    if (js.length <= MAX) { await put(k, js); return; }
-    const n = Math.ceil(js.length / MAX); for (let i = 1; i <= n; i++) await put(k + '#' + i, js.slice((i - 1) * MAX, i * MAX));
-    await put(k, JSON.stringify({ __chunks: n }));
-  }
-
-  _idCol(ent) { return ent === 'settings' || ent === 'roles' ? 'Title' : ESQUEMA[ent].key; }
-  /* Llamada HTTP a la API: reintentos ante cortes, renovación del token ante 401 y error con el mismo formato de siempre ({message, hint}) */
-  async _http(path, opt = {}, tries = 3) {
-    const mk = async () => Object.assign({ Authorization: 'Bearer ' + await Sesion.token(), 'Content-Type': 'application/json' }, opt.headers || {});
-    let h = await mk(), res, ref = false;
-    for (let n = 0; n < tries; n++) {
-      const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
-      try { res = await fetch((this.api.url || '') + '/api/v1/' + path, { method: opt.method || 'GET', headers: h, body: opt.body, signal: ac.signal }); }
-      catch (e) { clearTimeout(to); if (n < tries - 1) { await new Promise(r => setTimeout(r, 800 * (n + 1))); continue; } throw new Error(e.name === 'AbortError' ? 'El servidor tardó demasiado en responder' : 'Sin conexión con el servidor'); }
-      clearTimeout(to);
-      if (res.status === 401 && !ref && cfgAuth().provider !== 'dev') { ref = true; try { Sesion.sess && (Sesion.sess.exp = 0); h = await mk(); n--; continue; } catch (e) { throw e; } }
-      if ([429, 502, 503, 504].includes(res.status)) { await new Promise(r => setTimeout(r, 800 * (n + 1))); continue; }
-      break;
-    }
-    if (!res.ok) { let m = '', campo = ''; try { const j = await res.json(); m = j.message || j.hint || ''; campo = (j.message && j.hint) || ''; } catch (e) { } const err = new Error('HTTP ' + res.status + (m ? ' · ' + m : '')); err.status = res.status; if (/^APIH:/.test(m)) { err.detalle = m.replace(/^APIH:\s*/, ''); if (campo) err.campo = campo; } if ((res.status === 401 || res.status === 403) && !err.detalle) err.message = 'Sin permiso para esta acción en el servidor (' + res.status + ')'; throw err; }
-    if (res.status === 204) return { data: null, res };
-    const t = await res.text(); return { data: t ? JSON.parse(t) : null, res };
-  }
-  /* Permisos y directorio: los entrega el servidor (apih_contexto / apih_personas); la interfaz solo los lee */
-  async contexto() { return (await this.rpc('apih_contexto', {})) || null; }
-  async usuarios() { return (await this.rpc('apih_usuarios', {})) || []; }
-  async personas() { return (await this.rpc('apih_personas', {})) || []; }
-  async calculos() { return (await this.rpc('apih_calculos', {})) || { hoy: '', ini: {}, hitos: {}, riesgos: {}, hallazgos: [], puntajes: {}, evm: {}, sem: {}, cambios: {}, capacidad: null, personas: [], mision: {}, notif: null, resumen: null }; }
-  async verComo(correo) { return await this.rpc('apih_ver_como', { p_email: correo || null }); }
-  async listItems(ent) {
-    const l = encodeURIComponent(this.listName(ent)), idc = this._idCol(ent), out = [], PAGE = 1000;
-    for (let off = 0; ; off += PAGE) {
-      const { data } = await this._http('registros?lista=' + l + '&limit=' + PAGE + '&offset=' + off);
-      for (const r of data || []) {
-        let txt;
-        if (String(r.datos).startsWith('p1.')) txt = r.datos.slice(3);
-        else throw new Error('«' + r.id + '» tiene un formato antiguo y no se puede leer. Avisa al administrador.');
-        (this.ver = this.ver || {})[ent + ':' + r.id] = r.actualizado || null; (this.edit = this.edit || new Map()).set(r.id, !!r.puede_editar);
-        out.push({ spid: r.id, f: { [idc]: r.id, [DATOS_COL.n]: txt } });
-      }
-      if (!data || data.length < PAGE) break;
-    }
-    return out;
-  }
-  async _row(ent, fields) { const idc = this._idCol(ent), id = String(fields[idc] || ''); if (!id) throw new Error('Registro sin identificador (' + ent + ')'); return { lista: this.listName(ent), id, datos: 'p1.' + (fields[DATOS_COL.n] || '') }; }
-  /* Escritura en lote: el servidor responde por registro (ok / error / conflicto / permiso) y aplica cada uno de forma atómica */
-  async _lote(items) { const { data } = await this._http('registros/lote', { method: 'POST', body: JSON.stringify({ items }) }); return data || []; }
-  async createItem(ent, fields) { const r = await this._row(ent, fields), [x] = await this._lote([r]); if (!x.ok) throw this._errLote(x); return r.id; }
-  async updateItem(ent, spid, fields) { const r = await this._row(ent, fields), [x] = await this._lote([r]); if (!x.ok) throw this._errLote(x); }
-  _errLote(x) { const e = new Error(x.error || 'Error al guardar'); e.status = x.status || 400; if (x.error) e.detalle = x.error; if (x.campo) e.campo = x.campo; if (x.conflicto) e.conflict = true; return e; }
-  async stamp() { const { data } = await this._http('stamp'); return ((data && data.actualizado) || '0') + '|' + ((data && data.n) != null ? data.n : '?'); }
-  /* Comandos del servidor: la lógica transaccional vive en la API, no en el navegador */
-  async rpc(nombre, args) { const { data } = await this._http('comandos/' + nombre, { method: 'POST', body: JSON.stringify(args || {}) }); return data; }
-  /* Configuración por alcance: cada persona guarda sus preferencias en su propio registro «cfgU:<correo>» (el servidor solo deja escribirlo a su dueño o al admin). */
-  _emailPropio() { const u = typeof AuthService !== 'undefined' && AuthService.user && AuthService.user(); return _nrm(u && (u.email || u.username)); }
-  _cfgUKey(nombre) {
-    const u = (typeof St !== 'undefined' && St && St.usuarios || []).find(x => _nrm(x.n) === _nrm(nombre)), mio = this._emailPropio();
-    const correo = _nrm(u && u.correo) || (typeof St !== 'undefined' && St && St.cfg && _nrm(St.cfg.usuario) === _nrm(nombre) ? mio : '');
-    return 'cfgU:' + (correo || '~' + _nrm(nombre));
-  }
-  async getSettings() {
-    const out = await this._leerAjustes(), m = Object.assign({}, out.cfgU || {}); this._cfgUsig = {};
-    Object.keys(out).forEach(k => { if (!k.startsWith('cfgU:')) return; const r = out[k]; delete out[k]; if (r && r.n) { m[r.n] = r.v; this._cfgUsig[r.n] = JSON.stringify(r.v); } });
-    out.cfgU = m; return out;
-  }
-  async saveSetting(k, v) {
-    if (k !== 'cfgU') return this._guardarAjuste(k, v);
-    const mio = 'cfgU:' + this._emailPropio();
-    for (const [nombre, val] of Object.entries(v || {})) {
-      const sig = JSON.stringify(val); if ((this._cfgUsig || {})[nombre] === sig) continue;
-      const key = this._cfgUKey(nombre); if (key !== mio && !esAdminReal()) continue;   // la preferencia de otra persona solo la escribe el admin
-      await this._guardarAjuste(key, { n: nombre, v: val }); (this._cfgUsig = this._cfgUsig || {})[nombre] = sig;
-    }
-  }
-}
-
-
 // Enlaces para módulos anteriores (ver 00-registro.js)
 Object.defineProperties(ENLACES, {
   AuthService: { get: () => AuthService, enumerable: true, configurable: true },
   DataService: { get: () => DataService, enumerable: true, configurable: true },
 });
+

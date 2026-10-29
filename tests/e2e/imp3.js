@@ -21,7 +21,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     const api = ex.hitos.find(h => h.nombre === 'API lista'), plan = ex.hitos.find(h => h.nombre === 'Plan aprobado'), ej = ex.ventanas_de_fase.find(v => v.fase === 'Ejecución');
     const back = { formato: 'apih-proyecto-archivo', v: 1, proyecto_id: i.id, subfases: [...ex.subfases, { nombre: 'Estabilización', fase: 'Ejecución', inicio: ej.fin, fin: ej.fin }, { nombre: 'Mala', fase: 'Ejecución', fin: addD(ej.fin, 30) }],
       hitos: [{ id: api.id, cat: 'Gobierno', subfase: 'Estabilización' }, { id: plan.id, subfase: 'Piloto' }, { id: plan.id, cat: 'Inventada' }, { nombre: 'Demo', fase: 'Ejecución', fecha: ej.fin, cat: 'Entregable', subfase: 'Estabilización' }] };
-    Chg.proyarchf({ files: [new File([JSON.stringify(back)], 'r.json')], value: '', dataset: { id: i.id } }); await espera(500);
+    Chg.proyarchf({ files: [new File([JSON.stringify(back)], 'r.json')], value: '', dataset: { id: i.id } });
+    for (let k = 0; k < 40 && !/Revisar cambios/.test(document.body.textContent); k++) await espera(250);   // V5: la vista previa la arma el servidor
     out.resumen = (document.querySelector('.modal p, .modal-b, .mbody') || {}).textContent || ''; out.cambios = (out.resumen.match(/(\d+) cambio/) || [])[1];
     clic([...document.querySelectorAll('.modal button, [data-act=mconfirm]')].map(x => x.textContent.trim()).find(t => /Aplicar|Confirmar/.test(t)) || 'Aplicar');
     for (let k = 0; k < 40 && !subfasesDe(byId(i.id)).some(s => s.nombre === 'Estabilización'); k++) await espera(250);   // la carga la aplica el servidor: se espera su respuesta

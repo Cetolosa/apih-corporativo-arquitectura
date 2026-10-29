@@ -87,6 +87,15 @@ async function camposCheck(ctx: Ctx, lista: string, jn: any, jo: Obj | null): Pr
   for (const k of Object.keys(jn)) if (!(jo && has(jo, k)) && !cat.includes(k)) err(`campo desconocido «${k}» en ${lista}`, k);
 }
 
+/** Datos que el cliente envía a un comando: se rechaza toda clave ajena al catálogo de la lista (apih_campos_check), también cuando el comando después
+ *  escribe en modo interno. `permitidas` admite claves de entrada que el comando traduce (p. ej. `areaArr`). */
+export async function exigirCampos(ctx: Ctx, lista: string, datos: Obj, permitidas: string[] = []): Promise<void> {
+  if (ctx.servicio) return;
+  const cat = (await ctx.uow.meta()).campos[lista];
+  if (!cat || cat.length === 0) return;
+  for (const k of Object.keys(datos)) if (!cat.includes(k) && !permitidas.includes(k)) err(`campo desconocido «${k}» en ${lista}`, k);
+}
+
 export interface Resultado { row: Row; nuevo: boolean; anterior: Row | null }
 
 /** Inserta o actualiza una fila aplicando todas las reglas del servidor. */

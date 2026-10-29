@@ -379,8 +379,7 @@ const PERS_DEF = [
 Views.miconfig = {
   render() {
     const g = esAdministra(), me = miUsuario(), o = cfgOf(me), n = St.ini.filter(i => _nrm(i.lider) === _nrm(me)).length;
-    const def = { propDiasAmb: 30, propDiasRojo: 60, cieloMeta: 80 };
-    const rows = PERS_DEF.map(([k, l, h, mn, mx]) => { const fx = fijo(k), pers = !g && !fx && o[k] != null, gen = St.cfg[k] != null ? St.cfg[k] : def[k], v = pers ? o[k] : gen, dis = FL.verComo || (!g && fx);
+    const rows = PERS_DEF.map(([k, l, h, mn, mx]) => { const fx = fijo(k), pers = !g && !fx && o[k] != null, gen = St.cfg[k], v = pers ? o[k] : gen, dis = FL.verComo || (!g && fx);
       const tag = fx ? '<span class="mc-tag on">' + icon('lock', 11) + ' ' + (g ? 'Fijo' : 'Fijado por Administra') + '</span>' : g ? '<span class="mc-tag on">Global</span>' : pers ? '<span class="mc-tag on">Personal</span> <small>general: ' + gen + '</small>' : '<span class="mc-tag">General</span>';
       const act = g ? btn(fx ? 'Liberar' : 'Fijar', 'myfix', { cls: 'sm', d: { k } }) : pers ? btn('Restablecer', 'myreset', { cls: 'sm', d: { k } }) : '';
       return `<div class="mc-row"><div><b>${l}</b><br><small>${h}</small></div><input type="number" min="${mn}" max="${mx}" value="${v}" data-chg="mycfg" data-k="${k}" data-min="${mn}" data-max="${mx}" ${dis ? 'disabled' : ''}><div>${tag}</div><div>${act}</div></div>`; }).join('');
@@ -505,7 +504,7 @@ function celebrarMichelin(i) {
 }
 /* Mantenimiento: el servidor marca las decisiones escaladas y otorga las estrellas Michelin nuevas (nunca quita). Aquí solo se pide y se celebra. */
 async function mantenerSrv() {
-  if (!St || !St.ini || UI.mantBusy || (UI.mantTs && Date.now() - UI.mantTs < 20000)) return;
+  if (!St || !St.ini || !DataService.svc || UI.mantBusy || (UI.mantTs && Date.now() - UI.mantTs < 20000)) return;   // sin servidor (modo demo) no hay mantenimiento
   UI.mantBusy = true; UI.mantTs = Date.now();
   try {
     const boot = !UI.msBoot; UI.msBoot = true;

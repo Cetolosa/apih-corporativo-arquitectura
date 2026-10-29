@@ -2,7 +2,7 @@
 import { T, arr, deny, err, isArr, isObj, merge, noExiste, txt, limpiar, type Obj } from '../lib/j.js';
 import { fmtFecha } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
-import { bitacora, escribirPlano, nuevoId } from '../domain/pipeline.js';
+import { bitacora, escribirPlano, exigirCampos, nuevoId } from '../domain/pipeline.js';
 import { cmdEscritura, bool } from './tipos.js';
 import { randomBytes } from 'node:crypto';
 
@@ -18,6 +18,7 @@ const coleccion = (x: Obj, col: string): any[] => (isArr(x[col]) ? x[col] : []);
 const hex4 = (): string => randomBytes(2).toString('hex');
 
 export async function guardarComite(ctx: Ctx, pId: string | null, pDatos: Obj): Promise<Obj> {
+  await exigirCampos(ctx, 'APIH_Comites', pDatos);
   const nw = pId == null || pId.trim() === '', cfg = await ctx.cfg();
   let x0: Obj = {};
   if (nw) {

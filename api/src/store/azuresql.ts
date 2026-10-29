@@ -3,7 +3,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo } from './types.js';
 
-export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number }
+export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
 const j = (s: string | null): any => (s ? JSON.parse(s) : []);
 
@@ -14,7 +14,7 @@ export class AzureSqlBackend implements Backend {
   constructor(o: OpcionesSql) {
     const cfg: sql.config = {
       server: o.servidor, database: o.base, pool: { max: o.tamanoPool ?? 10, min: 0, idleTimeoutMillis: 30000 },
-      options: { encrypt: true, trustServerCertificate: false, enableArithAbort: true }, requestTimeout: 60000, connectionTimeout: 30000,
+      options: { encrypt: true, trustServerCertificate: o.confiarCertificado ?? false, enableArithAbort: true }, requestTimeout: 60000, connectionTimeout: 30000,
       ...(o.identidadAdministrada
         ? { authentication: { type: 'azure-active-directory-default', options: { clientId: o.clientId ?? process.env.AZURE_CLIENT_ID } } as any }
         : { user: o.usuario, password: o.clave }),

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 /* API HTTP (Fastify): todas las rutas exigen un token de Entra ID válido; la autorización por rol/área/monto la decide el dominio, no la ruta. */
+import { validarArgs } from './esquemas.js';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import { ApihError, isArr, isObj, type Obj } from '../lib/j.js';
@@ -85,7 +86,8 @@ export async function crearApp(d: Deps): Promise<FastifyInstance> {
     api.post('/comandos/:nombre', async (rq) => {
       const def = COMANDOS[(rq.params as Obj).nombre];
       if (!def) throw new ApihError('comando desconocido', 'P0002');
-      const args = isObj(rq.body) ? rq.body : {};
+      const args = rq.body == null ? {} : rq.body;
+      validarArgs((rq.params as Obj).nombre, args);   // V2: esquema formal por comando (esquemas.ts)
       return d.servicio.ejecutar(rq.principal!, def.escribe, ctx => def.run(ctx, args));
     });
 

@@ -4,13 +4,13 @@ import { ENLACES } from './00-registro.js';
    ---------------------------------------------------------------------
    ARQUITECTURA (capas, de abajo hacia arriba)
      Dominio .................. 01-nucleo.js     (modelo, reglas, cálculos)
-     Servicio de datos ........ 02-datos.js      (ApiService: API de APIH + comandos; DataService: carga, diff, sincronización)
+     Servicio de datos ........ 02-datos.js      (DataService: carga, diff, sincronización) + 01t-transporte.js (servidor y acceso del ambiente)
      SPA ...................... 03 … 11          (interfaz, vistas, administración, gobierno, presentaciones)
 
-   PERSISTENCIA: API de APIH (Azure SQL) con autorización en el servidor. No se usa localStorage para datos.
+   PERSISTENCIA: el servidor del ambiente (01t-transporte.js), con autorización en el servidor. No se usa localStorage para datos.
    Sin configuración del servidor la app queda en solo lectura y vacía: todas las reglas y datos viven en el servidor.
 
-   CONFIGURACIÓN: apih-config.js define window.APIH_OVERRIDE = { auth, api } (sin recompilar).
+   CONFIGURACIÓN: apih-config.js define window.APIH_OVERRIDE = { auth, api | supabase } (sin recompilar).
    ===================================================================== */
 export const APIH_CONFIG = {
   /* Nombres de las listas lógicas (valor de la columna `lista` en la tabla registros) */
@@ -28,11 +28,12 @@ export const APIH_CONFIG = {
   rolesList: 'APIH_Roles',            // roles y usuarios (solo Administra puede escribirla)
   settingsList: 'APIH_Config',        // extensión V4: parámetros, usuarios, calendario, presentaciones
 
-  /* Autenticación: provider = 'entra' (Microsoft Entra ID, producción), 'dev' (solo local/pruebas) o 'none' (modo demo) */
+  /* Autenticación: el proveedor lo interpreta 01t-transporte.js ('entra', 'dev', 'supabase'…); 'none' = modo demo */
   auth: { provider: 'none', tenantId: '', clientId: '', scope: '', devToken: '' },
 
-  /* API de APIH: URL base (vacío = mismo origen). No hay claves en el navegador: solo el token de la persona. */
+  /* Servidor del ambiente: API de APIH (URL base; vacío = mismo origen) o proyecto Supabase (URL y clave pública). */
   api: { url: '' },
+  supabase: { url: '', anonKey: '' },
   analisis: true,                     // false = oculta toda la sección Análisis (reglas automáticas)
 
   pollSec: 120                   // refresco automático desde el servidor (0 = desactivado)
@@ -71,10 +72,17 @@ export const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
     });
     return t.innerHTML;
   };
+  /* V11 · CSP sin 'unsafe-inline' en atributos: el HTML generado no lleva style="…"; cada estilo viaja como data-css y se
+     aplica por CSSOM (el.style.cssText), que la CSP no bloquea. Solo pasa por aquí HTML ya filtrado por limpiarHTML. */
+  const ATTR = /(<[a-zA-Z][^<>]*?\s)style\s*=\s*"/g, sinEstilo = h => (h.includes('style') ? h.replace(ATTR, '$1data-css="') : h);
+  const aplicar = r => { if (r && r.querySelectorAll) r.querySelectorAll('[data-css]').forEach(el => { el.style.cssText = el.getAttribute('data-css'); el.removeAttribute('data-css'); }); };
+  window.aplicarEstilos = aplicar;
+  // nodos que llegan al documento por otra vía (contenido de <template>, appendChild de fragmentos): se aplican al insertarse
+  new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.hasAttribute('data-css')) { n.style.cssText = n.getAttribute('data-css'); n.removeAttribute('data-css'); } aplicar(n); }))).observe(document.documentElement, { childList: true, subtree: true });
   const dI = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'), dO = Object.getOwnPropertyDescriptor(Element.prototype, 'outerHTML'), insHTML = Element.prototype.insertAdjacentHTML;
-  Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, enumerable: dI.enumerable, get: dI.get, set(v) { dI.set.call(this, window.limpiarHTML(v)); } });
-  Object.defineProperty(Element.prototype, 'outerHTML', { configurable: true, enumerable: dO.enumerable, get: dO.get, set(v) { dO.set.call(this, window.limpiarHTML(v)); } });
-  Element.prototype.insertAdjacentHTML = function (pos, html) { return insHTML.call(this, pos, window.limpiarHTML(html)); };
+  Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, enumerable: dI.enumerable, get: dI.get, set(v) { dI.set.call(this, window.limpiarHTML(sinEstilo(v))); if (!this.content) aplicar(this); } });   // en <template> el estilo queda en data-css hasta que el nodo entra al documento
+  Object.defineProperty(Element.prototype, 'outerHTML', { configurable: true, enumerable: dO.enumerable, get: dO.get, set(v) { const pa = this.parentNode; dO.set.call(this, window.limpiarHTML(sinEstilo(v))); aplicar(pa); } });
+  Element.prototype.insertAdjacentHTML = function (pos, html) { const r = insHTML.call(this, pos, window.limpiarHTML(sinEstilo(html))); aplicar(/^(beforebegin|afterend)$/i.test(pos) ? this.parentNode : this); return r; };
 })();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const uid = p => p + '-' + Math.random().toString(36).slice(2, 8);
@@ -239,7 +247,7 @@ export const defaultCfg = () => ({
 export function seedState() {
   return { v: 3, cfg: defaultCfg(), ini: [], compromisos: [], cambios: [], notas: [], documentos: [], hitos: [], riesgos: [], decisiones: [], comites: [], bitacora: [], ptpl: [], psnap: {}, pres: [], usuarios: [], eventos: [], seq: {} };
 }
-/* V4: sin localStorage. El estado inicial lo entrega DataService.init() (API o demo en memoria). */
+/* V4: sin localStorage. El estado inicial lo entrega DataService.init() (servidor o demo en memoria). */
 export function save() { _ixGen++; ppInval(); try { audit(); } catch (e) { } ENLACES.DataService.commit(); }
 export function nextId(prefix, list) {   // F-12: contador monótono; un id eliminado no se reutiliza en esta sesión
   St.seq = St.seq || {};
