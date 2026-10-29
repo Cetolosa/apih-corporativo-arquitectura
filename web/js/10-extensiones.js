@@ -1,6 +1,6 @@
 import { ENLACES } from './00-registro.js';
 import { $, CALC, fasesDe, compuertas, isDone, rel, ACUERDOS, APIH_CONFIG, CAMBIOS, DECS, DEC_C, FL, IC, MESES, MONEDAS, St, _audSt, audParse, audSnap, avatar, by, byId, desv, diasSinUpd, diffD, esAdmin, esProp, esc, esperado, expo, fmtD, fmtDL, fmtMon, fmtN, fmtTS, forecast, hitoEstado, hitosDe, hoy, icon, miUsuario, monOf, nivelRiesgo, pD, pad, ppInval, riesgoAbierto, riesgoCritico, riesgosDe, save } from './01-nucleo.js';
-import { AuthService } from './02-datos.js';
+import { AuthService, Sesion } from './02-datos.js';
 import { estPill, pnHead, ragPill, Acts, Chg, F, Modal, NAV, UI, Views, banner, btn, closePops, confirmBox, copyText, fasePill, fitMain, go, navBadge, openForm, panelIni, refresh, render, renderChrome, selOpts, selectEntity, syncPop, toast } from './03-interfaz.js';
 import { faseTag, pasosDe, planFichaHTML, senalesIni, subfasesDe } from './05-vistas.js';
 import { ADM_TABS, cut } from './06-administracion.js';
@@ -485,7 +485,7 @@ import { GUIA, presLayout } from './09-presentaciones.js';
     if (u0 && !u0.classList.contains('v22-usrw') && AuthService.provider !== 'none' && AuthService.user()) {
       const nm = St.cfg.usuario, em = AuthService.user().email;
       u0.outerHTML = `<div class="popw v22-usrw"><button class="v22-usr" data-act="pop" data-id="pop-usr" aria-haspopup="menu" aria-label="Mi cuenta">${avatar(nm, 30)}<span><b>${esc(nm)}</b><small>${esc((St.cfg.cargo || '').split('·')[0])}</small></span><span class="chv">${icon('chevd', 13)}</span></button>
-        <div class="pop v22-pop usr-m" id="pop-usr" style="right:0"><div class="pop-h"><b>${esc(nm)}</b><small>${esc(em)}</small></div><button data-act="sbout">${icon('user', 15)} Cerrar sesión</button></div></div>`;
+        <div class="pop v22-pop usr-m" id="pop-usr" style="right:0"><div class="pop-h"><b>${esc(nm)}</b><small>${esc(em)}</small></div>${(Sesion.menuExtra && Sesion.menuExtra()) || ''}<button data-act="sbout">${icon('user', 15)} Cerrar sesión</button></div></div>`;
     }
     if (UI.view === 'ficha') $('#app').classList.toggle('nopanel', !UI.panel || !UI.sel);
   };
@@ -723,7 +723,7 @@ import { GUIA, presLayout } from './09-presentaciones.js';
     if (!seen && !document.getElementById('sb-login') && !AuthService.needsLogin) setTimeout(() => { if (!document.getElementById('modal')) Acts.tour(); }, 600);
   };
 
-  /* El acceso (Microsoft Entra ID) vive en 02-datos.js: Sesion, PantallaAcceso y AuthService. No hay contraseñas propias. */
+  /* El acceso (pantalla de ingreso, sesión y sus acciones) es propio del ambiente: vive en 01t-transporte.js y 10b-acceso.js. */
 
   /* ======================= Mi cocina: misión guiada ======================= */
 

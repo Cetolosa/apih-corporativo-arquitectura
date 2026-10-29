@@ -4,13 +4,13 @@ import { ENLACES } from './00-registro.js';
    ---------------------------------------------------------------------
    ARQUITECTURA (capas, de abajo hacia arriba)
      Dominio .................. 01-nucleo.js     (modelo, reglas, cálculos)
-     Servicio de datos ........ 02-datos.js      (ApiService: API de APIH + comandos; DataService: carga, diff, sincronización)
+     Servicio de datos ........ 02-datos.js      (DataService: carga, diff, sincronización) + 01t-transporte.js (servidor y acceso del ambiente)
      SPA ...................... 03 … 11          (interfaz, vistas, administración, gobierno, presentaciones)
 
-   PERSISTENCIA: API de APIH (Azure SQL) con autorización en el servidor. No se usa localStorage para datos.
+   PERSISTENCIA: el servidor del ambiente (01t-transporte.js), con autorización en el servidor. No se usa localStorage para datos.
    Sin configuración del servidor la app queda en solo lectura y vacía: todas las reglas y datos viven en el servidor.
 
-   CONFIGURACIÓN: apih-config.js define window.APIH_OVERRIDE = { auth, api } (sin recompilar).
+   CONFIGURACIÓN: apih-config.js define window.APIH_OVERRIDE = { auth, api | supabase } (sin recompilar).
    ===================================================================== */
 export const APIH_CONFIG = {
   /* Nombres de las listas lógicas (valor de la columna `lista` en la tabla registros) */
@@ -28,11 +28,12 @@ export const APIH_CONFIG = {
   rolesList: 'APIH_Roles',            // roles y usuarios (solo Administra puede escribirla)
   settingsList: 'APIH_Config',        // extensión V4: parámetros, usuarios, calendario, presentaciones
 
-  /* Autenticación: provider = 'entra' (Microsoft Entra ID, producción), 'dev' (solo local/pruebas) o 'none' (modo demo) */
+  /* Autenticación: el proveedor lo interpreta 01t-transporte.js ('entra', 'dev', 'supabase'…); 'none' = modo demo */
   auth: { provider: 'none', tenantId: '', clientId: '', scope: '', devToken: '' },
 
-  /* API de APIH: URL base (vacío = mismo origen). No hay claves en el navegador: solo el token de la persona. */
+  /* Servidor del ambiente: API de APIH (URL base; vacío = mismo origen) o proyecto Supabase (URL y clave pública). */
   api: { url: '' },
+  supabase: { url: '', anonKey: '' },
   analisis: true,                     // false = oculta toda la sección Análisis (reglas automáticas)
 
   pollSec: 120                   // refresco automático desde el servidor (0 = desactivado)
@@ -246,7 +247,7 @@ export const defaultCfg = () => ({
 export function seedState() {
   return { v: 3, cfg: defaultCfg(), ini: [], compromisos: [], cambios: [], notas: [], documentos: [], hitos: [], riesgos: [], decisiones: [], comites: [], bitacora: [], ptpl: [], psnap: {}, pres: [], usuarios: [], eventos: [], seq: {} };
 }
-/* V4: sin localStorage. El estado inicial lo entrega DataService.init() (API o demo en memoria). */
+/* V4: sin localStorage. El estado inicial lo entrega DataService.init() (servidor o demo en memoria). */
 export function save() { _ixGen++; ppInval(); try { audit(); } catch (e) { } ENLACES.DataService.commit(); }
 export function nextId(prefix, list) {   // F-12: contador monótono; un id eliminado no se reutiliza en esta sesión
   St.seq = St.seq || {};

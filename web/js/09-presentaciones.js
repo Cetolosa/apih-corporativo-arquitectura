@@ -765,7 +765,7 @@ NAV.push(['ficha', 'Ficha', 'list']); NAV_GRP.ficha = 'Sistema';
    4. Skeleton de carga (en lugar del spinner genérico).
    5. Simple y Profesional: mismo esqueleto, orden, colores e íconos; cambia solo la densidad. Siempre parte en Simple.
    6. Comentarios de colaboradores por área (los ve quien tiene acceso al área; Administra/Responsable los marca «abordado»).
-   7. Acceso con Microsoft Entra ID: sin contraseñas propias; el rol sale de los grupos de la organización.
+   7. Acceso según el ambiente (01t-transporte.js y 10b-acceso.js).
    ============================================================ */
 
 // Enlaces para módulos anteriores (ver 00-registro.js)
