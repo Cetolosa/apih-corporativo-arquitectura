@@ -79,9 +79,9 @@ export const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
   // nodos que llegan al documento por otra vía (contenido de <template>, appendChild de fragmentos): se aplican al insertarse
   new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.hasAttribute('data-css')) { n.style.cssText = n.getAttribute('data-css'); n.removeAttribute('data-css'); } aplicar(n); }))).observe(document.documentElement, { childList: true, subtree: true });
   const dI = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'), dO = Object.getOwnPropertyDescriptor(Element.prototype, 'outerHTML'), insHTML = Element.prototype.insertAdjacentHTML;
-  Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, enumerable: dI.enumerable, get: dI.get, set(v) { dI.set.call(this, sinEstilo(window.limpiarHTML(v))); if (!this.content) aplicar(this); }   // en <template> el estilo queda en data-css hasta que el nodo entra al documento });
-  Object.defineProperty(Element.prototype, 'outerHTML', { configurable: true, enumerable: dO.enumerable, get: dO.get, set(v) { const pa = this.parentNode; dO.set.call(this, sinEstilo(window.limpiarHTML(v))); aplicar(pa); } });
-  Element.prototype.insertAdjacentHTML = function (pos, html) { const r = insHTML.call(this, pos, sinEstilo(window.limpiarHTML(html))); aplicar(/^(beforebegin|afterend)$/i.test(pos) ? this.parentNode : this); return r; };
+  Object.defineProperty(Element.prototype, 'innerHTML', { configurable: true, enumerable: dI.enumerable, get: dI.get, set(v) { dI.set.call(this, window.limpiarHTML(sinEstilo(v))); if (!this.content) aplicar(this); } });   // en <template> el estilo queda en data-css hasta que el nodo entra al documento
+  Object.defineProperty(Element.prototype, 'outerHTML', { configurable: true, enumerable: dO.enumerable, get: dO.get, set(v) { const pa = this.parentNode; dO.set.call(this, window.limpiarHTML(sinEstilo(v))); aplicar(pa); } });
+  Element.prototype.insertAdjacentHTML = function (pos, html) { const r = insHTML.call(this, pos, window.limpiarHTML(sinEstilo(html))); aplicar(/^(beforebegin|afterend)$/i.test(pos) ? this.parentNode : this); return r; };
 })();
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const uid = p => p + '-' + Math.random().toString(36).slice(2, 8);
