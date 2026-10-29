@@ -5,7 +5,7 @@ Estado al 29-10-2026, sobre la rama `feature/v2-sin-logica-front` (base `825ceb1
 
 **Leyenda.** ✅ Cumple (probado automáticamente en este repositorio) · 🟡 Parcial (se explica qué falta) · ❌ No cumple todavía · ⏳ Construido, solo se puede comprobar en dev con los servicios reales de Azure/Entra · ➖ No aplica a esta arquitectura.
 
-Resumen: de **35 ítems**, ✅ 15 (4 de ellos con validación pendiente en dev) · 🟡 12 · ❌ 6 · ➖ 2. Lo que sigue en ❌ depende de decisiones o acciones de TI (ARB, QA, SharePoint, comprar vs construir, pentest, red privada/WAF en producción); ninguno es un defecto técnico del código.
+Resumen: de **35 ítems**, ✅ 15 (4 de ellos con validación pendiente en dev) · 🟡 12 · ❌ 6 · ➖ 2. Lo que sigue en ❌ depende de decisiones o acciones de TI (revisión de Arquitectura, QA, SharePoint, comprar vs construir, pentest, red privada/WAF en producción); ninguno es un defecto técnico del código.
 
 Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit y cobertura), `npm run e2e` (SPA + API reales en navegador), `npm run lint:front` (guarda: sin lógica en la SPA), `npm run lint:terminos`, `npm run db:seco`, `tofu validate`. Todo corre en `azure-pipelines.yml` (y en GitHub Actions como espejo).
 
@@ -23,7 +23,7 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 | J5 | Modularidad del frontend | 🟡 | Módulos ES por área (`web/js/00…10`), sin compilación; capas `ApiService`/`DataService` separadas de las vistas; `01-nucleo`, `02-datos` sin reglas. | Siguen siendo módulos grandes (vistas, gobierno, administración). Se puede dividir más sin cambiar comportamiento; no se hizo para no mezclar con este cambio. |
 | J6 | Retiro de asistencia automatizada | ✅ | No hay clientes, claves ni llamadas a servicios de generación automática; único host externo: inicio de sesión de Microsoft. `tools/lint-terminos.mjs` (CI) falla si aparece un término vetado; e2e `sin-externos`. | — |
 | J7 | Cumplimiento de la política | 🟡 | Ver sección C (Terraform ✅, pipeline ✅, resto pendiente). | Ver C. |
-| J8 | Nueva revisión de Arquitectura antes de producción | ❌ | Se prepara el Documento de Arquitectura (`docs/arquitectura.md`, Anexo 1). | Hay que **agendar el ARB**; producción (27-11) queda condicionada a esa aprobación. |
+| J8 | Nueva revisión de Arquitectura antes de producción | ❌ | Se prepara el Documento de Arquitectura (`docs/arquitectura.md`, Anexo 1). | Hay que **agendar la revisión**; producción (27-11) queda condicionada a esa aprobación. |
 
 ## B. Hallazgos de Antonio Vital (17)
 
@@ -34,7 +34,7 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 | V3 | Alta | Aislamiento SERIALIZABLE | 🟡 ⏳ | No se usa SERIALIZABLE: las escrituras se serializan con un bloqueo de aplicación exclusivo (`sp_getapplock`) dentro de la transacción y una cola en proceso. Para este modelo (una sola vía de escritura) es equivalente en las escrituras. | Decisión de TI: aceptar el bloqueo de aplicación o exigir SERIALIZABLE. Validar en dev bajo concurrencia. |
 | V4 | Alta | Build no reproducible | ✅ | `package-lock.json` (raíz y API), `npm ci` en CI y Dockerfile, versiones fijas de Node, OpenTofu y Playwright; el pipeline construye **un** artefacto y despliega ese mismo. | — |
 | V5 | Alta | Reglas duplicadas (umbral crítico en dos fuentes) | ✅ | Única fuente `CFG_DEF` en la API (`umbralCritico`, `tolDesv`, `diasSinUpdate`, `decMaxDias`, `decEscalaDias`, `propDiasAmb/Rojo`, `capacidadMax`, `cieloMeta`); la SPA los lee de `apih_defaults`. `lint-front` falla si reaparece un literal por defecto. Se eliminaron `calculos`/migración heredados del navegador. | — |
-| V6 | Media | Pipeline sin variables, artefacto, despliegue infra + SQL | ✅ ⏳ | `azure-pipelines.yml`: Construir → artefacto único → Dev (Terraform plan/apply, migraciones, imagen en ACR, Container App, SPA, sondas `/salud` y `/listo`) → Producción con aprobación. Variables por grupo (`apih-dev`, `apih-prod`). | No se pudo ejecutar en Azure DevOps; la etapa de Producción es una plantilla hasta el ARB. Crear `service connection`, grupos de variables y ambientes. |
+| V6 | Media | Pipeline sin variables, artefacto, despliegue infra + SQL | ✅ ⏳ | `azure-pipelines.yml`: Construir → artefacto único → Dev (Terraform plan/apply, migraciones, imagen en ACR, Container App, SPA, sondas `/salud` y `/listo`) → Producción con aprobación. Variables por grupo (`apih-dev`, `apih-prod`). | No se pudo ejecutar en Azure DevOps; la etapa de Producción es una plantilla hasta el revisión de Arquitectura. Crear `service connection`, grupos de variables y ambientes. |
 | V7 | Media | Base pública / clave Storage / plan en retiro | ✅ ⏳ | Sin cadenas de conexión ni claves: identidad administrada y solo Entra en SQL. En producción `red_privada = true` (sin acceso público). El plan de App Service no se usa (Container Apps + Static Web App). | Validar `plan`/`apply` en dev. |
 | V8 | Media | La API confía en el principal del encabezado | ✅ | Se valida la firma del token (JWKS, `aud`, `iss`, `tid`); el acceso `dev:` está prohibido en producción; con Front Door configurado, el acceso directo sin `X-Azure-FDID` recibe 403 aunque traiga token válido (nueva prueba «acceso directo»). | Confirmar en dev que el Container App solo es alcanzable por Front Door. |
 | V9 | Media | Reintentos SQL de 60 s dentro de la petición | 🟡 | No hay bucle de reintentos; la espera máxima por el bloqueo es 30 s (`LockTimeout`) y devuelve error. | Reducir y medir en dev; un reintento corto con *backoff* si TI lo pide. |
@@ -52,7 +52,7 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 | # | Brecha (sección) | Estado | Detalle | Falta |
 |---|---|---|---|---|
 | P1 | Terraform (§4.3, §11.1) | ✅ ⏳ | `infra/terraform` con `fmt`/`validate` en CI; estado remoto en el pipeline. | `plan`/`apply` en dev; convención de nombres y estado remoto de TI. |
-| P2 | ARB y Documento de Arquitectura, Anexo 1 (§11.1, §11.2) | ❌ | Documento listo en `docs/arquitectura.md`. | Convocar el ARB. |
+| P2 | Documento de Arquitectura, Anexo 1 (§11.1, §11.2) | ❌ | Documento listo en `docs/arquitectura.md`. | Agendar la revisión de Arquitectura. |
 | P3 | Ambiente QA separado (§4.3) | ❌ | El pipeline está preparado por ambiente. | TI debe crear QA (suscripción/grupo de recursos) o indicar que dev cumple ese rol. |
 | P4 | SharePoint + readme (§2, §27) | ❌ | `README.md` apunta a la documentación. | Carpeta en SharePoint y enlace oficial. |
 | P5 | Continuidad Operacional y Plan de Soporte (§16, §27) | 🟡 | `docs/continuidad-operacional.md` y `docs/plan-soporte.md` (borradores completos). | Revisión y firma de TI, datos de contacto y horarios. |

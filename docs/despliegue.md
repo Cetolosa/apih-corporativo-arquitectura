@@ -106,7 +106,7 @@ Para activarlo, TI debe crear:
 3. Ambientes `apih-dev` y `apih-prod` con aprobadores (Arquitectura, Seguridad, dueño del servicio).
 4. La cuenta de almacenamiento del estado remoto de Terraform.
 
-La etapa de Producción es una plantilla: se completa tras la aprobación del ARB y el cierre del pentest.
+La etapa de Producción es una plantilla: se completa tras la aprobación de Arquitectura y el cierre del pentest.
 
 ## Reversión
 

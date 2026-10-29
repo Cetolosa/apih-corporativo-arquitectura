@@ -190,12 +190,12 @@ stages:
       - group: apih-prod
     jobs:
       - deployment: aprobacion
-        displayName: Aprobación de Arquitectura/ARB y despliegue
+        displayName: Aprobación de Arquitectura y despliegue
         environment: apih-prod          # configurar aprobadores: Arquitectura, Seguridad y dueño del servicio
         pool: { vmImage: ubuntu-latest }
         strategy:
           runOnce:
             deploy:
               steps:
-                - script: echo "Mismos pasos de Dev con envs/prod.tfvars (red_privada=true, waf=true). Requiere ARB aprobado, pentest cerrado y QA validado."
-                  displayName: Plantilla de producción (completar al aprobar el ARB)
+                - script: echo "Mismos pasos de Dev con envs/prod.tfvars (red_privada=true, waf=true). Requiere aprobación de Arquitectura, pentest cerrado y QA validado."
+                  displayName: Plantilla de producción (completar al aprobar Arquitectura)

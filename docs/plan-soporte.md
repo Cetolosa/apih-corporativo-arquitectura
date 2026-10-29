@@ -8,7 +8,7 @@ Borrador para revisión de TI (Política §16, §27). Versión 2 · 29-10-2026. 
 | Dueño del servicio | Christian Tolosa (IT Business Partner) | Prioriza cambios, comunica a usuarios, aprueba pasos a producción. |
 | Soporte nivel 1 | Mesa de ayuda **[TI]** | Accesos (grupos de Entra), consultas de uso. |
 | Soporte nivel 2 | Equipo de desarrollo / TI **[TI]** | Diagnóstico técnico con el id de correlación. |
-| Arquitectura y Seguridad | José Curihuinca V., Antonio Vital Díaz H. (revisión) | ARB, hallazgos de seguridad, pentest. |
+| Arquitectura y Seguridad | José Curihuinca V., Antonio Vital Díaz H. (revisión) | Revisión de Arquitectura, hallazgos de seguridad, pentest. |
 
 ## 2. Horario y niveles de servicio (propuesta)
 | Severidad | Descripción | Respuesta | Resolución objetivo |
