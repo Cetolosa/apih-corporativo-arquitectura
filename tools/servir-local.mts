@@ -41,7 +41,7 @@ const grupoDe = (email: string) => { const p = backend.perfiles.get(email.toLowe
 const TIPOS: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.css': 'text/css' };
 
 function puente(): string {
-  const mods = fs.readdirSync(path.join(WEB, 'js')).filter(f => /^\d\d.*\.js$/.test(f) && f !== '00-registro.js' && !/^08[a-f]-/.test(f)).sort();
+  const mods = fs.readdirSync(path.join(WEB, 'js')).filter(f => /^\d\d.*\.js$/.test(f) && f !== '00-registro.js' && !/^08[a-f]\d?-/.test(f)).sort();
   return `import { ENLACES } from './js/00-registro.js';\n${mods.map((f, i) => `import * as m${i} from './js/${f}';`).join('\n')}
 for (const ns of [${mods.map((_, i) => 'm' + i).join(', ')}]) for (const k of Object.keys(ns)) {
   try { Object.defineProperty(window, k, { configurable: true, get: () => ns[k], set: v => { if (!(k in ENLACES)) throw new Error('sin accesor de escritura para ' + k); ENLACES[k] = v; } }); } catch (e) { }
