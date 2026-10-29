@@ -3,6 +3,10 @@
 Documento para retomar el trabajo desde otra cuenta o sesión sin contexto previo.
 Responsable: Christian Tolosa (Aramark Chile). Revisores de TI: José Curihuinca (arquitectura), Antonio Vital Díaz.
 
+## 0. Paridad con el Prototipo (29-10)
+
+Prototipo y Corporativo son funcionalmente equivalentes y **todo cambio parte en el Prototipo** (ver `docs/paridad.md`). PR: Prototipo #49 (`paridad-corporativo` → `main`) y Corporativo #3 (`paridad-corporativo` → `fix/v2-adaptador-sql`), ambos con CI en verde y sin fusionar; se fusionan juntos.
+
 ## 1. Principio que manda
 
 **Lo mínimo es cumplir lo que pidió TI** (revisión de José y los 17 hallazgos de Antonio, más la Política de Desarrollo de Software). Los porcentajes de cobertura (p. ej. 95 %) **no** son un requisito: TI solo pidió informe de cobertura, JUnit y e2e en el CI. Todo lo demás es extra y no debe crecer sin pedirlo Christian.
