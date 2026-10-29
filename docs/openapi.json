@@ -476,6 +476,95 @@
         }
       }
     },
+    "/api/v1/comandos/apih_ajustar_paso": {
+      "post": {
+        "summary": "Comando apih_ajustar_paso",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "p_k",
+                  "p_aj"
+                ],
+                "properties": {
+                  "p_k": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 120
+                  },
+                  "p_aj": {
+                    "type": [
+                      "number",
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 30
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comandos/apih_aplicar_rag": {
       "post": {
         "summary": "Comando apih_aplicar_rag",
@@ -1376,6 +1465,8 @@
                     "type": [
                       "boolean",
                       "string",
+                      "object",
+                      "array",
                       "null"
                     ],
                     "maxLength": 5
@@ -2519,6 +2610,97 @@
         }
       }
     },
+    "/api/v1/comandos/apih_guardar_ajuste": {
+      "post": {
+        "summary": "Comando apih_guardar_ajuste",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "p_clave",
+                  "p_valor"
+                ],
+                "properties": {
+                  "p_clave": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 220
+                  },
+                  "p_valor": {
+                    "type": [
+                      "boolean",
+                      "string",
+                      "object",
+                      "array",
+                      "null"
+                    ],
+                    "maxLength": 5
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comandos/apih_guardar_comite": {
       "post": {
         "summary": "Comando apih_guardar_comite",
@@ -3173,6 +3355,85 @@
                     "maxLength": 64
                   },
                   "p_datos": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_guardar_tarea": {
+      "post": {
+        "summary": "Comando apih_guardar_tarea",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "p_tarea"
+                ],
+                "properties": {
+                  "p_tarea": {
                     "type": [
                       "object",
                       "null"
@@ -5189,6 +5450,94 @@
                       "null"
                     ],
                     "maxLength": 30
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/comandos/apih_tarea_estado": {
+      "post": {
+        "summary": "Comando apih_tarea_estado",
+        "description": "Escribe datos (transacción exclusiva).",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "p_id",
+                  "p_accion"
+                ],
+                "properties": {
+                  "p_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  },
+                  "p_accion": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
                   }
                 }
               }

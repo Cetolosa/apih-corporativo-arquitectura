@@ -22,8 +22,10 @@ export const ARGUMENTOS: Record<string, Esquema> = {
   p_nota: TXT(), p_motivo: TXT(), p_desc: TXT(), p_impacto: TXT(), p_resolucion: TXT(), p_texto: TXT(),
   p_rev: { ...N(['string', 'number']), maxLength: 40 }, p_fecha: FECHA, p_fnue: FECHA,
   p_simular: BOOL, p_forzar: BOOL, p_rebase: BOOL, p_completado: BOOL, p_aplicar: BOOL, p_sin_novedades: BOOL,
-  p_en_pres: BOOL, p_visto: BOOL, p_reprogramar: BOOL, p_valor: BOOL,
+  p_en_pres: BOOL, p_visto: BOOL, p_reprogramar: BOOL,
+  p_valor: { ...N(['boolean', 'string', 'object', 'array']), maxLength: 5 },   // marca (true/'true') o, en apih_guardar_ajuste, el valor de la clave
   p_pnue: NUM, p_gastado: NUM,
+  p_clave: TXT(220), p_k: TXT(120), p_aj: NUM, p_tarea: OBJ,
   p_datos: OBJ, p_ff: OBJ, p_reglas: OBJ, p_item: OBJ,
   p_items: LISTA(), p_ids: { ...LISTA(), items: { type: 'string', maxLength: 64 } },
   p_archivo: { ...N(['string', 'object']), maxLength: 2_000_000 },
@@ -53,6 +55,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_nota_guardar: C('p_id p_datos', 'p_datos'), apih_nota_estado: C('p_id p_estado'), apih_nota_visto: C('p_ids p_visto', 'p_ids'), apih_nota_eliminar: C('p_id'),
   apih_pres_evaluar: C('p_items p_reglas'), apih_pres_marcar: C('p_items', 'p_items'), apih_pres_aplicar_reglas: C('p_items p_reglas'),
   apih_aplicar_rag: C('p_id', 'p_id'), apih_accion_recuperacion: C('p_id', 'p_id'), apih_recordar_avance: C('p_id', 'p_id'), apih_avance_auto: C('p_id', 'p_id'),
+  apih_guardar_ajuste: C('p_clave p_valor', 'p_clave p_valor'), apih_ajustar_paso: C('p_k p_aj', 'p_k p_aj'), apih_guardar_tarea: C('p_tarea', 'p_tarea'), apih_tarea_estado: C('p_id p_accion', 'p_id p_accion'),
   apih_actualizacion_semanal: C('p_id p_datos p_sin_novedades', 'p_id'),
 };
 

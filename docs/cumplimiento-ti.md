@@ -22,7 +22,7 @@ puede comprobar contra los servicios reales de Azure/Entra de Aramark (no se pud
 ## Fidelidad funcional con el prototipo
 
 La versión corporativa es funcionalmente idéntica al prototipo (`apih-prototipo-arquitectura`): las funciones `apih_*` de PostgreSQL se
-portaron a TypeScript con los mismos nombres y argumentos (54 comandos), y la SPA es la misma salvo el acceso y la capa de datos.
+portaron a TypeScript con los mismos nombres y argumentos (65 comandos), y la SPA es la misma salvo el acceso y la capa de datos.
 Evidencia: 40 pruebas de contrato con los casos del prototipo y la regresión e2e completa del prototipo corriendo contra esta API
 (`node tools/correr-e2e.mjs`). Detalle y diferencias conocidas en `docs/portabilidad.md`.
 

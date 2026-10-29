@@ -199,14 +199,8 @@ export class ApiService {
   }
 
   /* --- API de dominio (escritura) --- */
-  async _guardarAjuste(k, v) {
-    const ent = k === 'usuarios' ? 'roles' : 'settings';   // los roles viven en su propia lista (permisos exclusivos del administrador)
-    const put = async (key, txt) => { const f = { Title: key, [DATOS_COL.n]: txt }; if (this.ids[ent][key]) await this.updateItem(ent, this.ids[ent][key], f); else this.ids[ent][key] = await this.createItem(ent, f); };
-    const js = JSON.stringify(v), MAX = 50000;
-    if (js.length <= MAX) { await put(k, js); return; }
-    const n = Math.ceil(js.length / MAX); for (let i = 1; i <= n; i++) await put(k + '#' + i, js.slice((i - 1) * MAX, i * MAX));
-    await put(k, JSON.stringify({ __chunks: n }));
-  }
+  /* Única vía de escritura de ajustes y preferencias: el servidor valida la clave, el permiso y los rangos (apih_guardar_ajuste) */
+  async _guardarAjuste(k, v) { await this.rpc('apih_guardar_ajuste', { p_clave: k, p_valor: v }); }
 
   _idCol(ent) { return ent === 'settings' || ent === 'roles' ? 'Title' : ESQUEMA[ent].key; }
   /* Llamada HTTP a la API: reintentos ante cortes, renovación del token ante 401 y error con el mismo formato de siempre ({message, hint}) */
@@ -247,12 +241,6 @@ export class ApiService {
     }
     return out;
   }
-  async _row(ent, fields) { const idc = this._idCol(ent), id = String(fields[idc] || ''); if (!id) throw new Error('Registro sin identificador (' + ent + ')'); return { lista: this.listName(ent), id, datos: 'p1.' + (fields[DATOS_COL.n] || '') }; }
-  /* Escritura en lote: el servidor responde por registro (ok / error / conflicto / permiso) y aplica cada uno de forma atómica */
-  async _lote(items) { const { data } = await this._http('registros/lote', { method: 'POST', body: JSON.stringify({ items }) }); return data || []; }
-  async createItem(ent, fields) { const r = await this._row(ent, fields), [x] = await this._lote([r]); if (!x.ok) throw this._errLote(x); return r.id; }
-  async updateItem(ent, spid, fields) { const r = await this._row(ent, fields), [x] = await this._lote([r]); if (!x.ok) throw this._errLote(x); }
-  _errLote(x) { const e = new Error(x.error || 'Error al guardar'); e.status = x.status || 400; if (x.error) e.detalle = x.error; if (x.campo) e.campo = x.campo; if (x.conflicto) e.conflict = true; return e; }
   async stamp() { const { data } = await this._http('stamp'); return ((data && data.actualizado) || '0') + '|' + ((data && data.n) != null ? data.n : '?'); }
   /* Comandos del servidor: la lógica transaccional vive en la API, no en el navegador */
   async rpc(nombre, args) { const { data } = await this._http('comandos/' + nombre, { method: 'POST', body: JSON.stringify(args || {}) }); return data; }

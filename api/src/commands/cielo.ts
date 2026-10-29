@@ -5,6 +5,7 @@ import { CFG_DEF, Ctx, jd } from '../domain/ctx.js';
 import { vis, en } from '../domain/lectura.js';
 import { calculosBase } from './calculos.js';
 import { cat } from './hallazgos.js';
+import { impBase, ajDe, clamp100 } from './ajustes.js';
 
 const lunes = (d: string): string => iso(dia(d) - ((dia(d) + 3) % 7));
 const dow = (d: string): number => (dia(d) + 4) % 7; // 0 = domingo
@@ -218,14 +219,15 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
     ins = { p1: it(total, 1), r4: it(racha, 4), cs: it(cs, 4), av: it(aviso, 1), cu: it(cump, 10), ci: it(cierres, 1), bv: it(sem, 8), m1: it(ms1, 1), m3: it(ms3, 1), eq: { v: pct >= meta ? 1 : 0, of: 1, ok: pct >= meta } };
   }
   const pas = await pasos(ctx, calc, cx, M, proy, hoy);
-  /* Importancia base (0–100) de cada paso: urgencia + cercanía de la fecha + criticidad. La persona suma luego su ajuste personal. */
-  const baseImp = (u: number, f: string | null | undefined, tipo: string): number => { const d = f ? dia(hoy) - dia(f) : 0; return [75, 50, 25][u] + (d > 0 ? 8 + Math.min(7, d) : Math.max(0, 7 + d)) + (/cr[ií]tico|vencido/i.test(tipo) ? 10 : 0); };
-  for (const L of Object.values(pas)) for (const p of L as Obj[]) p.base = baseImp(p.u, p.f, String(p.tipo ?? ''));
-  /* Pendientes personales (viven en las preferencias de la persona): también los ordena el servidor */
+  /* Importancia (0–100) de cada paso: base (urgencia + cercanía de la fecha + criticidad) + ajuste personal, acotada. Todo lo calcula el servidor. */
   const sem = ucfg && isObj(ucfg.v) && isObj(ucfg.v.sem) ? ucfg.v.sem : {};
+  const ajs: Obj = isObj(sem.aj) ? sem.aj : {};
+  for (const L of Object.values(pas)) for (const p of L as Obj[]) { p.base = impBase(p.u, p.f, String(p.tipo ?? ''), hoy); p.aj = ajDe(ajs, String(p.k)); p.pts = clamp100(p.base + p.aj); }
+  /* Pendientes personales (viven en las preferencias de la persona): también los ordena el servidor */
   const tareas = arr(sem.t).filter((t: any) => isObj(t) && !t.hecha).map((t: any) => {
-    const f = typeof t.f === 'string' && t.f !== '' ? t.f : null, u = f ? (f <= hoy ? 0 : dia(f) - dia(hoy) <= 7 ? 1 : 2) : 2;
-    return { k: 'T:' + t.id, u, tipo: t.cat, t: t.t, por: f ? (f < hoy ? 'Venció el ' : 'Fecha: ') + fzd(f, hoy) + '.' : 'Sin fecha.', prot: 'Tu lista personal', btn: 'Marcar hecho', act: 'tareahecha', d: { id: t.id }, f: f ?? '9999-12-31', tarea: t, base: baseImp(u, f, String(t.cat ?? '')) };
+    const f = typeof t.f === 'string' && t.f !== '' ? t.f : null, u = f ? (f <= hoy ? 0 : /^\d{4}-\d{2}-\d{2}/.test(f) && dia(f) - dia(hoy) <= 7 ? 1 : 2) : 2;
+    const base = impBase(u, f, String(t.cat ?? ''), hoy), aj = ajDe(ajs, 'T:' + t.id);
+    return { k: 'T:' + t.id, u, tipo: t.cat, t: t.t, por: f ? (f < hoy ? 'Venció el ' : 'Fecha: ') + fzd(f, hoy) + '.' : 'Sin fecha.', prot: 'Tu lista personal', btn: 'Marcar hecho', act: 'tareahecha', d: { id: t.id }, f: f ?? '9999-12-31', tarea: t, base, aj, pts: clamp100(base + aj) };
   });
   return { W: w0, proy, hist, personas: per, impecables: imp, pasos: pas, tareas, yo: { nombre: me, meta, pct, insignias: me !== null ? ins : {} } };
 }
