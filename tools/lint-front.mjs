@@ -9,6 +9,7 @@ const REGLAS = [
   [new RegExp(`\\bSt\\.(${COL})\\s*=[^=]`), 'reasignación de colección de dominio en el navegador', f => f !== '01-nucleo.js' && f !== '02-datos.js'],
   [/registros\/(lote|borrar)/, 'escritura genérica fuera de la capa de datos', f => f !== '02-datos.js'],
   [new RegExp(`\\b(${UMB})\\b[^;\\n]*(\\|\\||\\?\\?)\\s*\\d`), 'umbral o regla por defecto fijado en el front (viene de apih_defaults)', f => true],
+  [new RegExp(`[{,]\\s*(${UMB})\\s*:\\s*-?\\d`), 'valor por defecto de un parámetro de negocio escrito en el front (viene de apih_defaults)', f => true],
   [/\b(migrateV5|seedRemote|seedState\s*\(\)\s*=>\s*\(\{\s*v:\s*3,\s*cfg:\s*defaultCfg\(\),\s*ini:\s*\[\s*\{)/, 'función o semilla retirada', f => true],
   [/\b(senalesIni\s*=\s*i\s*=>\s*\{|importancia\s*base\s*=)/, 'cálculo de negocio retirado del front', f => true],
 ];
