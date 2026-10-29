@@ -3,7 +3,7 @@ import { T, arr, deny, err, isArr, isObj, jeq, merge, noExiste, norm, omit, txt,
 import { ISO, fechaValida, fechaDe, horaChile, hoyChile } from '../lib/fecha.js';
 import { Ctx, areas, areaVis, jd } from '../domain/ctx.js';
 import { setRangoPlan } from '../domain/plan.js';
-import { bitacora, borrarFilaCmd, conInterno, escribirFila, escribirPlano, nuevoId } from '../domain/pipeline.js';
+import { bitacora, borrarFilaCmd, conInterno, escribirFila, escribirPlano, exigirCampos, nuevoId } from '../domain/pipeline.js';
 import { cmdEscritura, bool } from './tipos.js';
 import { plantillaHitos } from './hitos.js';
 import { randomBytes } from 'node:crypto';
@@ -42,6 +42,7 @@ export async function guardarIniciativa(ctx: Ctx, pId: string | null, pTipo: str
     i0 = jd(r) ?? {}; esProp = r.lista === 'APIH_Propuestas';
   }
   const lst = esProp ? 'APIH_Propuestas' : 'APIH_Proyectos';
+  await exigirCampos(ctx, lst, pDatos, ['areaArr']);
   let d = limpiar(pDatos, ['id', 'tipo', 'fase', 'estado', 'estadoMotivo', 'estadoRev', 'faseDesde', 'proyecto', 'propuestaOrigen', 'avance', 'avanceCalc', 'hist', 'fasesFechas', 'michelin', 'base', 'baseHist', 'escalada', 'snapFase', 'creada', 'actualizada', 'est', 'origen', 'legacy', 'areaArr', 'sE', 'sV', 'sF', 'sR', 'score']);
   let area: string | null;
   if (isArr(pDatos.areaArr) && pDatos.areaArr.length > 0) {
@@ -173,6 +174,7 @@ const idCorto = (ctx: Ctx): string => {
 export async function guardarDocumento(ctx: Ctx, pIni: string, pId: string | null, pDatos: Obj): Promise<Obj> {
   if ((await ctx.rol()) === null) deny('sin perfil');
   if (await ctx.soloLectura()) deny('tu rol o el modo solo lectura no permiten editar documentos');
+  await exigirCampos(ctx, 'APIH_Documentos', pDatos);
   const nw = pId == null || pId.trim() === '';
   const per = await ctx.uow.perfil(await ctx.email());
   const tt = (k: string) => (T(pDatos, k) ?? '').trim();

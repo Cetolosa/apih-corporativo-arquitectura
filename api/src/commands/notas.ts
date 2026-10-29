@@ -3,7 +3,7 @@
 import { T, deny, err, isArr, isObj, merge, noExiste, txt, type Obj } from '../lib/j.js';
 import { horaChile } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
-import { borrarFilaCmd, escribirPlano } from '../domain/pipeline.js';
+import { borrarFilaCmd, escribirPlano, exigirCampos } from '../domain/pipeline.js';
 import { cmdEscritura } from './tipos.js';
 import { randomBytes } from 'node:crypto';
 
@@ -23,6 +23,7 @@ async function leer(ctx: Ctx, id: string): Promise<Obj> {
 export async function guardarNota(ctx: Ctx, pId: string | null, d: Obj): Promise<Obj> {
   if ((await ctx.rol()) === null) deny('sin perfil');
   if (await ctx.soloLectura()) deny('el modo solo lectura no permite comentar');
+  await exigirCampos(ctx, 'APIH_Notas', d);
   const texto = (T(d, 'texto') ?? '').trim();
   if (texto === '') err('escribe tu comentario', 'texto');
   if ([...texto].length > 2000) err('el comentario admite hasta 2000 caracteres', 'texto');

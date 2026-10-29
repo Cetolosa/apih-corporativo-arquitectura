@@ -3,7 +3,7 @@ import { T, arr, deny, err, isArr, isObj, jeq, merge, noExiste, norm, num, omit,
 import { ISO, fechaValida, fmtFecha, add } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { avanceFila, hitosDe, ventanas } from '../domain/plan.js';
-import { bitacora, conInterno, escribirCmd, escribirFila, escribirPlano, nuevoId } from '../domain/pipeline.js';
+import { bitacora, conInterno, escribirCmd, escribirFila, escribirPlano, exigirCampos, nuevoId } from '../domain/pipeline.js';
 import { cmdEscritura, bool } from './tipos.js';
 import { faltanTransicion } from './ciclo.js';
 
@@ -38,6 +38,7 @@ export async function hitoEstado(ctx: Ctx, id: string, completado: boolean): Pro
 }
 
 export async function guardarHito(ctx: Ctx, pId: string | null, pDatos: Obj): Promise<Obj> {
+  await exigirCampos(ctx, 'APIH_Hitos', pDatos);
   const hoy = await ctx.hoy(), nw = pId == null || pId.trim() === '';
   const d = limpiar(pDatos, ['id', 'fechaReal']);
   let h0: Obj = {}, comp0 = false;

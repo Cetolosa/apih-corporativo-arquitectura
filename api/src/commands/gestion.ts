@@ -3,7 +3,7 @@ import { ApihError, T, arr, deny, err, isObj, merge, noExiste, omit, txt, limpia
 import { ISO, add, dia, fechaValida, fmtFecha } from '../lib/fecha.js';
 import { Ctx, areaVis, jd } from '../domain/ctx.js';
 import { avanceFila, moverFinPlan } from '../domain/plan.js';
-import { bitacora, conInterno, escribirFila, escribirPlano, nuevoId, siguiente } from '../domain/pipeline.js';
+import { bitacora, conInterno, escribirFila, escribirPlano, exigirCampos, nuevoId, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura, bool, strOrNull } from './tipos.js';
 import { aprobarPropuesta } from './ciclo.js';
 
@@ -12,6 +12,7 @@ const fechaOk = (s: string | null, campo: string): string => { if (s === null ||
 export async function guardarDecision(ctx: Ctx, pId: string | null, pDatos: Obj): Promise<Obj> {
   const hoy = await ctx.hoy(), nw = pId == null || pId.trim() === '';
   if ((await ctx.rol()) === null) deny('sin perfil');
+  await exigirCampos(ctx, 'APIH_Decisiones', pDatos);
   const maxd = Math.trunc(await ctx.cfgNum('decMaxDias'));
   let x0: Obj = {};
   if (!nw) {
@@ -180,6 +181,7 @@ export async function resolverCambio(ctx: Ctx, id: string, estado: string, pNota
 }
 
 export async function guardarRiesgo(ctx: Ctx, pId: string | null, pDatos: Obj): Promise<Obj> {
+  await exigirCampos(ctx, 'APIH_Riesgos', pDatos);
   const nw = pId == null || pId.trim() === '';
   let x0: Obj = {}, e0 = 0;
   if (!nw) {
@@ -211,6 +213,7 @@ export async function guardarRiesgo(ctx: Ctx, pId: string | null, pDatos: Obj): 
 export async function guardarCompromiso(ctx: Ctx, pId: string | null, pDatos: Obj): Promise<Obj> {
   const hoy = await ctx.hoy(), nw = pId == null || pId.trim() === '';
   if ((await ctx.rol()) === null) deny('sin perfil');
+  await exigirCampos(ctx, 'APIH_Compromisos', pDatos);
   let x0: Obj = {};
   if (!nw) {
     const r = await ctx.uow.row('APIH_Compromisos', pId!);
