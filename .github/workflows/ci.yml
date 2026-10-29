@@ -54,6 +54,35 @@ jobs:
       - run: docker build -t apih-api:ci api
       - run: docker image inspect --format '{{.Id}} {{.Config.User}}' apih-api:ci
 
+  sql:
+    name: Adaptador Azure SQL · SQL Server real (informativo, aún no validado)
+    runs-on: ubuntu-latest
+    continue-on-error: true   # primera versión: se promueve a obligatorio cuando haya corrido en verde
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env: { ACCEPT_EULA: 'Y', MSSQL_SA_PASSWORD: 'Apih-Ci-2026-x1' }
+        ports: ['1433:1433']
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Apih-Ci-2026-x1 -Q 'SELECT 1'"
+          --health-interval 10s --health-timeout 5s --health-retries 15
+    env:
+      SQL_TEST_SERVER: localhost
+      SQL_TEST_DB: apih_ci
+      SQL_TEST_USER: sa
+      SQL_TEST_PASSWORD: Apih-Ci-2026-x1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+        working-directory: api
+      - name: Migraciones V001-V003 (V004 usa Entra y solo existe en Azure SQL)
+        run: node tools/migrar.mjs --servidor localhost --base apih_ci --usuario sa --clave "$SQL_TEST_PASSWORD" --crear-base --confiar-cert --excluir V004
+      - name: Dos réplicas de la API escribiendo a la vez
+        run: npm run test:integ
+        working-directory: api
+
   lint:
     name: Términos vetados y migraciones
     runs-on: ubuntu-latest
