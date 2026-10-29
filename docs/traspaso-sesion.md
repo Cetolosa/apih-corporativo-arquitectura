@@ -86,10 +86,9 @@ Decisiones de Christian (29-10): V5 hecho; **se conservan** los extras no pedido
 
 ## 7. Fuera de este repositorio
 
-- **Repositorio del prototipo** `Cetolosa/apih-prototipo-arquitectura` (público, `docs/ti`): aún contiene el documento `docs/ti/03_*` que Christian pidió retirar. Christian eligió borrarlo reescribiendo el historial, pero las 48 referencias de PR de GitHub (`refs/pull/*`) lo conservan y no se pueden reescribir: pendiente confirmar el camino (ver §8). También contiene el correo corporativo de Christian en seed y pruebas; decidir si se deja.
+- **Repositorio del prototipo** `Cetolosa/apih-prototipo-arquitectura` (público, `docs/ti`): el documento `docs/ti/03_*` se retiró de `main` (bfd95c4, decisión de Christian: solo `main`); sigue en el historial, en las ramas `feature/pruebas-ti` e `iter5a-pruebas-ti` y en los PR.
 - **Project de claude.ai «Iniciativas corporativas y temporal»**: notas de estado (`arquitectura-backend-unico/01_v2_sin_logica_front.md` ya refleja 34 ítems; este documento es la referencia más reciente).
 
 ## 8. Primer paso sugerido al retomar
 
 1. Revisar el CI del PR #2.
-2. Resolver con Christian el retiro del documento del repo del prototipo (reescritura + solicitud a GitHub para purgar las referencias de PR, o dejar el repo privado).
