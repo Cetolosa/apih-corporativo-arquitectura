@@ -1,0 +1,24 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "{{TEAMS_APP_ID}}",
+  "developer": {
+    "name": "Aramark Chile",
+    "websiteUrl": "https://{{SPA_HOST}}/",
+    "privacyUrl": "https://{{SPA_HOST}}/",
+    "termsOfUseUrl": "https://{{SPA_HOST}}/"
+  },
+  "name": { "short": "APIH", "full": "APIH · Portfolio Intelligence Hub" },
+  "description": {
+    "short": "Portafolio de iniciativas, hitos y riesgos de Aramark.",
+    "full": "APIH reúne el portafolio de proyectos y propuestas: ciclo de vida, hitos, riesgos, decisiones, comités y reportes. El acceso es con tu cuenta corporativa y el rol sale de los grupos de tu organización."
+  },
+  "icons": { "color": "color.png", "outline": "outline.png" },
+  "accentColor": "#0F6CBD",
+  "staticTabs": [
+    { "entityId": "apih-portafolio", "name": "APIH", "contentUrl": "https://{{SPA_HOST}}/", "websiteUrl": "https://{{SPA_HOST}}/", "scopes": ["personal"] }
+  ],
+  "permissions": ["identity"],
+  "validDomains": ["{{SPA_HOST}}", "{{API_HOST}}", "login.microsoftonline.com"]
+}

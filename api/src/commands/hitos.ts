@@ -1,0 +1,166 @@
+/* Hitos y subfases: apih_guardar_hito, apih_hito_estado, apih_plantilla_hitos, apih_guardar_subfase, apih_eliminar_subfase. */
+import { T, arr, deny, err, isArr, isObj, jeq, merge, noExiste, norm, num, omit, txt, limpiar, type Obj } from '../lib/j.js';
+import { ISO, fechaValida, fmtFecha, add } from '../lib/fecha.js';
+import { Ctx, jd } from '../domain/ctx.js';
+import { avanceFila, hitosDe, ventanas } from '../domain/plan.js';
+import { bitacora, conInterno, escribirCmd, escribirFila, escribirPlano, nuevoId } from '../domain/pipeline.js';
+import { cmdEscritura, bool } from './tipos.js';
+import { faltanTransicion } from './ciclo.js';
+
+export async function hitoEstado(ctx: Ctx, id: string, completado: boolean): Promise<Obj> {
+  if ((await ctx.rol()) === null) deny('sin perfil');
+  const hoy = ctx.hoyReal;
+  const r = await ctx.uow.row('APIH_Hitos', id);
+  if (!r) noExiste(`el hito ${id} no existe`);
+  if (!(await ctx.editaArea(r!.area))) deny('sin permiso para editar hitos de esta área');
+  let h = merge(jd(r)!, { completado, fechaReal: completado ? hoy : null });
+  return conInterno(ctx, async () => {
+    await escribirFila(ctx, 'APIH_Hitos', id, 'p1.' + JSON.stringify(h));
+    let auto = false, fase: string | null = null;
+    const ir = await ctx.ini(T(h, 'ini') ?? '');
+    if (ir) {
+      let i = merge(jd(ir)!, { actualizada: hoy });
+      if (ir.lista === 'APIH_Proyectos') {
+        i = await avanceFila(ctx, i, ir.id, hoy);
+        const fs = await ctx.fases(false);
+        if (completado && T(i, 'estado') === 'En curso' && T(i, 'fase') === fs[fs.length - 1] && (await faltanTransicion(ctx, ir.id, 'Cierre')).length === 0) {
+          i = await avanceFila(ctx, merge(i, { estado: 'Completado', finReal: hoy, estadoMotivo: '', estadoRev: null }), ir.id, hoy);
+          auto = true;
+        }
+      }
+      fase = T(i, 'fase');
+      await escribirFila(ctx, ir.lista, ir.id, 'p1.' + JSON.stringify(i));
+    }
+    await bitacora(ctx, T(h, 'ini'), 'Actualización', (completado ? 'Hito completado: ' : 'Hito reabierto: ') + (T(h, 'nombre') ?? ''));
+    if (auto) await bitacora(ctx, T(h, 'ini'), 'Cambio', 'Estado: En curso → Completado — cierre automático: se completó lo último de la fase ' + (fase ?? ''));
+    return { completado, fechaReal: h.fechaReal ?? null, autoCompletado: auto };
+  });
+}
+
+export async function guardarHito(ctx: Ctx, pId: string | null, pDatos: Obj): Promise<Obj> {
+  const hoy = await ctx.hoy(), nw = pId == null || pId.trim() === '';
+  const d = limpiar(pDatos, ['id', 'fechaReal']);
+  let h0: Obj = {}, comp0 = false;
+  if (!nw) {
+    const r = await ctx.uow.row('APIH_Hitos', pId!);
+    if (!r) noExiste(`el hito ${pId} no existe`);
+    h0 = jd(r) ?? {}; comp0 = h0.completado === true || T(h0, 'completado') === 'true';
+    await ctx.puedeIni(T(h0, 'ini'));
+  }
+  let h = merge(h0, d);
+  const ir = await ctx.puedeIni(T(h, 'ini')), i = jd(ir)!;
+  if (txt(h, 'nombre') === null) err('el hito necesita nombre', 'nombre');
+  if (txt(h, 'fecha') === null) err('indica la fecha del hito', 'fecha');
+  const avisos: string[] = [];
+  const dmax = Math.trunc(await ctx.cfgNum('descMax'));
+  if ((T(h, 'peso') ?? '') === '') h = omit(h, 'peso');
+  else if (typeof h.peso !== 'number' && !/^\d+(\.\d+)?$/.test(T(h, 'peso')!)) err('el peso debe ser un número', 'peso');
+  else { const pw = Number(T(h, 'peso')); h = merge(h, { peso: pw }); if (pw < 0 || pw > 100) err('el peso va de 0 a 100', 'peso'); }
+  if (txt(h, 'subfase') === null) h = omit(h, 'subfase');
+  else {
+    const sx = arr(i.subfases).find(x => T(x, 'id') === T(h, 'subfase'));
+    if (!sx) err('la subfase elegida no es de esta iniciativa', 'subfase');
+    if (txt(h, 'fase') === null) h = merge(h, { fase: T(sx, 'fase') });
+    if (T(h, 'fase') !== T(sx, 'fase')) err(`la subfase «${T(sx, 'nombre')}» es de ${T(sx, 'fase')}: el hito debe estar en esa fase`, 'fase');
+    if (txt(h, 'fecha') !== null && txt(sx, 'inicio') !== null && txt(sx, 'fin') !== null) {
+      if (!fechaValida(T(h, 'fecha')!)) err('fecha inválida', 'fecha');
+      if (T(h, 'fecha')! < T(sx, 'inicio')! || T(h, 'fecha')! > T(sx, 'fin')!)
+        avisos.push(`la fecha del hito queda fuera de la subfase «${T(sx, 'nombre')}» (${fmtFecha(T(sx, 'inicio'))} a ${fmtFecha(T(sx, 'fin'))})`);
+    }
+  }
+  if (txt(h, 'desc') === null) h = omit(h, 'desc');
+  else if ([...T(h, 'desc')!.trim()].length > dmax) err(`la descripción no puede superar ${dmax} caracteres`, 'desc');
+  else h = merge(h, { desc: T(h, 'desc')!.trim() });
+  const comp1 = h.completado === true || T(h, 'completado') === 'true';
+  let id_: string;
+  if (nw) { h = merge(h, { completado: comp1, fechaReal: comp1 ? hoy : null }); id_ = await nuevoId(ctx, 'APIH_Hitos', 'HIT'); }
+  else { id_ = pId!; h = merge(h, { completado: comp0, fechaReal: h0.fechaReal === undefined ? null : h0.fechaReal }); }
+  await escribirPlano(ctx, 'APIH_Hitos', id_, h);
+  await conInterno(ctx, async () => {
+    const cur = jd(await ctx.uow.row(ir.lista, ir.id))!;
+    await escribirFila(ctx, ir.lista, ir.id, 'p1.' + JSON.stringify(merge(cur, { actualizada: hoy })));
+  });
+  await bitacora(ctx, T(h, 'ini'), 'Cambio', nw ? `Hito creado: ${T(h, 'nombre')} (${fmtFecha(T(h, 'fecha'))})` : `Hito actualizado: ${T(h, 'nombre')}`);
+  if (!nw && comp1 !== comp0) await hitoEstado(ctx, id_, comp1);
+  return { id: id_, avisos };
+}
+
+/** apih_plantilla_hitos: crea los hitos de la plantilla de un tipo de iniciativa */
+export async function plantillaHitos(ctx: Ctx, ini: string, tipo: string, fases: string[], base: string, resp: string): Promise<number> {
+  const m = (await ctx.cfg()).metodo, t = arr(isObj(m) ? m.tipos : null).find(x => T(x, 'nombre') === tipo);
+  if (!t) return 0;
+  let n = 0;
+  for (const h of arr(t.hitos)) {
+    if (!fases.includes(T(h, 'fase') ?? '')) continue;
+    if ((await hitosDe(ctx, ini)).some(x => T(x, 'nombre') === T(h, 'n') && T(x, 'fase') === T(h, 'fase'))) continue;
+    const hid = await nuevoId(ctx, 'APIH_Hitos', 'HIT');
+    await escribirPlano(ctx, 'APIH_Hitos', hid, { ini, nombre: T(h, 'n'), fase: T(h, 'fase'), fecha: add(base, Math.trunc(num(h, 'dias'))), completado: false, fechaReal: null, resp: resp ?? '' });
+    n++;
+  }
+  return n;
+}
+
+export async function guardarSubfase(ctx: Ctx, pIni: string, pId: string | null, d: Obj): Promise<Obj> {
+  const ir = await ctx.puedeIni(pIni), i = jd(ir)!, esProp = ir.lista === 'APIH_Propuestas', fs = await ctx.fases(esProp);
+  let subs = arr(i.subfases);
+  const nw = pId == null || pId.trim() === '';
+  const tt = (k: string) => (T(d, k) ?? '').trim();
+  const nom = tt('nombre'), fase = tt('fase'), resp = tt('resp'), de = tt('desc');
+  if (nom === '') err('escribe el nombre de la subfase', 'nombre');
+  if ([...nom].length > 120 || [...resp].length > 120) err('nombre y responsable: hasta 120 caracteres', 'nombre');
+  if ([...de].length > 500) err('la descripción no puede superar 500 caracteres', 'desc');
+  if (!fs.includes(fase)) err('elige la fase de la subfase', 'fase');
+  let ex: Obj | undefined;
+  if (!nw) { ex = subs.find(e => T(e, 'id') === pId); if (!ex) err(`la subfase ${pId} no existe`, 'nombre'); }
+  const w = (await ventanas(ctx, i, pIni, esProp)).find(e => e.fase === fase);
+  if (!w || w.ini == null || w.fin == null) err(`la fase ${fase} no tiene inicio y fin: define las fechas plan del proyecto`, 'fase');
+  let ini_: string | null = tt('inicio') || null, fin_: string | null = tt('fin') || null;
+  if (ex && T(ex, 'fase') !== fase && ini_ === (T(ex, 'inicio') ?? null) && fin_ === (T(ex, 'fin') ?? null)) { ini_ = null; fin_ = null; }
+  if (ini_ !== null && !ISO.test(ini_)) err('fecha de inicio inválida', 'inicio');
+  if (fin_ !== null && !ISO.test(fin_)) err('fecha de fin inválida', 'fin');
+  ini_ = ini_ ?? w!.ini; fin_ = fin_ ?? w!.fin;
+  if (fin_! < ini_!) err('el fin de la subfase no puede ser anterior a su inicio', 'fin');
+  if (ini_! < w!.ini || fin_! > w!.fin) err(`la subfase debe quedar dentro de ${fase} (${fmtFecha(w!.ini)} → ${fmtFecha(w!.fin)})`, 'inicio');
+  if (subs.some(e => T(e, 'id') !== pId && T(e, 'fase') === fase && norm(T(e, 'nombre')) === norm(nom))) err(`ya existe una subfase «${nom}» en ${fase}`, 'nombre');
+  const sf: Obj = { nombre: nom, fase, inicio: ini_, fin: fin_, resp };
+  if (de !== '') sf.desc = de;
+  let sid: string;
+  if (nw) {
+    let n = 0;
+    for (const e of subs) { const mm = /SF(\d+)$/.exec(T(e, 'id') ?? ''); if (mm) n = Math.max(n, Number(mm[1])); }
+    sid = `${pIni}-SF${n + 1}`;
+    subs = [...subs, merge(sf, { id: sid })];
+  } else {
+    sid = pId!;
+    subs = subs.map(e => (T(e, 'id') === pId ? merge(omit(e, 'desc'), sf, { id: pId }) : e));
+    if (T(ex!, 'fase') !== fase) {
+      await conInterno(ctx, async () => {
+        for (const r of await ctx.uow.rows('APIH_Hitos')) { const x = jd(r); if (x && T(x, 'ini') === pIni && T(x, 'subfase') === pId) await escribirFila(ctx, 'APIH_Hitos', r.id, 'p1.' + JSON.stringify(merge(x, { fase }))); }
+      });
+    }
+  }
+  await escribirCmd(ctx, ir.lista, pIni, merge(i, { subfases: subs, actualizada: await ctx.hoy() }));
+  await bitacora(ctx, pIni, 'Cambio', `${nw ? 'Subfase creada: ' : 'Subfase actualizada: '}${nom} · ${fase} · ${fmtFecha(ini_!)} → ${fmtFecha(fin_!)}`);
+  return { id: sid };
+}
+
+export async function eliminarSubfase(ctx: Ctx, pIni: string, pId: string): Promise<Obj> {
+  const ir = await ctx.puedeIni(pIni), i = jd(ir)!, subs = arr(i.subfases);
+  const ex = subs.find(e => T(e, 'id') === pId);
+  if (!ex) noExiste(`la subfase ${pId} no existe`);
+  let nh = 0;
+  await conInterno(ctx, async () => {
+    for (const r of await ctx.uow.rows('APIH_Hitos')) { const x = jd(r); if (x && T(x, 'ini') === pIni && T(x, 'subfase') === pId) { await escribirFila(ctx, 'APIH_Hitos', r.id, 'p1.' + JSON.stringify(omit(x, 'subfase'))); nh++; } }
+  });
+  await escribirCmd(ctx, ir.lista, pIni, merge(i, { subfases: subs.filter(e => T(e, 'id') !== pId), actualizada: await ctx.hoy() }));
+  await bitacora(ctx, pIni, 'Cambio', `Subfase eliminada: ${T(ex, 'nombre')} (${T(ex, 'fase')})${nh > 0 ? ` · ${nh} hitos quedan sin subfase` : ''}`);
+  return { id: pId, hitos: nh };
+}
+
+export const hitos = {
+  apih_hito_estado: cmdEscritura(async (ctx, a) => hitoEstado(ctx, a.p_id, bool(a.p_completado))),
+  apih_guardar_hito: cmdEscritura(async (ctx, a) => guardarHito(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_subfase: cmdEscritura(async (ctx, a) => guardarSubfase(ctx, a.p_ini, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_eliminar_subfase: cmdEscritura(async (ctx, a) => eliminarSubfase(ctx, a.p_ini, a.p_id)),
+};
+export { jeq, isArr };

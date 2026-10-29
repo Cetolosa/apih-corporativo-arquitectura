@@ -1,0 +1,13 @@
+subscription_id     = "00000000-0000-0000-0000-000000000000"
+tenant_id           = "00000000-0000-0000-0000-000000000000"
+entorno             = "prod"
+sql_admin_object_id = "00000000-0000-0000-0000-000000000000"
+sql_admin_nombre    = "TI-DBA"
+grupo_bi            = "APIH-BI"
+crear_grupos        = false
+grupos_existentes   = { admin = "…", editor = "…", lector = "…" }
+replicas_min        = 2
+replicas_max        = 6
+red_privada         = true # punto de conexión privado a SQL, sin acceso público
+waf                 = true # Front Door Premium + WAF
+retencion_logs_dias = 90

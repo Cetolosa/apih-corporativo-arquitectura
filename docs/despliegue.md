@@ -1,0 +1,101 @@
+# Despliegue y puesta en marcha
+
+Fechas acordadas con TI: **dev 04-11-2026** · **producción 27-11-2026**.
+
+## 1. Requisitos previos (TI)
+
+- Suscripción de Azure y permisos para crear recursos y registros de aplicación en Entra (o que TI entregue los grupos ya creados: `crear_grupos = false`).
+- Un grupo de Entra de DBA/TI para administrar SQL (`sql_admin_object_id`). El servidor SQL **solo** admite autenticación Entra.
+- Estado remoto de Terraform (storage account con acceso por Entra); ajustar `backend` en `versions.tf` según el estándar de TI.
+- (Opcional) dominio propio para la SPA (`dominio_spa`) y grupo de Entra para Power BI (`grupo_bi`).
+
+## 2. Infraestructura (Terraform)
+
+```bash
+cd infra/terraform
+cp envs/dev.tfvars.example envs/dev.tfvars    # completar subscription_id, tenant_id, sql_admin_*
+tofu init
+tofu plan  -var-file=envs/dev.tfvars
+tofu apply -var-file=envs/dev.tfvars
+tofu output                                    # api_url, spa_url, entra_*_client_id, entra_api_scope, sql_*, acr_servidor…
+```
+
+Crea: grupo de recursos, Log Analytics, ACR, identidad administrada de la API, Azure SQL (solo Entra, auditoría), Container App,
+Static Web App, registros de aplicación de la API y la SPA (con consentimiento previo) y los tres grupos de acceso.
+`terraform` y `tofu` son equivalentes para estos archivos.
+
+## 3. Base de datos (migraciones)
+
+```bash
+node tools/migrar.mjs --servidor <sql_servidor> --base <sql_base> \
+  --var IDENTIDAD_API=<nombre de la identidad administrada> --var GRUPO_BI=<grupo de Power BI>
+```
+
+Se ejecuta con la identidad de Entra de quien lo corre (`az login`) o la del pipeline. Es idempotente: aplica solo lo nuevo, guarda la
+huella de cada migración y se niega a continuar si una ya aplicada fue modificada. **Nunca** se cambia el esquema a mano: se agrega `V005__…sql`.
+
+## 4. API
+
+```bash
+cd api && docker build -t <acr_servidor>/apih-api:<versión> . && docker push <acr_servidor>/apih-api:<versión>
+az containerapp update -n <container_app> -g <resource_group> --image <acr_servidor>/apih-api:<versión>
+```
+
+Verificación: `GET <api_url>/salud` (200) y `GET <api_url>/listo` (200 = llega a la base).
+Variables de la API (las fija Terraform): `APIH_ENTORNO`, `APIH_AUTH=entra`, `ENTRA_TENANT_ID`, `ENTRA_API_AUDIENCIA`, `ENTRA_GRUPO_ADMIN|EDITOR|LECTOR`,
+`SQL_SERVIDOR`, `SQL_BASE`, `APIH_CORS_ORIGENES`, `APIH_FRONTDOOR_ID` (producción).
+
+## 5. SPA
+
+```bash
+export APIH_TENANT_ID=$(tofu output -raw entra_tenant_id) APIH_SPA_CLIENT_ID=$(tofu output -raw entra_spa_client_id) \
+       APIH_API_SCOPE=$(tofu output -raw entra_api_scope)  APIH_API_URL=$(tofu output -raw api_url)
+node tools/config-web.mjs --salida dist/web
+npx @azure/static-web-apps-cli deploy dist/web --deployment-token "$(tofu output -raw spa_deploy_token)"
+```
+
+`config-web.mjs` genera `apih-config.js` y agrega el origen de la API a la CSP. No hay secretos en la SPA.
+
+## 6. Teams
+
+```bash
+export TEAMS_APP_ID=<GUID nuevo> APIH_SPA_URL=$(tofu output -raw spa_url) APIH_API_URL=$(tofu output -raw api_url)
+node tools/teams-paquete.mjs        # dist/apih-teams.zip
+```
+
+Subir `apih-teams.zip` al Centro de administración de Teams (o a «Cargar una aplicación personalizada» en dev). La pestaña personal
+abre la SPA; el inicio de sesión usa la ventana de autenticación de Teams.
+
+## 7. Personas y Power BI
+
+1. Agregar a las personas a `APIH-<entorno>-Administra | Edita | Lee`.
+2. El primer ingreso crea el perfil. Administra completa áreas, cargo y permiso de montos en **Administración → Usuarios**.
+3. Power BI: conectar a `<sql_servidor>`, base `<sql_base>`, esquema `bi` (vistas `iniciativas`, `hitos`, `riesgos`, `decisiones`, `cambios`, `auditoria`), con una cuenta del grupo BI.
+
+## Lista de verificación · dev (04-11)
+
+- [ ] `tofu apply` sin errores; `tofu output` entrega los valores del punto 5.
+- [ ] Migraciones V001–V004 aplicadas; `SELECT * FROM dbo.__apih_migraciones`.
+- [ ] `/salud` y `/listo` en 200.
+- [ ] Ingreso real con Entra: persona de cada grupo; una persona sin grupo recibe «sin acceso».
+- [ ] Un editor no ve ni edita fuera de sus áreas; sin permiso de montos no ve montos.
+- [ ] Pestaña dentro de Teams (escritorio y web) con inicio de sesión.
+- [ ] Importar el JSON de iniciativas (con «simular» primero) y exportar un respaldo.
+- [ ] Auditoría: un cambio queda en `apih.auditoria`; la API no puede borrarlo (`DELETE` falla).
+- [ ] Power BI lee `bi.*`; los montos solo con el grupo BI.
+- [ ] Carga: 2 000 registros y 20 usuarios simultáneos sin errores de bloqueo.
+
+## Lista de verificación · producción (27-11)
+
+- [ ] `envs/prod.tfvars` con `red_privada = true` y `waf = true`; `tofu plan` revisado por TI.
+- [ ] La API solo responde por el Front Door (acceso directo al Container App → 403; `/salud` y `/listo` abiertos solo para sondas).
+- [ ] SQL sin acceso público (solo punto de conexión privado); auditoría y retención de respaldo activas.
+- [ ] Reglas del WAF en modo prevención.
+- [ ] **Pentest** de TI sobre SPA y API (alcance mínimo: autorización por rol/área/monto —IDOR por `id` y por `lista`—, validación de tokens, inyección en importación JSON, CSP/XSS en campos de texto, fuga de montos en `GET /registros` y en `bi.*`, límites de tamaño y de tasa). Hallazgos críticos y altos cerrados antes de abrir a usuarios.
+- [ ] Grupos definitivos (`grupos_existentes`) y revisión de miembros.
+- [ ] Alertas en Log Analytics (5xx, latencia, fallos de `/listo`).
+- [ ] Plan de reversión: imagen anterior de la API (`az containerapp update --image …:<anterior>`) y restauración de punto en el tiempo de SQL.
+
+## Reversión
+
+- API: volver a la imagen anterior. SPA: volver a publicar el paquete anterior. Datos: restauración a un punto en el tiempo de Azure SQL; las migraciones son hacia adelante (para deshacer una, se agrega una nueva).

@@ -1,0 +1,15 @@
+{
+  "navigationFallback": { "rewrite": "/index.html", "exclude": ["/js/*", "/css/*", "/img/*", "/vendor/*", "/teams/*", "*.{png,jpg,svg,ico,json}"] },
+  "globalHeaders": {
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
+    "Permissions-Policy": "geolocation=(), microphone=(), camera=()",
+    "Content-Security-Policy": "frame-ancestors 'self' https://teams.microsoft.com https://*.teams.microsoft.com https://*.office.com https://*.microsoft365.com https://outlook.office.com https://*.cloud.microsoft"
+  },
+  "routes": [
+    { "route": "/apih-config.js", "headers": { "Cache-Control": "no-store" } },
+    { "route": "/index.html", "headers": { "Cache-Control": "no-cache" } }
+  ],
+  "mimeTypes": { ".json": "application/json" }
+}

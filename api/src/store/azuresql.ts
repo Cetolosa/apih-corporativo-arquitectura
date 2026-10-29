@@ -1,0 +1,137 @@
+/* Almacén Azure SQL. Las escrituras se serializan con un bloqueo de aplicación (sp_getapplock) dentro de una transacción: vale entre instancias de la API. */
+import sql from 'mssql';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo } from './types.js';
+
+export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number }
+const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
+const j = (s: string | null): any => (s ? JSON.parse(s) : []);
+
+export class AzureSqlBackend implements Backend {
+  private pool: sql.ConnectionPool;
+  private tx = new AsyncLocalStorage<sql.Transaction>();
+  private cola: Promise<unknown> = Promise.resolve();
+  constructor(o: OpcionesSql) {
+    const cfg: sql.config = {
+      server: o.servidor, database: o.base, pool: { max: o.tamanoPool ?? 10, min: 0, idleTimeoutMillis: 30000 },
+      options: { encrypt: true, trustServerCertificate: false, enableArithAbort: true }, requestTimeout: 60000, connectionTimeout: 30000,
+      ...(o.identidadAdministrada
+        ? { authentication: { type: 'azure-active-directory-default', options: { clientId: o.clientId ?? process.env.AZURE_CLIENT_ID } } as any }
+        : { user: o.usuario, password: o.clave }),
+    };
+    this.pool = new sql.ConnectionPool(cfg);
+  }
+  private conectado?: Promise<unknown>;
+  private async conectar(): Promise<sql.ConnectionPool> { if (!this.conectado) this.conectado = this.pool.connect(); await this.conectado; return this.pool; }
+  private async req(): Promise<sql.Request> { const p = await this.conectar(); const t = this.tx.getStore(); return t ? new sql.Request(t) : p.request(); }
+
+  private fila = (r: any): Row => ({ lista: r.lista, id: r.id, datos: r.datos, actualizado: iso(r.actualizado), modificado_por: r.modificado_por ?? null, area: r.area ?? null, propietario: r.propietario ?? null });
+  private static COLS = 'lista, id, datos, actualizado, modificado_por, area, propietario';
+
+  async loadList(lista: string): Promise<Row[]> {
+    const r = await (await this.req()).input('l', sql.NVarChar(40), lista).query(`SELECT ${AzureSqlBackend.COLS} FROM apih.registros WHERE lista = @l ORDER BY id`);
+    return r.recordset.map(this.fila);
+  }
+  async loadRow(lista: string, id: string): Promise<Row | null> {
+    const r = await (await this.req()).input('l', sql.NVarChar(40), lista).input('i', sql.NVarChar(100), id).query(`SELECT ${AzureSqlBackend.COLS} FROM apih.registros WHERE lista = @l AND id = @i`);
+    return r.recordset[0] ? this.fila(r.recordset[0]) : null;
+  }
+  async loadAll(): Promise<Row[]> { return (await (await this.req()).query(`SELECT ${AzureSqlBackend.COLS} FROM apih.registros`)).recordset.map(this.fila); }
+  async loadPerfiles(): Promise<Perfil[]> {
+    const r = await (await this.req()).query('SELECT * FROM apih.perfiles');
+    return r.recordset.map((p: any): Perfil => ({ email: p.email, nombre: p.nombre, rol: p.rol, app_rol: p.app_rol, areas: j(p.areas), ve_todo: !!p.ve_todo, ve_montos: !!p.ve_montos, gobierna: !!p.gobierna, activo: !!p.activo, cargo: p.cargo ?? '', capacidad: p.capacidad, proyectos: j(p.proyectos), pendiente: !!p.pendiente, solicitado: p.solicitado ? iso(p.solicitado) : null }));
+  }
+  async loadSesion(admin: string): Promise<SesionComo | null> {
+    const r = await (await this.req()).input('a', sql.NVarChar(200), admin).query('SELECT admin, como, hasta FROM apih.sesion_como WHERE admin = @a');
+    const s = r.recordset[0]; return s ? { admin: s.admin, como: s.como, hasta: iso(s.hasta) } : null;
+  }
+  async loadMeta(): Promise<Meta> {
+    // en secuencia: dentro de la transacción exclusiva todo comparte una sola conexión
+    const c = await (await this.req()).query('SELECT clave FROM apih.claves_monto ORDER BY clave');
+    const f = await (await this.req()).query('SELECT lista, campo FROM apih.campos_permitidos');
+    const d = await (await this.req()).query('SELECT dominio FROM apih.dominios ORDER BY dominio');
+    const campos: Record<string, string[]> = {};
+    for (const x of f.recordset) (campos[x.lista] ??= []).push(x.campo);
+    return { claves_monto: c.recordset.map((x: any) => x.clave), campos, dominios: d.recordset.map((x: any) => x.dominio) };
+  }
+  async loadAuditoria(limit: number): Promise<Audit[]> {
+    const r = await (await this.req()).input('n', sql.Int, limit).query('SELECT TOP (@n) n, ts, email, accion, lista, id_registro, area, toco_montos, campos FROM apih.auditoria ORDER BY n DESC');
+    return r.recordset.map((a: any): Audit => ({ n: Number(a.n), ts: iso(a.ts), email: a.email, accion: a.accion, lista: a.lista, id_registro: a.id_registro, area: a.area, toco_montos: !!a.toco_montos, campos: a.campos ? JSON.parse(a.campos) : null }));
+  }
+  async ping(): Promise<boolean> { try { await (await this.conectar()).request().query('SELECT 1 AS ok'); return true; } catch { return false; } }
+
+  async commit(cs: Cambio[]): Promise<void> {
+    const propia = !this.tx.getStore();
+    const t = this.tx.getStore() ?? new sql.Transaction(await this.conectar());
+    if (propia) await t.begin();
+    try {
+      const rq = () => new sql.Request(t);
+      for (const c of cs) {
+        switch (c.t) {
+          case 'put': {
+            const r = c.row;
+            const q = rq().input('l', sql.NVarChar(40), r.lista).input('i', sql.NVarChar(100), r.id).input('d', sql.NVarChar(sql.MAX), r.datos).input('a', sql.DateTime2(3), new Date(r.actualizado))
+              .input('m', sql.NVarChar(200), r.modificado_por).input('ar', sql.NVarChar(400), r.area).input('p', sql.NVarChar(200), r.propietario);
+            await q.query(`UPDATE apih.registros SET datos=@d, actualizado=@a, modificado_por=@m, area=@ar, propietario=@p WHERE lista=@l AND id=@i;
+                           IF @@ROWCOUNT = 0 INSERT INTO apih.registros(lista,id,datos,actualizado,modificado_por,area,propietario) VALUES(@l,@i,@d,@a,@m,@ar,@p);`);
+            break;
+          }
+          case 'del': await rq().input('l', sql.NVarChar(40), c.lista).input('i', sql.NVarChar(100), c.id).query('DELETE FROM apih.registros WHERE lista=@l AND id=@i'); break;
+          case 'perfil': {
+            const p = c.perfil;
+            await rq().input('e', sql.NVarChar(200), p.email).input('n', sql.NVarChar(200), p.nombre).input('r', sql.NVarChar(10), p.rol).input('ar', sql.NVarChar(20), p.app_rol)
+              .input('as', sql.NVarChar(sql.MAX), JSON.stringify(p.areas)).input('vt', sql.Bit, p.ve_todo).input('vm', sql.Bit, p.ve_montos).input('g', sql.Bit, p.gobierna).input('ac', sql.Bit, p.activo)
+              .input('ca', sql.NVarChar(200), p.cargo).input('cp', sql.Int, p.capacidad).input('pr', sql.NVarChar(sql.MAX), JSON.stringify(p.proyectos)).input('pe', sql.Bit, p.pendiente).input('so', sql.DateTime2(3), p.solicitado ? new Date(p.solicitado) : null)
+              .query(`UPDATE apih.perfiles SET nombre=@n, rol=@r, app_rol=@ar, areas=@as, ve_todo=@vt, ve_montos=@vm, gobierna=@g, activo=@ac, cargo=@ca, capacidad=@cp, proyectos=@pr, pendiente=@pe, solicitado=@so WHERE email=@e;
+                      IF @@ROWCOUNT = 0 INSERT INTO apih.perfiles(email,nombre,rol,app_rol,areas,ve_todo,ve_montos,gobierna,activo,cargo,capacidad,proyectos,pendiente,solicitado) VALUES(@e,@n,@r,@ar,@as,@vt,@vm,@g,@ac,@ca,@cp,@pr,@pe,@so);`);
+            break;
+          }
+          case 'sesion':
+            if (c.como) await rq().input('a', sql.NVarChar(200), c.admin).input('c', sql.NVarChar(200), c.como).input('h', sql.DateTime2(3), new Date(c.hasta!))
+              .query('UPDATE apih.sesion_como SET como=@c, hasta=@h WHERE admin=@a; IF @@ROWCOUNT = 0 INSERT INTO apih.sesion_como(admin,como,hasta) VALUES(@a,@c,@h);');
+            else await rq().input('a', sql.NVarChar(200), c.admin).query('DELETE FROM apih.sesion_como WHERE admin=@a');
+            break;
+          case 'audit': {
+            const a = c.entry;
+            await rq().input('ts', sql.DateTime2(3), new Date(a.ts)).input('e', sql.NVarChar(200), a.email).input('ac', sql.NVarChar(20), a.accion).input('l', sql.NVarChar(40), a.lista).input('i', sql.NVarChar(100), a.id_registro)
+              .input('ar', sql.NVarChar(400), a.area).input('tm', sql.Bit, a.toco_montos).input('cm', sql.NVarChar(sql.MAX), a.campos ? JSON.stringify(a.campos) : null)
+              .query('INSERT INTO apih.auditoria(ts,email,accion,lista,id_registro,area,toco_montos,campos) VALUES(@ts,@e,@ac,@l,@i,@ar,@tm,@cm)');
+            break;
+          }
+          case 'audit_campos':
+            await rq().input('l', sql.NVarChar(40), c.lista).input('i', sql.NVarChar(100), c.id).input('cm', sql.NVarChar(sql.MAX), JSON.stringify(c.campos))
+              .query(`UPDATE apih.auditoria SET campos=@cm WHERE n = (SELECT MAX(n) FROM apih.auditoria WHERE lista=@l AND id_registro=@i AND accion='update')`);
+            break;
+          case 'meta_claves':
+            await rq().query('DELETE FROM apih.claves_monto');
+            for (const k of c.claves) await rq().input('k', sql.NVarChar(80), k).query('INSERT INTO apih.claves_monto(clave) VALUES(@k)');
+            break;
+          case 'meta_dominios':
+            await rq().query('DELETE FROM apih.dominios');
+            for (const k of c.dominios) await rq().input('k', sql.NVarChar(200), k).query('INSERT INTO apih.dominios(dominio) VALUES(@k)');
+            break;
+        }
+      }
+      if (propia) await t.commit();
+    } catch (e) { if (propia) await t.rollback().catch(() => undefined); throw e; }
+  }
+
+  /** Cola local (evita agotar el pool) + bloqueo de aplicación en la base (serializa entre instancias). La transacción se confirma al terminar `fn`. */
+  exclusivo<T>(fn: () => Promise<T>): Promise<T> {
+    const p = this.cola.then(() => this.conLock(fn), () => this.conLock(fn));
+    this.cola = p.catch(() => undefined);
+    return p;
+  }
+  private async conLock<T>(fn: () => Promise<T>): Promise<T> {
+    const pool = await this.conectar(), t = new sql.Transaction(pool);
+    await t.begin();
+    try {
+      const r = await new sql.Request(t).query(`DECLARE @r int; EXEC @r = sp_getapplock @Resource='apih_escritura', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=30000; SELECT @r AS r;`);
+      if ((r.recordset[0].r as number) < 0) throw Object.assign(new Error('APIH: el sistema está ocupado, intenta de nuevo'), { status: 503 });
+      const out = await this.tx.run(t, fn);
+      await t.commit();
+      return out;
+    } catch (e) { await t.rollback().catch(() => undefined); throw e; }
+  }
+  async cerrar(): Promise<void> { await this.pool.close(); }
+}

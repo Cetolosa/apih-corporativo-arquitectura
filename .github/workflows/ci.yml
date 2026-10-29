@@ -1,0 +1,80 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  api:
+    name: API · tipos y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+        working-directory: api
+      - run: npm run typecheck
+        working-directory: api
+      - run: npm test
+        working-directory: api
+      - name: Contrato OpenAPI al día
+        run: |
+          npm run openapi
+          git diff --exit-code ../docs/openapi.json
+        working-directory: api
+
+  e2e:
+    name: SPA + API · pruebas de extremo a extremo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: "package-lock.json" }
+      - run: npm ci
+      - run: npm ci
+        working-directory: api
+      - run: npx playwright install --with-deps chromium
+      - run: node tools/correr-e2e.mjs
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: e2e-junit, path: test-results/ }
+
+  lint:
+    name: Términos vetados y migraciones
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/lint-terminos.mjs
+      - name: Migraciones (huellas y orden, sin base de datos)
+        run: node tools/migrar.mjs --seco
+      - name: Paquete de Teams y SPA se arman con valores de ejemplo
+        env:
+          APIH_TENANT_ID: 11111111-1111-1111-1111-111111111111
+          APIH_SPA_CLIENT_ID: 22222222-2222-2222-2222-222222222222
+          APIH_API_SCOPE: api://33333333-3333-3333-3333-333333333333/api.acceso
+          APIH_API_URL: https://api.ejemplo.invalid
+          APIH_SPA_URL: https://spa.ejemplo.invalid
+          TEAMS_APP_ID: 44444444-4444-4444-4444-444444444444
+        run: |
+          node tools/config-web.mjs --salida dist/web
+          node tools/teams-paquete.mjs --salida dist/apih-teams.zip
+
+  infra:
+    name: Terraform · formato y validación
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+        with: { tofu_version: 1.8.5 }
+      - run: tofu fmt -check -recursive
+        working-directory: infra/terraform
+      - run: tofu init -backend=false -input=false
+        working-directory: infra/terraform
+      - run: tofu validate
+        working-directory: infra/terraform
