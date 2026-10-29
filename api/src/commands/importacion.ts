@@ -6,7 +6,7 @@ import { ventanas } from '../domain/plan.js';
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura } from './tipos.js';
 import { guardarIniciativa } from './iniciativa.js';
-import { guardarHito } from './hitos.js';
+import { guardarHito, catsHito } from './hitos.js';
 import { guardarRiesgo } from './gestion.js';
 
 const sinPrefijo = (e: any): string => String(e?.detalle ?? e?.message ?? e).replace(/^APIH:\s*/, '');
@@ -52,16 +52,14 @@ const impNum = (v: any, lo: number, hi: number): number | undefined => {
 const impFec = (v: any): string | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && fechaValida(v) && v >= '1900-01-01' && v <= '2100-12-31' ? v : undefined);
 const def = <T extends Obj>(o: T): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
 
-const CATS = ['Entregable', 'Gobierno', 'Técnico', 'Proveedor', 'Pago', 'Comunicación', 'Otro'];
-
 /** apih_importar_iniciativas */
 export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
   const per = await ctx.uow.perfil(ctx.real);
   if (!per || per.rol !== 'admin' || !per.activo || (await ctx.impersonando())) deny('solo el rol Administra puede importar iniciativas');
   if (await ctx.congelado()) deny('la organización está en modo solo lectura');
   if (!isArr(items) || items.length === 0) err('el archivo no trae iniciativas');
-  const hoy = await ctx.hoy(), cfg = await ctx.cfg();
-  const cats: string[] = isArr(cfg.hitoCats) && cfg.hitoCats.length > 0 ? cfg.hitoCats.map(String) : CATS;
+  const hoy = await ctx.hoy();
+  const cats = await catsHito(ctx);
   const fall = [...(await ctx.fases(false)), ...(await ctx.fases(true))];
   const creadas: Obj[] = [], omitidas: string[] = []; let avisos: string[] = []; let nh = 0, nr = 0, ns = 0, nini = 0;
   return conInterno(ctx, async () => {

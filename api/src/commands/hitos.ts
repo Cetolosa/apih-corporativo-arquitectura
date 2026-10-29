@@ -7,6 +7,10 @@ import { bitacora, conInterno, escribirCmd, escribirFila, escribirPlano, exigirC
 import { cmdEscritura, bool } from './tipos.js';
 import { faltanTransicion } from './ciclo.js';
 
+/** Categorías de hito: las de la configuración o, si no hay, las de fábrica (una sola definición para formularios e importaciones) */
+export const CATS_HITO = ['Entregable', 'Gobierno', 'Técnico', 'Proveedor', 'Pago', 'Comunicación', 'Otro'];
+export async function catsHito(ctx: Ctx): Promise<string[]> { const c = (await ctx.cfg()).hitoCats; return isArr(c) && c.length > 0 ? c.map(String) : CATS_HITO; }
+
 export async function hitoEstado(ctx: Ctx, id: string, completado: boolean): Promise<Obj> {
   if ((await ctx.rol()) === null) deny('sin perfil');
   const hoy = ctx.hoyReal;
@@ -69,6 +73,7 @@ export async function guardarHito(ctx: Ctx, pId: string | null, pDatos: Obj): Pr
         avisos.push(`la fecha del hito queda fuera de la subfase «${T(sx, 'nombre')}» (${fmtFecha(T(sx, 'inicio'))} a ${fmtFecha(T(sx, 'fin'))})`);
     }
   }
+  if (txt(d, 'cat') !== null && T(d, 'cat') !== T(h0, 'cat') && !(await catsHito(ctx)).includes(T(d, 'cat')!)) err(`categoría de hito inválida (${T(d, 'cat')})`, 'cat');
   if (txt(h, 'desc') === null) h = omit(h, 'desc');
   else if ([...T(h, 'desc')!.trim()].length > dmax) err(`la descripción no puede superar ${dmax} caracteres`, 'desc');
   else h = merge(h, { desc: T(h, 'desc')!.trim() });
