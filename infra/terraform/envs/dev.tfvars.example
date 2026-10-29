@@ -1,0 +1,7 @@
+subscription_id     = "00000000-0000-0000-0000-000000000000"
+tenant_id           = "00000000-0000-0000-0000-000000000000"
+entorno             = "dev"
+sql_admin_object_id = "00000000-0000-0000-0000-000000000000" # grupo de Entra de TI/DBA
+sql_admin_nombre    = "TI-DBA"
+grupo_bi            = ""
+crear_grupos        = true
