@@ -1,6 +1,6 @@
 # Documento de Arquitectura · APIH Corporativo
 
-Versión 2 · 29-10-2026 · Responsable: Christian Tolosa (IT Business Partner). Para revisión de Arquitectura antes de producción (27-11).
+Versión 2 · 29-10-2026 · Responsable: Christian Tolosa (IT Business Partner).
 
 ```mermaid
 flowchart LR
