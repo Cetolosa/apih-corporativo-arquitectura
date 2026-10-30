@@ -103,7 +103,7 @@ jobs:
         run: |
           R="${{ github.head_ref || github.ref_name }}"
           git clone -q --depth 1 --branch "$R" https://github.com/Cetolosa/apih-prototipo-arquitectura ../otro 2>/dev/null || git clone -q --depth 1 https://github.com/Cetolosa/apih-prototipo-arquitectura ../otro
-          node tools/paridad.mjs ../otro
+          node tools/paridad.mjs ../otro || { echo "::error::Traspasar con: node tools/paridad.mjs ../apih-prototipo-arquitectura --sincronizar (lo común se copia solo; el servidor va a mano en api/src)"; exit 1; }
       - name: La SPA no contiene lógica de negocio
         run: node tools/lint-front.mjs
       - name: Migraciones (huellas y orden, sin base de datos)
