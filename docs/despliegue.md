@@ -115,7 +115,7 @@ Para activarlo, TI debe crear:
 3. Ambientes `apih-dev` y `apih-prod` con aprobadores (Arquitectura, Seguridad, dueño del servicio). La aprobación llega después del plan y antes del apply.
 4. La cuenta de almacenamiento del estado remoto de Terraform.
 
-La etapa de Producción solo corre desde `main` y tras Dev; no debe aprobarse hasta cerrar la revisión de Arquitectura, el pentest y QA. **Nada de esto se ha ejecutado en Azure DevOps**: la primera corrida en dev validará la sintaxis de la plantilla, la federación y el flujo de la imagen.
+La etapa de Producción solo corre desde `main` y tras Dev; no debe aprobarse hasta cerrar la revisión de Arquitectura y el pentest. **Nada de esto se ha ejecutado en Azure DevOps**: la primera corrida en dev validará la sintaxis de la plantilla, la federación y el flujo de la imagen.
 
 ## Reversión
 

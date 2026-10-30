@@ -19,8 +19,7 @@ Este repositorio y [`apih-prototipo-arquitectura`](https://github.com/Cetolosa/a
 
 - [`docs/checklist-ti.md`](docs/checklist-ti.md) · checklist exhaustivo de la revisión de TI (José Curihuinca, Antonio Vital y política), con estado y lo pendiente.
 - [`docs/cumplimiento-ti.md`](docs/cumplimiento-ti.md) · matriz de cumplimiento de los requisitos de TI, con evidencia y estado.
-- [`docs/arquitectura.md`](docs/arquitectura.md) · Documento de Arquitectura (Anexo 1): capas, una sola vía de escritura, rutas, seguridad y roles.
-- [`docs/continuidad-operacional.md`](docs/continuidad-operacional.md) · [`docs/plan-soporte.md`](docs/plan-soporte.md) · borradores para revisión de TI.
+- [`docs/arquitectura.md`](docs/arquitectura.md) · Documento de Arquitectura: capas, una sola vía de escritura, rutas, seguridad y roles.
 - [`docs/despliegue.md`](docs/despliegue.md) · paso a paso, fechas (dev 04-11, prod 27-11) y listas de verificación.
 - [`docs/portabilidad.md`](docs/portabilidad.md) · equivalencias con el prototipo y diferencias conocidas.
 - [`docs/openapi.json`](docs/openapi.json) · contrato de la API (generado desde el código).

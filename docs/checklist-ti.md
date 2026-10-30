@@ -5,7 +5,7 @@ Estado al 29-10-2026, sobre la rama `feature/v2-sin-logica-front` (base `825ceb1
 
 **Leyenda.** ✅ Cumple (probado automáticamente en este repositorio) · 🟡 Parcial (se explica qué falta) · ❌ No cumple todavía · ⏳ Construido, solo se puede comprobar en dev con los servicios reales de Azure/Entra · ➖ No aplica a esta arquitectura.
 
-Resumen: de **34 ítems**, ✅ 22 (7 de ellos con validación pendiente en dev) · 🟡 5 · ❌ 5 · ➖ 2. Lo que sigue en ❌ depende de decisiones o acciones de TI (revisión de Arquitectura, QA, SharePoint, pentest, red privada/WAF en producción); ninguno es un defecto técnico del código.
+Resumen: de **30 ítems**, ✅ 22 (7 de ellos con validación pendiente en dev) · 🟡 3 · ❌ 3 · ➖ 2. Lo que sigue en ❌ depende de acciones de TI (revisión de Arquitectura, SharePoint, pentest y red privada/WAF en producción); ninguno es un defecto técnico del código.
 
 Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit y cobertura), `npm run e2e` (SPA + API reales en navegador), `npm run lint:front` (guarda: sin lógica en la SPA), `npm run lint:terminos`, `npm run db:seco`, `tofu validate`. Todo corre en `azure-pipelines.yml` (y en GitHub Actions como espejo).
 
@@ -23,7 +23,7 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 | J5 | Modularidad del frontend | ✅ | Módulos ES por área (`web/js/00…11`), sin compilación; ningún archivo pasa de ~520 líneas (las vistas, gobierno, administración, presentaciones, extensiones, interfaz y el generador se partieron en archivos con sufijo `b`, `c`, `a` o `2`, sin cambiar comportamiento). Capas `ApiService`/`DataService` separadas de las vistas; `01-nucleo`, `02-datos` sin reglas. Orden de carga y dependencias verificados en el Prototipo (`tools/verificar-modulos.js`); el front es idéntico en ambos repos (paridad). | Una función única puede seguir siendo larga dentro de su archivo. |
 | J6 | Retiro de asistencia automatizada | ✅ | No hay clientes, claves ni llamadas a servicios de generación automática; único host externo: inicio de sesión de Microsoft. `tools/lint-terminos.mjs` (CI) falla si aparece un término vetado; e2e `sin-externos`. | — |
 | J7 | Cumplimiento de la política | 🟡 | Ver sección C (Terraform ✅, pipeline ✅, resto pendiente). | Ver C. |
-| J8 | Nueva revisión de Arquitectura antes de producción | ❌ | Se prepara el Documento de Arquitectura (`docs/arquitectura.md`, Anexo 1). | Hay que **agendar la revisión**; producción (27-11) queda condicionada a esa aprobación. |
+| J8 | Nueva revisión de Arquitectura antes de producción | ❌ | Se prepara el Documento de Arquitectura (`docs/arquitectura.md`). | Hay que **agendar la revisión**; producción (27-11) queda condicionada a esa aprobación. |
 
 ## B. Hallazgos de Antonio Vital (17)
 
@@ -52,12 +52,8 @@ Cómo se verifica todo lo marcado ✅: `npm run test:ci` (API: 59 pruebas, JUnit
 | # | Brecha (sección) | Estado | Detalle | Falta |
 |---|---|---|---|---|
 | P1 | Terraform (§4.3, §11.1) | ✅ ⏳ | `infra/terraform` con `fmt`/`validate` en CI; estado remoto en el pipeline. | `plan`/`apply` en dev; convención de nombres y estado remoto de TI. |
-| P2 | Documento de Arquitectura, Anexo 1 (§11.1, §11.2) | ❌ | Documento listo en `docs/arquitectura.md`. | Agendar la revisión de Arquitectura. |
-| P3 | Ambiente QA separado (§4.3) | ❌ | El pipeline está preparado por ambiente. | TI debe crear QA (suscripción/grupo de recursos) o indicar que dev cumple ese rol. |
 | P4 | SharePoint + readme (§2, §27) | ❌ | `README.md` apunta a la documentación. | Carpeta en SharePoint y enlace oficial. |
-| P5 | Continuidad Operacional y Plan de Soporte (§16, §27) | 🟡 | `docs/continuidad-operacional.md` y `docs/plan-soporte.md` (borradores completos). | Revisión y firma de TI, datos de contacto y horarios. |
 | P6 | GitFlow y commits (§6, §7) | 🟡 | Ramas `feature/*`, PR por cambio, pipeline con `main`/`develop`/`release/*`. | Creación de `develop` y convención de commits en el repo `ar-az-apih`. |
-| P7 | NIST 800-171 / ISO 27034 (§12, §26.5) | 🟡 | **Borrador del mapa de controles** en `docs/mapa-controles-seguridad.md`: NIST 800-171 r2 por familia (responsable App/Plataforma/Org, evidencia y estado) e ISO/IEC 27034 (ONF, ANF, ASC, ciclo de vida). Cubiertos en la aplicación: autenticación, mínimo privilegio, auditoría, cifrado en tránsito, sin secretos, control de cambios. | Revisión de Seguridad: marco normativo y nivel de confianza; TI define MFA, escaneo de imágenes y plazos de corrección. |
 | P8 | Pentest y red privada/WAF en producción (§13) | ❌ | Variables `red_privada`/`waf` listas. | Coordinar el pentest antes del 27-11. |
 
 ## D. Residuos: cerrados o presentación por naturaleza
