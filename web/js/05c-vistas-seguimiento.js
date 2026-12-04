@@ -31,7 +31,7 @@ Views.gantt = {
     const left = rows.map((i, k) => { const dur = diffD(i.finPlan, i.inicioPlan); const dp = i.deps.map(d => { const z = byId(d); return z ? z.id.slice(4) : ''; }).filter(Boolean);
       return `<div class="g-lr ${f.focus === i.id ? 'foc' : ''} ${UI.sel && UI.sel.id === i.id ? 'sel' : ''}" style="height:${RH}px" data-act="sel" data-t="ini" data-id="${i.id}"><span class="g-n" title="${esc(i.titulo)}"><i style="background:${RAG_C[i.rag]}"></i>${esc(i.titulo)}</span><span class="g-c">${fmtD(i.inicioPlan)}</span><span class="g-c">${fmtD(i.finPlan)}</span><span class="g-c n">${dur} d</span><span class="g-c dp" title="Depende de ${esc(dp.join(', '))}">${dp.length ? dp.map(z => '#' + z).join(' ') : '—'}</span></div>`; }).join('');
     const bars = rows.map((i, k) => {
-      const top = k * RH, fc = forecast(i), tent = FASES_PIPE.includes(i.fase), done = i.estado === 'Completado';
+      const top = k * RH, fc = forecast(i), tent = FASES_PIPE.includes(i.fase), done = i.estado === 'Finalizado';
       const bs = x(i.inicioReal && !tent ? i.inicioReal : i.inicioPlan), be = x(fc > i.finPlan ? fc : i.finPlan), bw = Math.max(6, be - bs), fillW = bw * Math.min(100, i.avance) / 100;
       const hs = hitosDe(i.id).map(h => { const e = hitoEstado(h); return `<i class="g-ms" style="left:${x(h.fecha) - 6}px;top:${top + RH / 2 - 6}px;background:${e.c}" data-act="sel" data-t="hito" data-id="${h.id}" title="${esc(h.nombre)} · ${fmtD(h.fecha)} · ${e.t}"></i>`; }).join('');
       return `<div class="g-base" style="left:${x(i.inicioPlan)}px;width:${Math.max(4, x(i.finPlan) - x(i.inicioPlan))}px;top:${top + RH - 9}px" title="Línea base: ${fmtD(i.inicioPlan)} → ${fmtD(i.finPlan)}"></div>

@@ -39,8 +39,10 @@ function sinAvance(cx: Cx, j: Obj, id: string, w: string): boolean {
   for (let k = 0; k < 3; k++) { const ww = mas(w, -7 * k); if (avanzo(cx, j, id, ww) || act(cx, j, id, ww) === null) return false; }
   return true;
 }
+/** Fases que entran a Mi cocina: las activas y «Cierre» mientras el proyecto siga «En curso» */
+const faseCocina = (j: Obj): boolean => en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición']) || (T(j, 'fase') === 'Cierre' && T(j, 'estado') === 'En curso');
 function impecable(cx: Cx, j: Obj, id: string): boolean {
-  return (T(j, 'tipo') ?? '') !== 'Propuesta' && T(j, 'estado') === 'Completado' && num(j, 'avance') >= 100
+  return (T(j, 'tipo') ?? '') !== 'Propuesta' && T(j, 'estado') === 'Finalizado' && num(j, 'avance') >= 100
     && !g(cx.hit, id).some(h => T(h, 'completado') !== 'true') && g(cx.rsk, id).length === 0
     && (vacio(j, 'finReal') || vacio(j, 'finPlan') || T(j, 'finReal')! <= T(j, 'finPlan')! || g(cx.cam, id).some(c => T(c, 'estado') === 'Aprobado' && T(c, 'tipo') === 'Fecha'));
 }
@@ -80,7 +82,7 @@ async function pasos(ctx: Ctx, calc: Obj, cx: Cx, mp: Record<string, Obj>, proy:
   const hd = hoy, out: Obj = {};
   for (const k of Object.keys(mp)) {
     const j = mp[k], esProp = T(j, 'tipo') === 'Propuesta';
-    if (en(T(j, 'estado'), esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Completado', 'Cancelado'])) continue;
+    if (en(T(j, 'estado'), esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado'])) continue;
     const vivo = T(j, 'estado') !== null && T(j, 'estado') !== 'Stand By';
     const a: Obj[] = [];
     const abiertos = g(cx.hit, k).filter(h => T(h, 'completado') !== 'true' && (T(h, 'fecha') ?? '') !== '').sort((p, q) => (T(p, 'fecha')! < T(q, 'fecha')! ? -1 : T(p, 'fecha')! > T(q, 'fecha')! ? 1 : 0));
@@ -93,7 +95,7 @@ async function pasos(ctx: Ctx, calc: Obj, cx: Cx, mp: Record<string, Obj>, proy:
       const f = T(x, 'fecha')!, hid = T(x, 'id');
       a.push({ k: cat(k, ':hs', hid), u: 1, tipo: 'Hito', t: cat('Prepara «', T(x, 'nombre'), '» (', fzd(f, hoy), ')'), por: `Vence en ${dia(f) - dia(hoy)} d${(T(x, 'resp') ?? '') !== '' ? ' · ' + T(x, 'resp') : ''}.`, prot: 'Hitos', btn: 'Ver hito', act: 'sel', d: { t: 'hito', id: hid }, f, nr: { h: hid } });
     }
-    if (vivo && en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición']) && !esProp && proy[k]?.st?.dia === 'off') {
+    if (vivo && faseCocina(j) && !esProp && proy[k]?.st?.dia === 'off') {
       const dw = dow(hoy);
       a.push({ k: k + ':dia', u: dw >= 5 || dw === 0 ? 0 : 1, tipo: 'Tenedor «Al día»', t: 'Registra la actualización semanal',
         por: proy[k]?.tope === true ? 'Llevas 3 semanas actualizando sin avance real: sube el % de avance o cierra un hito y se enciende.' : 'Actualiza el proyecto esta semana (avance, logros o próximos pasos).',
@@ -156,7 +158,7 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
     const j = r.j; M[r.id] = j;
     if (impecable(cx, j, r.id)) imp[r.id] = true;
     const fase = T(j, 'fase');
-    if ((T(j, 'tipo') ?? '') === 'Propuesta' || en(T(j, 'estado'), ['Completado', 'Cancelado', 'Stand By']) || (fase !== null && !['Planificación', 'Ejecución', 'Transición'].includes(fase))) continue;
+    if ((T(j, 'tipo') ?? '') === 'Propuesta' || en(T(j, 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) || (fase !== null && !faseCocina(j))) continue;
     ids.push(r.id);
     const a: (Obj | null)[] = [];
     for (let wk = 0; wk <= 26; wk++) {

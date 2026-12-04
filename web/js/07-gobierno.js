@@ -1,4 +1,4 @@
-import { $, CALC, ACUERDOS, FASES_ACT, IC, MES3, St, _nrm, addD, by, byId, esProp, esSB, esc, fmtD, fmtDL, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, nameOf, pD, pad, pct, riesgoAbierto, scope } from './01-nucleo.js';
+import { $, CALC, ACUERDOS, enCocina, FASES_ACT, IC, MES3, St, _nrm, addD, by, byId, esProp, esSB, esc, fmtD, fmtDL, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, nameOf, pD, pad, pct, riesgoAbierto, scope } from './01-nucleo.js';
 import { Acts, F, Modal, UI, btn, closePops, confirmBox, copyText, download, render, toast } from './03-interfaz.js';
 import { cmdServidor } from './04-flujos.js';
 import { semOf } from './05b-vistas-portafolio-fases.js';
@@ -56,7 +56,7 @@ const starTxt = x => x.l + ': ' + (x.s === 'on' ? 'lograda' : x.s === 'off' ? 'p
 export const starsRow = (st, sz = 16) => `<span class="skyrow">${st.map(x => `<span class="stw" data-act="startip" data-t="${esc(starTxt(x))}" title="${esc(starTxt(x))}">${STAR_SVG(x.s, sz)}</span>`).join('')}</span>`;
 export function starsMini(i) {
   if (!cieloOn() || esProp(i)) return '';
-  const act = isLive(i) && FASES_ACT.includes(i.fase), n = msN(i);
+  const act = enCocina(i), n = msN(i);
   if (!act && !n) return '';
   return `<span class="pill soft" style="gap:6px" title="Tenedores de la semana y estrellas Michelin">${act ? starsRow(starsOf(i, hoyW()), 13) : ''}${n ? msRow(i, 13) : ''}</span>`;
 }

@@ -60,7 +60,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   // 4c) el formulario de hito también cierra el proyecto al completar el último hito de Cierre
   await ev(() => Acts.edit({ t: 'hito', id: 'V23-F-ULT' })); await p.waitForTimeout(250);
   await p.check('#f_completado'); await p.click('[data-act="msave"]');
-  await p.waitForFunction(() => byId('V23-F').estado === 'Completado', null, { timeout: 5000 }).catch(() => { });   // espera la respuesta del servidor (no un tiempo fijo)
+  await p.waitForFunction(() => byId('V23-F').estado === 'Finalizado', null, { timeout: 5000 }).catch(() => { });   // espera la respuesta del servidor (no un tiempo fijo)
   r.formCierra = await ev(() => { const i = byId('V23-F'); return [i.estado, i.avance].join('|'); });
   // 5) subfase aporta: S1 (1/2) y 1 hito suelto (1/1) → fase 75 %
   r.subfase = await ev(() => fasesVentana(byId('V23-D')).find(v => v.fase === 'Ejecución').avance);
@@ -85,9 +85,9 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   const mal = [];
   const w = (k, v) => { if (JSON.stringify(r[k]) !== JSON.stringify(v)) mal.push(k + ' = ' + JSON.stringify(r[k]) + ' (esperado ' + JSON.stringify(v) + ')'); };
   w('fase', 'Ejecución'); w('pestana', 0); w('bloques', 3); w('panelActs', 'Abrir ficha'); w('panelEdita', 0); w('btnCambiar', 1); w('fichaEdita', 3); w('btnViejos', 0); w('editSinFase', true); w('editSinAvance', true); w('editManual', true);
-  w('calcA', 15); w('calcAfase', 100); w('manual', '90|15|90'); w('legacy', '60|60|' + r.legacy.split('|')[2]); w('subfase', 75); w('legacyAuto', '30|30|30'); w('formCierra', 'Completado|100');
+  w('calcA', 15); w('calcAfase', 100); w('manual', '90|15|90'); w('legacy', '60|60|' + r.legacy.split('|')[2]); w('subfase', 75); w('legacyAuto', '30|30|30'); w('formCierra', 'Finalizado|100');
   w('reparto', '2026-01-01>2026-01-15 2026-01-16>2026-03-11 2026-03-12>2026-03-26 2026-03-27>2026-04-10'); w('derivaFin', '2026-04-10'); w('moverFin', '2026-05-10|2026-05-10');
-  w('auto', 'Completado|100|true'); w('sbCampo', 1); w('sbSinMotivo', 'En curso'); w('sbOk', 'Stand By');
+  w('auto', 'Finalizado|100|true'); w('sbCampo', 1); w('sbSinMotivo', 'En curso'); w('sbOk', 'Stand By');
   if (!/Mover de fase/.test(r.grupos) || !/Cambiar estado/.test(r.grupos)) mal.push('grupos = ' + r.grupos);
   if (!/debe empezar después/.test(r.valida)) mal.push('el servidor no detectó el solape: ' + r.valida);
   mal.forEach(m => console.log('DIVERGE', m));

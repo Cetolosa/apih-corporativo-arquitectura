@@ -153,7 +153,7 @@ function calcularAvanceEsperado_(fechaInicioRaw, fechaFinRaw, hoy) {
     ENLACES.GD = { Hitos: hitosRows, Propuestas: propTodas.map(rowProp), SolucionesProveedor: sols, Historial: hist, Iniciativas: prj.map(rowPrj) };
     const rows = prj.map(rowPrj);
     const standByN = single ? 0 : St.ini.filter(i => esSB(i) && okArea(i)).length;   // Stand By: fuera de todo; solo su número va en «Movimientos del ciclo»
-    const datos = { standBy: standByN, iniciativas: rows, resumen: { activas: rows.length, finalizadas: St.ini.filter(i => !esProp(i) && i.estado === 'Completado').length, en_ejecucion: prj.filter(i => i.fase === 'Ejecución' && i.estado === 'En curso').length, criticas: prj.filter(i => i.rag === 'Rojo').length } };
+    const datos = { standBy: standByN, iniciativas: rows, resumen: { activas: rows.length, finalizadas: St.ini.filter(i => !esProp(i) && i.estado === 'Finalizado').length, en_ejecucion: prj.filter(i => i.fase === 'Ejecución' && i.estado === 'En curso').length, criticas: prj.filter(i => i.rag === 'Rojo').length } };
     const propRows = GD.Propuestas.filter(p => p.resultado === 'Pendiente');
     const propAsIni = propRows.map(p => {
       const fE = parsearFecha_(p.fecha_etapa) || parsearFecha_(p.fecha_propuesta), dias = fE ? Math.max(0, Math.floor((new Date() - fE) / 86400000)) : 0;

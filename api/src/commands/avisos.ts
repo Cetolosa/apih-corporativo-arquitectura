@@ -66,7 +66,7 @@ export async function avisos(ctx: Ctx, calc: Obj): Promise<Obj> {
   const ventana = 14, avs: Obj[] = [], push = (a: Obj | null) => { if (a) avs.push(a); };
   const I: Record<string, { l: string; j: Obj; viva: boolean }> = {};
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas'))
-    I[r.id] = { l: r.lista, j: r.j, viva: (T(r.j, 'estado') ?? '') !== 'Stand By' && !(r.lista === 'APIH_Propuestas' ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Completado', 'Cancelado']).includes(T(r.j, 'estado') ?? '') };
+    I[r.id] = { l: r.lista, j: r.j, viva: (T(r.j, 'estado') ?? '') !== 'Stand By' && !(r.lista === 'APIH_Propuestas' ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado']).includes(T(r.j, 'estado') ?? '') };
   // hitos pendientes de proyectos en curso
   for (const r of await vis(ctx, 'APIH_Hitos')) {
     const h = r.j; if ((T(h, 'completado') ?? 'false') === 'true') continue;

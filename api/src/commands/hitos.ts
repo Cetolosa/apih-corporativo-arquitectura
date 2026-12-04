@@ -28,7 +28,7 @@ export async function hitoEstado(ctx: Ctx, id: string, completado: boolean): Pro
         i = await avanceFila(ctx, i, ir.id, hoy);
         const fs = await ctx.fases(false);
         if (completado && T(i, 'estado') === 'En curso' && T(i, 'fase') === fs[fs.length - 1] && (await faltanTransicion(ctx, ir.id, 'Cierre')).length === 0) {
-          i = await avanceFila(ctx, merge(i, { estado: 'Completado', finReal: hoy, estadoMotivo: '', estadoRev: null }), ir.id, hoy);
+          i = await avanceFila(ctx, merge(i, { estado: 'Finalizado', finReal: hoy, estadoMotivo: '', estadoRev: null }), ir.id, hoy);
           auto = true;
         }
       }
@@ -36,7 +36,7 @@ export async function hitoEstado(ctx: Ctx, id: string, completado: boolean): Pro
       await escribirFila(ctx, ir.lista, ir.id, 'p1.' + JSON.stringify(i));
     }
     await bitacora(ctx, T(h, 'ini'), 'Actualización', (completado ? 'Hito completado: ' : 'Hito reabierto: ') + (T(h, 'nombre') ?? ''));
-    if (auto) await bitacora(ctx, T(h, 'ini'), 'Cambio', 'Estado: En curso → Completado — cierre automático: se completó lo último de la fase ' + (fase ?? ''));
+    if (auto) await bitacora(ctx, T(h, 'ini'), 'Cambio', 'Estado: En curso → Finalizado — cierre automático: se completó lo último de la fase ' + (fase ?? ''));
     return { completado, fechaReal: h.fechaReal ?? null, autoCompletado: auto };
   });
 }

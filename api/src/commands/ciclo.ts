@@ -18,10 +18,10 @@ async function iniRow(ctx: Ctx, id: string, soloPropuesta = false): Promise<{ li
   return { lista: row!.lista, j: j!, row };
 }
 
-/** apih_compuertas: condiciones para mover una iniciativa a la fase `pHasta` (Completado se evalúa como Cierre) */
+/** apih_compuertas: condiciones para mover una iniciativa a la fase `pHasta` (Finalizado se evalúa como Cierre) */
 export async function compuertas(ctx: Ctx, id: string, pHasta: string): Promise<Obj[]> {
   const { lista, j } = await iniRow(ctx, id);
-  const hoy = ctx.hoyReal, hasta = pHasta === 'Completado' ? 'Cierre' : pHasta;
+  const hoy = ctx.hoyReal, hasta = pHasta === 'Finalizado' ? 'Cierre' : pHasta;
   const umbral = await ctx.umbral(j, 'umbralCritico'), esProp = lista === 'APIH_Propuestas', fs = await ctx.fases(esProp);
   const hs = await hitosDe(ctx, id);
   const rs: Obj[] = [];
@@ -194,7 +194,7 @@ export async function planCambioFase(ctx: Ctx, id: string, to: string): Promise<
   if (!r || !(await ctx.ve(r))) return null;
   const p = jd(r);
   if (!p) return null;
-  if (['Completado', 'Cancelado'].includes(T(p, 'estado') ?? '')) return null;
+  if (['Finalizado', 'Cancelado'].includes(T(p, 'estado') ?? '')) return null;
   const fs = await ctx.fases(false), n = fs.length;
   const c0 = fs.indexOf(T(p, 'fase') ?? '\u0000'), x0 = fs.indexOf(to);
   if (c0 < 0 || x0 < 0 || x0 <= c0) return null;
@@ -252,7 +252,7 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
   let i: Obj = i0!;
   const esProp = ir!.lista === 'APIH_Propuestas', prevE = T(i, 'estado'), prevF = T(i, 'fase');
   const fs = await ctx.fases(esProp), ult = fs[fs.length - 1];
-  const final_ = esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Completado', 'Cancelado'];
+  const final_ = esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado'];
   if (prevE !== null && final_.includes(prevE)) err(`la ${esProp ? 'propuesta' : 'proyecto'} está en estado final (${prevE}); para retomarla usa «Reabrir»`);
   let hasta: string | null = null, necesitaMot = false, necesitaRev = false;
   if (pFase !== null) {
@@ -261,7 +261,7 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
     if (pFase === prevF) err(`ya está en la fase ${pFase}`, 'fase');
     hasta = pFase;
   } else {
-    const permitidos = esProp ? ['Vigente', 'En espera', 'Stand By', 'Rechazada', 'Retirada'] : ['En curso', 'Pausado', 'Stand By', 'Cancelado', 'Completado'];
+    const permitidos = esProp ? ['Vigente', 'En espera', 'Stand By', 'Rechazada', 'Retirada'] : ['En curso', 'Pausado', 'Stand By', 'Cancelado', 'Finalizado'];
     if (pEstado === 'Aprobada') err('para aprobar una propuesta usa «Aprobar y crear proyecto»', 'estado');
     if (!permitidos.includes(pEstado!)) err(`estado inválido para ${esProp ? 'una propuesta' : 'un proyecto'} (${pEstado})`, 'estado');
     if (pEstado === prevE) err(`ya está en el estado ${pEstado}`, 'estado');
@@ -269,8 +269,8 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
     necesitaRev = ['En espera', 'Pausado'].includes(pEstado!);
     if (necesitaMot && motivo === '') err(`indica el motivo del estado ${pEstado}`, 'motivo');
     if (necesitaRev && pRev === null) err('indica la fecha de revisión', 'rev');
-    if (pEstado === 'Completado') {
-      if (prevF !== ult) err(`un proyecto se completa desde su última fase (${ult})`, 'estado');
+    if (pEstado === 'Finalizado') {
+      if (prevF !== ult) err(`un proyecto se finaliza desde su última fase (${ult})`, 'estado');
       hasta = 'Cierre';
     }
   }
@@ -309,7 +309,7 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
       await bitacora(ctx, id, 'Cambio', `Cambio de fase: ${prevF} → ${pFase}${forz}`);
     } else {
       i = merge(i, { estado: pEstado, estadoMotivo: necesitaMot ? motivo : '', estadoRev: necesitaRev ? pRev : null, actualizada: hoy });
-      if (pEstado === 'Completado') i = merge(i, { finReal: hoy });
+      if (pEstado === 'Finalizado') i = merge(i, { finReal: hoy });
       if (!esProp) i = await avanceFila(ctx, i, id, hoy);
       await bitacora(ctx, id, 'Cambio', `Estado: ${prevE} → ${pEstado}${motivo !== '' ? ' — ' + motivo : ''}${forz}`);
     }
@@ -323,7 +323,7 @@ export async function etapas(ctx: Ctx, id: string): Promise<Obj[]> {
   const { lista, j } = await iniRow(ctx, id);
   const esProp = lista === 'APIH_Propuestas', fs = await ctx.fases(esProp), idx0 = fs.indexOf(T(j, 'fase') ?? '\u0000'), idx = idx0 >= 0 ? idx0 + 1 : null, ult = fs[fs.length - 1];
   const out: Obj[] = [];
-  if ((T(j, 'estado') ?? '') && (esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Completado', 'Cancelado']).includes(T(j, 'estado')!)) return out;
+  if ((T(j, 'estado') ?? '') && (esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado']).includes(T(j, 'estado')!)) return out;
   if (T(j, 'estado') !== 'Stand By') {
     let k = 0;
     for (const f of fs) {
@@ -331,7 +331,7 @@ export async function etapas(ctx: Ctx, id: string): Promise<Obj[]> {
       if (k !== idx) out.push({ id: 'f:' + f, g: 'Mover de fase', t: (idx !== null && k > idx ? 'Avanzar a ' : 'Volver a ') + f, kind: 'fase', to: f, gates: await compuertas(ctx, id, f) });
     }
     if (esProp && T(j, 'fase') === ult) out.push({ id: 'aprobar', g: 'Mover de fase', t: 'Aprobar y crear proyecto', kind: 'aprobar', gates: await compuertasAprobar(ctx, id) });
-    if (!esProp && T(j, 'fase') === ult) out.push({ id: 'e:Completado', g: 'Mover de fase', t: 'Completar proyecto', kind: 'estado', estado: 'Completado', gates: await compuertas(ctx, id, 'Cierre'), motivo: false, rev: false });
+    if (!esProp && T(j, 'fase') === ult) out.push({ id: 'e:Finalizado', g: 'Mover de fase', t: 'Finalizar proyecto', kind: 'estado', estado: 'Finalizado', gates: await compuertas(ctx, id, 'Cierre'), motivo: false, rev: false });
   }
   const est = esProp ? ['Vigente', 'En espera', 'Stand By', 'Rechazada', 'Retirada'] : ['En curso', 'Pausado', 'Stand By', 'Cancelado'];
   const etiq: Record<string, string> = { Pausado: 'Pausar', 'En espera': 'Poner en espera', 'Stand By': 'Dejar en Stand By', Cancelado: 'Cancelar proyecto', Rechazada: 'Rechazar propuesta', Retirada: 'Retirar propuesta', 'En curso': 'Reactivar proyecto', Vigente: 'Reactivar propuesta' };
@@ -351,7 +351,7 @@ export async function reabrir(ctx: Ctx, id: string, pNota: string): Promise<Obj>
   if (!ir || !i0) noExiste(`la iniciativa ${id} no existe`, 'ini');
   const prev = T(i0!, 'estado'), esProp = ir!.lista === 'APIH_Propuestas', hoy = ctx.hoyReal;
   if (esProp && !['Rechazada', 'Retirada'].includes(prev ?? '')) err(`solo se reabren propuestas Rechazadas o Retiradas (estado: ${prev})`);
-  if (!esProp && !['Completado', 'Cancelado'].includes(prev ?? '')) err(`solo se reabren proyectos cerrados (estado: ${prev})`);
+  if (!esProp && !['Finalizado', 'Cancelado'].includes(prev ?? '')) err(`solo se reabren proyectos cerrados (estado: ${prev})`);
   if (!esProp && per!.rol !== 'admin') deny('solo Administra puede reabrir un proyecto cerrado');
   if (!(await ctx.editaArea(ir!.area))) deny('sin permiso sobre el área de la iniciativa');
   return conInterno(ctx, async () => {

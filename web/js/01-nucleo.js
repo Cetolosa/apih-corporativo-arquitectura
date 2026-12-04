@@ -141,12 +141,12 @@ export const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
 export const FASES_PIPE = FASES_PROP;
 export const FASE_COLOR = { 'Recepción': '#8A8886', 'Evaluación': '#8764B8', 'Caso de Negocio': '#4F6BED', 'Aprobación': '#038387', 'Planificación': '#0D446A', 'Ejecución': '#107C10', 'Transición': '#CA5010', 'Cierre': '#605E5C' };
 export const ESTADOS_PROP = ['Vigente', 'En espera', 'Stand By', 'Aprobada', 'Rechazada', 'Retirada'];
-export const ESTADOS_PRJ = ['En curso', 'Pausado', 'Stand By', 'Completado', 'Cancelado'];
-const EST_FINAL = { Propuesta: ['Aprobada', 'Rechazada', 'Retirada'], Proyecto: ['Completado', 'Cancelado'] };
+export const ESTADOS_PRJ = ['En curso', 'Pausado', 'Stand By', 'Finalizado', 'Cancelado'];
+const EST_FINAL = { Propuesta: ['Aprobada', 'Rechazada', 'Retirada'], Proyecto: ['Finalizado', 'Cancelado'] };
 export const EST_MOTIVO = ['En espera', 'Pausado', 'Stand By', 'Rechazada', 'Retirada', 'Cancelado'];     // exigen motivo
 export const EST_REVISION = ['En espera', 'Pausado'];                                          // exigen fecha de revisión
 export const ESTADOS = [...ESTADOS_PRJ, ...ESTADOS_PROP];
-export const EST_C = { 'En curso': '#0D446A', 'Pausado': '#CA5010', 'Completado': '#107C10', 'Cancelado': '#D13438', 'Vigente': '#0D446A', 'En espera': '#CA5010', 'Aprobada': '#107C10', 'Rechazada': '#D13438', 'Retirada': '#8A8886', 'Stand By': '#8A8886', 'Pendiente': '#CA5010', 'Diferida': '#8A8886', 'Programado': '#CA5010', 'Realizado': '#107C10' };
+export const EST_C = { 'En curso': '#0D446A', 'Pausado': '#CA5010', 'Finalizado': '#107C10', 'Cancelado': '#D13438', 'Vigente': '#0D446A', 'En espera': '#CA5010', 'Aprobada': '#107C10', 'Rechazada': '#D13438', 'Retirada': '#8A8886', 'Stand By': '#8A8886', 'Pendiente': '#CA5010', 'Diferida': '#8A8886', 'Programado': '#CA5010', 'Realizado': '#107C10' };
 export const esProp = i => !!i && i.tipo === 'Propuesta';
 export const tipoLbl = i => esProp(i) ? 'Propuesta' : 'Proyecto';
 export const estadosDe = i => esProp(i) ? ESTADOS_PROP : ESTADOS_PRJ;
@@ -306,6 +306,7 @@ export const isDone = i => EST_FINAL[esProp(i) ? 'Propuesta' : 'Proyecto'].inclu
 export const esSB = i => !!i && i.estado === 'Stand By';
 export const isLive = i => !isDone(i) && !esSB(i);
 export const isActive = i => !esProp(i) && FASES_ACT.includes(i.fase) && i.estado === 'En curso';
+export const enCocina = i => isLive(i) && (FASES_ACT.includes(i.fase) || (i.fase === 'Cierre' && i.estado === 'En curso'));   // Mi cocina: también los que están cerrando (misma regla que apih_cielo)
 /* ---- Filtros globales V6: Área + Responsable + «Solo lo mío» (válidos en todas las pantallas) ---- */
 /* Permisos: los decide el SERVIDOR (apih_contexto + puede_editar por fila). Aquí solo se guarda lo que él entregó; no se calcula nada. */
 export const PERM = { ctx: null, edit: new Map() };
@@ -384,7 +385,7 @@ export function kpis() {
     presPipe: M.presPipe.CLP || 0, valorPipe: M.valorPipe.CLP || 0,
     beneficio: M.beneficio.CLP || 0, ontrack, ontrackPct: act.length ? ontrack / act.length * 100 : 0, live: live.length,
     pipe: pl.length, propAprob: pl.filter(i => i.fase === 'Aprobación' && i.estado === 'Vigente').length, propEspera: pl.filter(i => i.estado === 'En espera').length,
-    cerradas: L.filter(i => i.estado === 'Completado').length
+    cerradas: L.filter(i => i.estado === 'Finalizado').length
   };
 }
 /* Compuertas de gobierno por transición */

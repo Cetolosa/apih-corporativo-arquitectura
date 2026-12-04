@@ -79,7 +79,7 @@ export async function resolverDecision(ctx: Ctx, id: string, estado: string, res
       if (ir) {
         let i = jd(ir)!;
         const esProp = ir.lista === 'APIH_Propuestas', est = T(i, 'estado') ?? '';
-        const hecho = (esProp && ['Aprobada', 'Rechazada', 'Retirada'].includes(est)) || (!esProp && ['Completado', 'Cancelado'].includes(est));
+        const hecho = (esProp && ['Aprobada', 'Rechazada', 'Retirada'].includes(est)) || (!esProp && ['Finalizado', 'Cancelado'].includes(est));
         const mot = res !== '' ? res : 'Decisión de comité ' + (T(x, 'comite') ?? '');
         if (!(await ctx.editaArea(ir.area))) deny('sin permiso sobre el área de la iniciativa');
         const tipo = T(x, 'tipo');

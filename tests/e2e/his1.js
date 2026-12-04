@@ -9,8 +9,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.evaluate(() => {
     celebrar = () => {}; UI.uiOv = 'pro'; const me = miUsuario(), H = hoy(), mk = (id, o) => Object.assign({ id, legacy: '', tipo: 'Proyecto', titulo: id, area: 'BISE', lider: me, estado: 'En curso', fase: 'Ejecución', rag: 'Verde', prioridad: 'Media', moneda: 'CLP', avance: 40, creada: addD(H, -400), faseDesde: addD(H, -100), origen: 'importación', est: [], hist: [[addD(H, -50), 40]], tags: [], deps: [], rec: null, folio: '', oc: '', ahorroReal: 0, inicioReal: addD(H, -300), inicioPlan: addD(H, -300), finPlan: addD(H, 100), propuestaOrigen: null, estadoMotivo: '', estadoRev: null, gastado: 0, proyecto: null, actualizada: addD(H, -1), michelin: [] }, o);
     St.ini.push(mk('PRJ-901', { titulo: 'Proyecto vigente mío' }));
-    St.ini.push(mk('PRJ-902', { titulo: 'Proyecto cerrado hace 2 meses', estado: 'Completado', fase: 'Cierre', avance: 100, finReal: addD(H, -60), michelin: [1, 2] }));
-    St.ini.push(mk('PRJ-903', { titulo: 'Proyecto cerrado hace 2 años', estado: 'Completado', fase: 'Cierre', avance: 100, finReal: addD(H, -730), inicioReal: addD(H, -900), inicioPlan: addD(H, -900) }));
+    St.ini.push(mk('PRJ-902', { titulo: 'Proyecto cerrado hace 2 meses', estado: 'Finalizado', fase: 'Cierre', avance: 100, finReal: addD(H, -60), michelin: [1, 2] }));
+    St.ini.push(mk('PRJ-903', { titulo: 'Proyecto cerrado hace 2 años', estado: 'Finalizado', fase: 'Cierre', avance: 100, finReal: addD(H, -730), inicioReal: addD(H, -900), inicioPlan: addD(H, -900) }));
     St.ini.push(mk('PRJ-904', { titulo: 'Proyecto de otra persona', lider: 'Otra Persona' }));
     St.ini.push(mk('PRJ-905', { titulo: 'Proyecto Stand By mío', estado: 'Stand By', estadoMotivo: 'prueba' }));
     const h = (i, n, f, real) => St.hitos.push({ id: nextId('HIT', St.hitos), ini: i, nombre: n, fase: 'Ejecución', fecha: f, completado: true, fechaReal: real, resp: me });

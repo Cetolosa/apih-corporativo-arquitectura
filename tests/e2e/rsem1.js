@@ -35,7 +35,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.evaluate(() => { F('cielo', {}).pp = 'PRJ-901'; render(); }); await p.waitForTimeout(300);
   const t2 = await abrir(); r.filtro = /1 proyecto\b/.test(t2) && /Proyecto Alfa/.test(t2) && !/Proyecto Beta/.test(t2); await cerrar();
   // 3) sin proyectos vigentes: no abre el borrador y avisa
-  await p.evaluate(async () => { St.ini.forEach(i => { if (i.lider === miUsuario()) i.estado = 'Completado'; }); await sembrarSt(); await DataService.refresh(false, true); F('cielo', {}).pp = ''; render(); }); await p.waitForTimeout(300);
+  await p.evaluate(async () => { St.ini.forEach(i => { if (i.lider === miUsuario()) i.estado = 'Finalizado'; }); await sembrarSt(); await DataService.refresh(false, true); F('cielo', {}).pp = ''; render(); }); await p.waitForTimeout(300);
   r.sinBotonSinProy = await p.$$eval('#main [data-act="semrep"]', a => a.length === 0);
   await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(200); r.scrollX = await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1);
   r.errores = errs; console.log(JSON.stringify(r, null, 1));

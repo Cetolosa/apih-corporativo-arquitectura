@@ -97,7 +97,7 @@ Acts.etapa = async d => {
   const i = byId(d.id); if (!i) return; if (isDone(i)) return toast(tipoLbl(i) + ' en estado final (' + i.estado + ')', 'err');
   let L; try { await esperarSync(); L = await DataService.svc.rpc('apih_etapas', { p_id: i.id }); } catch (e) { return errorServidor(e); }
   ETAPAS = L = L || []; if (!L.length) return toast('No hay movimientos posibles para esta ' + tipoLbl(i).toLowerCase(), 'err');
-  const F_ = fasesDe(i), idx = F_.indexOf(i.fase), sig = L.find(x => x.id === 'f:' + F_[idx + 1]) || L.find(x => x.id === 'aprobar') || L[0], pre = (d.pre === 'estado' ? L.find(x => x.kind === 'estado' && x.id !== 'e:Completado') : d.pre && L.find(x => x.id === d.pre)) || sig;
+  const F_ = fasesDe(i), idx = F_.indexOf(i.fase), sig = L.find(x => x.id === 'f:' + F_[idx + 1]) || L.find(x => x.id === 'aprobar') || L[0], pre = (d.pre === 'estado' ? L.find(x => x.kind === 'estado' && x.id !== 'e:Finalizado') : d.pre && L.find(x => x.id === d.pre)) || sig;
   const grupos = [...new Set(L.map(x => x.g))];
   Modal.open({
     title: 'Cambiar etapa · ' + i.titulo,

@@ -19,7 +19,7 @@ export async function calculos(ctx: Ctx): Promise<Obj> {
 
 /** apih_michelin_n: estrellas que ha ganado un proyecto (0..3) */
 export async function michelinN(ctx: Ctx, j: Obj, id: string, hoy: string, desv: number): Promise<number> {
-  if ((T(j, 'tipo') ?? '') === 'Propuesta' || !['En curso', 'Completado'].includes(T(j, 'estado') ?? '')) return 0;
+  if ((T(j, 'tipo') ?? '') === 'Propuesta' || !['En curso', 'Finalizado'].includes(T(j, 'estado') ?? '')) return 0;
   const hs = (await ctx.uow.rows('APIH_Hitos')).map(r => jd(r)).filter((x): x is Obj => !!x && T(x, 'ini') === id)
     .sort((a, b) => ((T(a, 'fecha') ?? '') < (T(b, 'fecha') ?? '') ? -1 : (T(a, 'fecha') ?? '') > (T(b, 'fecha') ?? '') ? 1 : (T(a, 'id') ?? '') < (T(b, 'id') ?? '') ? -1 : 1));
   const cams = (await ctx.uow.rows('APIH_Cambios')).map(r => jd(r)).filter((x): x is Obj => !!x && T(x, 'ini') === id && T(x, 'estado') === 'Aprobado');
@@ -39,7 +39,7 @@ export async function michelinN(ctx: Ctx, j: Obj, id: string, hoy: string, desv:
       else if (desv <= (await ctx.umbral(j, 'tolDesv'))) n = 2;
     }
   }
-  if (n >= 2 && T(j, 'estado') === 'Completado' && num(j, 'avance') >= 100) {
+  if (n >= 2 && T(j, 'estado') === 'Finalizado' && num(j, 'avance') >= 100) {
     const todos = hs.every(cumplido);
     const res = num(j, 'beneficio') > 0 ? num(j, 'ahorroReal') > 0 : (T(j, 'resultadoNota') ?? '').trim().length >= 10;
     if (todos && res && (vacio(j, 'finReal') || tf === null || (fechaDe(j, 'finReal') !== null && fechaDe(j, 'finReal')! <= tf) || camF)
@@ -131,7 +131,7 @@ export async function actualizacionSemanal(ctx: Ctx, id: string, datos: Obj | nu
   if (ir.lista !== 'APIH_Proyectos') err('la actualización semanal es de proyectos');
   const i0 = jd(ir)!; let i = i0;
   const d = isObj(datos) ? datos : {};
-  if (['Completado', 'Cancelado'].includes(T(i0, 'estado') ?? '')) err('el proyecto está cerrado');
+  if (['Finalizado', 'Cancelado'].includes(T(i0, 'estado') ?? '')) err('el proyecto está cerrado');
   let texto: string;
   if (sinNovedades) texto = 'Actualización semanal: sin novedades, el proyecto sigue vigente';
   else {

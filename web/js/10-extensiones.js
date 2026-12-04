@@ -274,9 +274,9 @@ import { GUIA } from './09b-presentaciones-pptx-proposito.js';
 
   /* Panorama de la ficha: etapa, cuatro cifras, qué sigue y cronograma. Lo demás queda en filas plegadas («Todo lo demás»). */
   export function panoFicha(i) {
-    const PR = esProp(i), FS = fasesDe(i), idx = Math.max(0, FS.indexOf(i.fase)), fin = isDone(i), sig = FS[idx + 1] || null, to = fin ? null : (sig || 'Cierre'), H = hoy();
+    const PR = esProp(i), FS = fasesDe(i), idx = Math.max(0, FS.indexOf(i.fase)), fin = isDone(i), sig = FS[idx + 1] || null, to = fin ? null : (sig || (PR ? 'aprobar' : 'finalizar')), H = hoy(), cierra = !PR && !fin && !sig && i.estado !== 'Stand By';
     const g = to ? compuertas(i) : [], gok = g.filter(x => x.ok).length;
-    const strip = `<section class="pa-fase" aria-label="Etapa"><div class="pa-seg">${FS.map((f, k) => `<div><i class="${k < idx ? 'd' : k === idx ? 'c' : ''}"></i><span class="${k === idx ? 'on' : ''}">${k < idx ? '✓ ' : ''}${esc(f)}${k === idx ? ' · actual' : ''}</span></div>`).join('')}</div><div class="pa-go">${to && !fin ? `<span>Para pasar a <b>${esc(to)}</b>: <b>${gok} de ${g.length}</b> condiciones</span>` : ''}${fin ? '' : `<span class="edit-only">${btn('Cambiar etapa', 'etapa', { d: { id: i.id }, ic: 'chev' })}</span>`}</div></section>`;
+    const strip = `<section class="pa-fase" aria-label="Etapa"><div class="pa-seg">${FS.map((f, k) => `<div><i class="${k < idx ? 'd' : k === idx ? 'c' : ''}"></i><span class="${k === idx ? 'on' : ''}">${k < idx ? '✓ ' : ''}${esc(f)}${k === idx ? ' · actual' : ''}</span></div>`).join('')}</div><div class="pa-go">${to && !fin ? `<span>Para ${sig ? 'pasar a <b>' + esc(sig) + '</b>' : '<b>' + to + '</b>'}: <b>${gok} de ${g.length}</b> condiciones</span>` : ''}${fin ? '' : `<span class="edit-only">${btn('Cambiar etapa', 'etapa', { d: { id: i.id }, ic: 'chev' })}${cierra ? ' ' + btn('Finalizar proyecto', 'etapa', { d: { id: i.id, pre: 'e:Finalizado' }, ic: 'check' }) : ''}</span>`}</div></section>`;
     if (PR) return strip;
     const av = Math.round(+i.avance || 0), pl = Math.round(esperado(i)), dv = desv(i), fc = forecast(i), pres = +i.presupuesto || 0, gas = i.gastado == null || i.gastado === '' ? null : +i.gastado, gp = pres > 0 && gas != null && isFinite(gas) ? Math.round(gas / pres * 100) : null;
     const um = +((CALC.ini[i.id] || {}).umbral) || +St.cfg.umbralCritico, rs = riesgosDe(i.id).filter(riesgoAbierto), rk = rs.filter(riesgoCritico), rks = rk.filter(r => !String(r.mit || '').trim());
@@ -308,7 +308,7 @@ import { GUIA } from './09b-presentaciones-pptx-proposito.js';
   /* botón «Ficha completa» en el panel contextual + estado vacío de hitos en el panel */
   /* Panel de proyectos = RESUMEN en 3 bloques (por qué está así · qué sigue · pendientes con otras personas); los cambios y los reportes viven en la ficha */
   function panelResumen(i) {
-    const H = hoy(), FS = fasesDe(i), idx = FS.indexOf(i.fase), fin = isDone(i), sig = FS[idx + 1] || null, to = fin ? null : (sig || 'Cierre');
+    const H = hoy(), FS = fasesDe(i), idx = FS.indexOf(i.fase), fin = isDone(i), sig = FS[idx + 1] || null, to = fin ? null : (sig || 'finalizar');
     const sen = senalesIni(i), hs = hitosDe(i.id).filter(h => !h.completado).sort(by('fecha')).slice(0, 3);
     const g = to ? compuertas(i) : [], gok = g.filter(x => x.ok).length, falta = g.filter(x => !x.ok).map(x => x.t);
     const dec = St.decisiones.filter(d => d.ini === i.id && d.estado === 'Pendiente').map(d => ({ o: d.limite || '9', h: `<div><b>Decisión</b> «${esc(d.titulo)}» · ${d.limite && d.limite < H ? '<span class="bad-t">vencida hace ' + diffD(H, d.limite) + ' d</span>' : d.limite ? 'vence ' + rel(d.limite) : 'sin fecha límite'}${d.area ? ' · ' + esc(d.area) : ''}</div>` }));
@@ -322,7 +322,7 @@ import { GUIA } from './09b-presentaciones-pptx-proposito.js';
     return head + `<div class="pn-b">
       <div class="pn-sec"><h4>Por qué está en ${esc(i.rag)}</h4><div class="pn-sig">${sen.map(x => `<div class="sg ${x.bad ? 'bad' : 'ok'}"><span class="tg">${x.bad ? 'Atención' : 'En orden'}</span><span><b>${esc(x.t)}</b> ${esc(x.d)}</span></div>`).join('')}</div></div>
       <div class="pn-sec"><h4>Qué sigue</h4>${hs.length ? `<div class="pn-nx">${hs.map(h => `<div><span class="d">${fmtD(h.fecha)}</span><b>${esc(h.nombre)}</b><span class="r">${esc(h.resp || '')}</span></div>`).join('')}</div>` : '<p class="mut">Sin hitos pendientes.</p>'}
-        ${to ? `<div class="pn-gt"><b>Para ${sig ? 'pasar a ' + esc(sig) : 'completar el proyecto'}: ${gok} de ${g.length} compuertas</b><div class="bar"><i style="width:${g.length ? Math.round(gok / g.length * 100) : 100}%"></i></div>${falta.length ? `<div>Faltan: ${falta.map(esc).join(' · ')}.</div>` : '<div>Cumple todas las compuertas.</div>'}</div>` : ''}</div>
+        ${to ? `<div class="pn-gt"><b>Para ${sig ? 'pasar a ' + esc(sig) : 'finalizar el proyecto'}: ${gok} de ${g.length} compuertas</b><div class="bar"><i style="width:${g.length ? Math.round(gok / g.length * 100) : 100}%"></i></div>${falta.length ? `<div>Faltan: ${falta.map(esc).join(' · ')}.</div>` : '<div>Cumple todas las compuertas.</div>'}</div>` : ''}</div>
       <div class="pn-sec"><h4>Pendientes con otras personas</h4>${pend.length ? `<div class="pn-pd">${pend.map(x => x.h).join('')}</div>` : '<p class="mut">Sin pendientes con otras personas.</p>'}</div></div>`;
   }
   ENLACES.panelIni = function (i) {

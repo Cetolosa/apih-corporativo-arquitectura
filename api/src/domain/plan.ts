@@ -53,7 +53,7 @@ export async function avanceFila(ctx: Ctx, j0: Obj, id: string, hoy: string): Pr
   if (T(j, 'tipo') === 'Propuesta') return j;
   let m: number | null = typeof j.avanceManual === 'number' ? Math.max(0, Math.min(100, rnd(j.avanceManual))) : null;
   if (!has(j, 'avanceCalc') && m === null && rnd(av) > 0 && rnd(av) !== c) { m = rnd(av); j = merge(j, { avanceManual: m }); }
-  if (T(j, 'estado') === 'Completado') return merge(j, { avance: 100, avanceCalc: c });
+  if (T(j, 'estado') === 'Finalizado') return merge(j, { avance: 100, avanceCalc: c });
   const ef = m ?? c;
   let h = isArr(j.hist) ? [...j.hist] : [];
   const n = h.length;

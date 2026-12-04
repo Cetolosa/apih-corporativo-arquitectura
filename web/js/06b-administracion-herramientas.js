@@ -1,6 +1,6 @@
 /* 06b-administracion-herramientas — continuación de 06-administracion.js (se partió por tamaño; sin cambios de comportamiento). */
 import { ENLACES } from './00-registro.js';
-import { $, CALC, ACUERDOS, CAMBIOS, DECS, FASES_ACT, HITOS, RAGS, RIESGOS, St, addD, by, byId, clone, desv, diasSinUpd, diffD, esProp, esSB, esc, esperado, expo, fmtD, fmtMon, fmtN, forecast, hitosDe, hoy, icon, inArea, isLive, miUsuario, monOf, nameOf, pD, ragSugerido, riesgoAbierto, riesgosDe } from './01-nucleo.js';
+import { enCocina, $, CALC, ACUERDOS, CAMBIOS, DECS, FASES_ACT, HITOS, RAGS, RIESGOS, St, addD, by, byId, clone, desv, diasSinUpd, diffD, esProp, esSB, esc, esperado, expo, fmtD, fmtMon, fmtN, forecast, hitosDe, hoy, icon, inArea, isLive, miUsuario, monOf, nameOf, pD, ragSugerido, riesgoAbierto, riesgosDe } from './01-nucleo.js';
 import { Acts, Chg, F, Modal, UI, Views, avFase, btn, closePops, confirmBox, download, empty, iniLink, openForm, pageHead, refresh, render, selOpts, toast } from './03-interfaz.js';
 import { downloadBlob, iniOpts, iniOptsF, people } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor } from './04-flujos.js';
@@ -28,7 +28,7 @@ Acts.copiartxt = () => { const el = $('#txtcopy'); if (el) copiarTxt(el.value); 
 /* ------------------------------------------------------------------
    1) ACTUALIZACIÓN SEMANAL
    ------------------------------------------------------------------ */
-export const rondaIds = () => { const me = miUsuario(); return St.ini.filter(i => !esProp(i) && i.lider === me && isLive(i) && FASES_ACT.includes(i.fase) && diasSinUpd(i) > MIN_DIAS_RONDA && inArea(i)).sort(by(i => i.actualizada || '')).map(i => i.id); };
+export const rondaIds = () => { const me = miUsuario(); return St.ini.filter(i => !esProp(i) && i.lider === me && enCocina(i) && diasSinUpd(i) > MIN_DIAS_RONDA && inArea(i)).sort(by(i => i.actualizada || '')).map(i => i.id); };
 const avanceHitos = i => { const hs = hitosDe(i.id); if (!hs.length) return null; const d = hs.filter(h => h.completado).length; return { v: Math.round(d / hs.length * 100), d, n: hs.length }; };
 Acts.ronda = () => { const q = rondaIds(); if (!q.length) return toast('Todos tus proyectos están al día', 'ok'); UI.wkq = q.slice(1); UI.wkn = q.length; Acts.wk({ id: q[0], first: '1' }); };
 function wkNext() { const nx = (UI.wkq || []).shift(); if (nx) setTimeout(() => Acts.wk({ id: nx }), 60); else { UI.wkq = null; UI.wkn = 0; } }
@@ -280,7 +280,7 @@ function resumenDe(me) {
   const acu = todosAcu().filter(a => a.abierto && a.resp === me && a.limite && L(a.limite) <= 7).sort(by('limite'));
   const deben = todosAcu().filter(a => a.abierto && a.de === me && a.resp !== me && a.limite && a.limite < hoy()).sort(by('limite'));
   const hs = HITOS().filter(h => { const i = byId(h.ini); return i && i.lider === me && !h.completado && isLive(i) && L(h.fecha) <= 7; }).sort(by('fecha'));
-  const upd = St.ini.filter(i => !esProp(i) && i.lider === me && isLive(i) && FASES_ACT.includes(i.fase) && diasSinUpd(i) > MIN_DIAS_RONDA);
+  const upd = St.ini.filter(i => !esProp(i) && i.lider === me && enCocina(i) && diasSinUpd(i) > MIN_DIAS_RONDA);
   const rs = RIESGOS().filter(r => r.dueno === me && riesgoAbierto(r) && r.fRev && L(r.fRev) <= 7);
   const dc = DECS().filter(d => d.estado === 'Pendiente' && d.solicita === me && d.limite && L(d.limite) <= 7);
   const cg = CAMBIOS().filter(c => c.estado === 'Solicitado' && puedeResolver(c));
