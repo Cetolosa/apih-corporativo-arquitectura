@@ -56,14 +56,14 @@ export async function calculosBase(ctx: Ctx): Promise<Obj> {
   for (const i of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) {
     const j = i.j, esProp = T(j, 'tipo') === 'Propuesta' || i.lista === 'APIH_Propuestas';
     const estado = T(j, 'estado');
-    const hecho = en(estado, esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Completado', 'Cancelado']);
+    const hecho = en(estado, esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado']);
     const vivo = !hecho && (estado ?? '') !== 'Stand By';
     const hs = hitos[i.id] ?? [];
     const tol = await ctx.umbral(j, 'tolDesv'), umb = await ctx.umbral(j, 'umbralCritico');
     const finPlan = fechaDe(j, 'finPlan'), fase = T(j, 'fase');
     const enFases = fase !== null && fases.includes(fase);
     let fc: string | null;
-    if (estado === 'Completado') fc = fechaDe(j, 'finReal') ?? fechaDe(j, 'finEst') ?? finPlan;
+    if (estado === 'Finalizado') fc = fechaDe(j, 'finReal') ?? fechaDe(j, 'finEst') ?? finPlan;
     else {
       fc = vacio(j, 'finEst') ? null : fechaDe(j, 'finEst');
       fc = fc ?? finPlan;
@@ -100,7 +100,7 @@ export async function calculosBase(ctx: Ctx): Promise<Obj> {
     else sig = await compuertas(ctx, i.id, 'Cierre');
     const cc2 = esProp ? 0 : await avanceCalc(ctx, j, i.id);
     const m2 = !esProp && typeof j.avanceManual === 'number' ? Math.max(0, Math.min(100, Math.round(j.avanceManual))) : null;
-    const ef2 = esProp ? num(j, 'avance') : estado === 'Completado' ? 100 : m2 ?? cc2;
+    const ef2 = esProp ? num(j, 'avance') : estado === 'Finalizado' ? 100 : m2 ?? cc2;
     const pres = num(j, 'presupuesto');
     ini[i.id] = {
       sig, avance: ef2, avanceCalc: cc2, avanceManual: m2,
@@ -145,7 +145,7 @@ export async function capacidad(ctx: Ctx, c: Obj): Promise<Obj> {
   const porLider = new Map<string, { id: string; j: Obj }[]>();
   for (const r of await vis(ctx, 'APIH_Proyectos')) {
     const l = T(r.j, 'lider') ?? '';
-    if (!noEn(T(r.j, 'estado'), ['Completado', 'Cancelado', 'Stand By']) || (T(r.j, 'tipo') ?? '') === 'Propuesta' || l === '') continue;
+    if (!noEn(T(r.j, 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) || (T(r.j, 'tipo') ?? '') === 'Propuesta' || l === '') continue;
     if (!porLider.has(l)) porLider.set(l, []);
     porLider.get(l)!.push(r);
   }
@@ -188,7 +188,7 @@ export async function personasDir(ctx: Ctx): Promise<Obj[]> {
     add(T(r.j, 'sponsor'), 'sponsor', 'Sponsor');
     add(T(r.j, 'negocio'), 'negocio', 'Negocio');
   }
-  const vivo = new Set(ini.filter(r => !sb.has(r.id) && noEn(T(r.j, 'estado'), T(r.j, 'tipo') === 'Propuesta' ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Completado', 'Cancelado'])).map(r => r.id));
+  const vivo = new Set(ini.filter(r => !sb.has(r.id) && noEn(T(r.j, 'estado'), T(r.j, 'tipo') === 'Propuesta' ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado'])).map(r => r.id));
   interface Ev { n: string | null; rol: string | null; area: string | null; cargo: string | null; acceso: string | null; lidera: number; hitos: number; hatr: number; riesgos: number; decis: number; acc: number }
   const ev: Ev[] = [];
   const base = (n: string | null, o: Partial<Ev> = {}): Ev => ({ n, rol: null, area: null, cargo: null, acceso: null, lidera: 0, hitos: 0, hatr: 0, riesgos: 0, decis: 0, acc: 0, ...o });

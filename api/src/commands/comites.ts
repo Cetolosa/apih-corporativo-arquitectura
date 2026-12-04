@@ -109,7 +109,7 @@ export async function comiteCerrar(ctx: Ctx, pId: string): Promise<Obj> {
 const viva = (lista: string, j: Obj): boolean => {
   const e = T(j, 'estado');
   if (e === null) return false;
-  return lista === 'APIH_Propuestas' ? !['Aprobada', 'Rechazada', 'Retirada', 'Stand By'].includes(e) : !['Completado', 'Cancelado', 'Stand By'].includes(e);
+  return lista === 'APIH_Propuestas' ? !['Aprobada', 'Rechazada', 'Retirada', 'Stand By'].includes(e) : !['Finalizado', 'Cancelado', 'Stand By'].includes(e);
 };
 export async function comiteArmar(ctx: Ctx, pId: string, tipo: string): Promise<Obj> {
   const x = await leer(ctx, pId), prop = tipo === 'prop';

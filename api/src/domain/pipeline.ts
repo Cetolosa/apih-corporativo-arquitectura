@@ -24,7 +24,7 @@ export function validar(lista: string, id: string, j: Obj): void {
     }
   }
   const st = (d: string) => T(j, 'estado') ?? d;
-  if (lista === 'APIH_Proyectos' && !['En curso', 'Pausado', 'Stand By', 'Completado', 'Cancelado'].includes(st('En curso'))) err(`estado de proyecto inválido (${T(j, 'estado')})`, 'estado');
+  if (lista === 'APIH_Proyectos' && !['En curso', 'Pausado', 'Stand By', 'Finalizado', 'Completado', 'Cancelado'].includes(st('En curso'))) err(`estado de proyecto inválido (${T(j, 'estado')})`, 'estado');
   if (lista === 'APIH_Propuestas' && !['Vigente', 'En espera', 'Stand By', 'Aprobada', 'Rechazada', 'Retirada'].includes(st('Vigente'))) err(`estado de propuesta inválido (${T(j, 'estado')})`, 'estado');
   if (lista === 'APIH_Proyectos' || lista === 'APIH_Propuestas') {
     if (!['Verde', 'Ámbar', 'Rojo'].includes(T(j, 'rag') ?? 'Verde')) err(`RAG inválido (${T(j, 'rag')})`, 'rag');
@@ -145,6 +145,7 @@ export async function escribirFila(ctx: Ctx, lista: string, id: string, datos: s
     uow.audit({ email, accion: nuevo ? 'insert' : 'update', lista, id_registro: id, area: null });
     return { row, nuevo, anterior };
   }
+  if (lista === 'APIH_Proyectos' && jn.estado === 'Completado') jn = { ...jn, estado: 'Finalizado' };   // entrada antigua
   validar(lista, id, jn);
   await validarCiclo(ctx, lista, jn);
   const jo: Obj = nuevo ? {} : objOr(jd(anterior) ?? {});

@@ -85,7 +85,7 @@ jobs:
         with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
       - run: npm ci
         working-directory: api
-      - name: Migraciones V001-V003 (V004 usa Entra y solo existe en Azure SQL)
+      - name: Migraciones V001-V003 y V005 (V004 usa Entra y solo existe en Azure SQL)
         run: node tools/migrar.mjs --servidor localhost --base apih_ci --usuario sa --clave "$SQL_TEST_PASSWORD" --crear-base --confiar-cert --excluir V004
       - name: Dos réplicas de la API escribiendo a la vez
         run: npm run test:integ

@@ -8,7 +8,7 @@ import { cmdLectura } from './tipos.js';
 
 const VENTANA_DIAS = 14;   // «Mi trabajo» muestra lo que vence en los próximos 14 días (y lo vencido)
 const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
-const FINAL: Record<string, string[]> = { Propuesta: ['Aprobada', 'Rechazada', 'Retirada'], Proyecto: ['Completado', 'Cancelado'] };
+const FINAL: Record<string, string[]> = { Propuesta: ['Aprobada', 'Rechazada', 'Retirada'], Proyecto: ['Finalizado', 'Cancelado'] };
 
 export async function trabajo(ctx: Ctx): Promise<Obj> {
   if ((await ctx.rol()) === null) return { senales: {}, trabajo: [] };

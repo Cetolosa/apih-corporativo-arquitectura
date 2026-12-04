@@ -43,7 +43,7 @@ El acceso de desarrollo (`Bearer dev:correo:grupo`) y el almacén en memoria **n
 ```
 web/                SPA (index.html, js/, css/, vendor/ = MSAL y SDK de Teams), teams/ = plantilla del manifiesto
 api/                API (src/commands, src/domain, src/store, src/http) y sus pruebas (test/)
-db/azure-sql/       migraciones V001–V004 (esquema, catálogo, vistas BI, permisos)
+db/azure-sql/       migraciones V001–V005 (esquema, catálogo, vistas BI, permisos, estado Finalizado)
 infra/terraform/    recursos de Azure y registros/grupos de Entra
 tools/              migrar, config-web, teams-paquete, lint-terminos, lint-front, servir-local, correr-e2e
 azure-pipelines.yml pipeline de Azure DevOps (repositorio ar-az-apih): construir → artefacto único → dev → producción

@@ -15,7 +15,7 @@ export function hf(grupo: string, regla: string, sev: number, ini: string | null
 }
 const act = (a: string, id: string, extra: Obj = {}) => ({ a, id, ...extra });
 const int = (n: number) => rnd(n);
-const FIN = ['Completado', 'Cancelado', 'Stand By'];
+const FIN = ['Finalizado', 'Cancelado', 'Stand By'];
 const trimestre = (f: string) => Math.floor((Number(f.slice(5, 7)) - 1) / 3) + 1;
 
 export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
@@ -35,7 +35,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   for (const k of ids) {
     const j = M[k];
     if (j._prop && isObj(j.score)) {
-      const nl = ids.filter(q => !M[q]._prop && noEn(T(M[q], 'estado'), ['Completado', 'Cancelado', 'Stand By']) && (T(M[q], 'lider') ?? '') !== '' && T(M[q], 'lider') === T(j, 'lider')).length;
+      const nl = ids.filter(q => !M[q]._prop && noEn(T(M[q], 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) && (T(M[q], 'lider') ?? '') !== '' && T(M[q], 'lider') === T(j, 'lider')).length;
       const r = c.ini?.[k]?.roi;
       pun[k] = puntaje(j, r === null || r === undefined ? null : Number(r), nl, cap);
     }
@@ -61,7 +61,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   for (const k of ids) {
     const j = M[k]; if (j._prop) continue;
     const estado = T(j, 'estado');
-    const hecho = en(estado, ['Completado', 'Cancelado']);
+    const hecho = en(estado, ['Finalizado', 'Cancelado']);
     if (estado === 'Stand By') continue;
     const ci = c.ini?.[k]; if (!ci) continue;
     if (!hecho && estado === 'En curso' && en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición'])) {
@@ -124,7 +124,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   for (const r of riesgos) {
     const j = r.j; if (T(j, 'estado') === 'Cerrado') continue;
     const ii = T(j, 'ini'), enM = ii !== null && ii in M;
-    if (enM && en(T(M[ii!], 'estado'), ['Completado', 'Cancelado', 'Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
+    if (enM && en(T(M[ii!], 'estado'), ['Finalizado', 'Cancelado', 'Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
     const e = Number(c.riesgos?.[r.id]?.expo ?? 0);
     const inis = enM ? [ii!] : [], fx = (t: string) => [{ t, a: 'fxrisk', id: r.id }];
     if (c.riesgos?.[r.id]?.critico === true)
@@ -144,7 +144,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
       const dep = typeof depv === 'string' ? depv : JSON.stringify(depv);
       if (!(dep in M)) continue;
       const dj = M[dep];
-      if (en(T(dj, 'estado'), [dj._prop ? 'Aprobada' : 'Completado', dj._prop ? 'Rechazada' : 'Cancelado', 'Retirada', 'Stand By'])) continue;
+      if (en(T(dj, 'estado'), [dj._prop ? 'Aprobada' : 'Finalizado', dj._prop ? 'Rechazada' : 'Cancelado', 'Retirada', 'Stand By'])) continue;
       const why: string[] = [];
       if (T(dj, 'rag') === 'Rojo') why.push('RAG Rojo');
       if (c.ini?.[dep]?.atrasado === true) why.push(`atrasada +${c.ini[dep].desv ?? '0'} d`);
@@ -169,7 +169,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
         const dep = typeof depv === 'string' ? depv : JSON.stringify(depv);
         if (!(dep in M)) continue;
         const dj = M[dep];
-        if (en(T(dj, 'estado'), ['Completado', 'Cancelado', 'Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
+        if (en(T(dj, 'estado'), ['Finalizado', 'Cancelado', 'Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
         const fe = c.ini?.[dep]?.forecast ?? null, ip = fechaDe(j, 'inicioPlan');
         if (fe !== null && ip !== null && ip < fe && (T(dj, 'fase') !== null && T(dj, 'fase') !== 'Cierre') && T(j, 'estado') === 'En curso' && (T(j, 'fase') === 'Planificación' || ip > hoy))
           out.push(hf('Roadmap', 'Secuencia de dependencias', 2, k, [k], cat(T(j, 'titulo'), ' inicia (', fd(ip), ') antes de que termine ', T(dj, 'titulo'), ' (', fd(fe), ')'),
