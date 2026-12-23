@@ -45,6 +45,7 @@ export async function resolverEnServidor(x, o) {
 }
 /* Comando genérico del servidor: pide, recarga y avisa; el error de la base se muestra sin el prefijo interno */
 export async function cmdServidor(nombre, params, msg, enForm) {
+  if (CALC.previo) { toast('Actualizando tus datos: intenta de nuevo en un momento', 'warn'); return null; }
   try { await esperarSync(); const r = await DataService.svc.rpc(nombre, params); await DataService.refresh(false, true); if (msg) toast(msg); return r === null || r === undefined ? {} : r; }
   catch (e) { errorServidor(e, enForm); return null; }
 }

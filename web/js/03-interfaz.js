@@ -1,5 +1,5 @@
 import { ENLACES } from './00-registro.js';
-import { $, $$, APIH_CONFIG, BIT_C, CAMBIOS, DECS, DEC_C, EST_C, FASES_ACT, FASES_PRJ, FASE_COLOR, FL, HITOS, LOGO, RAG_C, St, avatar, by, byId, completitud, desv, esAdmin, esProp, esSB, esc, esperado, expo, fmtD, fmtDL, fmtMon, fmtTS, forecast, hitoEstado, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, monOf, nameOf, nivelRiesgo, pct, ppInval, ragSugerido, riesgosCriticos, riesgosDe, roi, save, scope, scopeP, sum, syncFases, tipoLbl } from './01-nucleo.js';
+import { $, $$, CALC, APIH_CONFIG, BIT_C, CAMBIOS, DECS, DEC_C, EST_C, FASES_ACT, FASES_PRJ, FASE_COLOR, FL, HITOS, LOGO, RAG_C, St, avatar, by, byId, completitud, desv, esAdmin, esProp, esSB, esc, esperado, expo, fmtD, fmtDL, fmtMon, fmtTS, forecast, hitoEstado, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, monOf, nameOf, nivelRiesgo, pct, ppInval, ragSugerido, riesgosCriticos, riesgosDe, roi, save, scope, scopeP, sum, syncFases, tipoLbl } from './01-nucleo.js';
 import { AuthService, BACKEND, DataService } from './02-datos.js';
 
 /* ============================================================
@@ -202,7 +202,7 @@ export function renderChrome() {
   const as = $('#areaG'); if (as) as.innerHTML = selOpts(['Todas', ...(0, ENLACES.areasPermitidas)()], St.cfg.areaGlobal);
   (0, ENLACES.bellPop)();
   $('#app').classList.toggle('nopanel', !UI.panel || (UI.view === 'presentaciones' && !UI.sel));
-  $('#app').classList.toggle('ro', (0, ENLACES.soloLectura)());
+  $('#app').classList.toggle('ro', (0, ENLACES.soloLectura)()); $('#app').classList.toggle('previo', !!CALC.previo);
 }
 export const asignar_renderChrome = v => (renderChrome = v);
 /* A-01/A-02: elementos clicables no nativos (divs/spans con data-act) reciben foco y Enter/Espacio */
@@ -213,7 +213,7 @@ function scrollHints() {   /* N-U-09: avisa cuando un tablero se desplaza horizo
 function kbFocusables() { $$('#main [data-act]').forEach(el => { if (el.matches('button,a,input,select,textarea,tr,td,th') || el.tabIndex >= 0 && el.hasAttribute('tabindex')) return; if (!el.matches(KB_ACT_TAGS) || el.dataset.act === 'noop') return; el.setAttribute('tabindex', '0'); if (!el.getAttribute('role')) el.setAttribute('role', 'button'); }); }
 document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== ' ') || !e.target || e.target.matches('button,a,input,select,textarea') || !e.target.dataset || !e.target.dataset.act || !e.target.closest('#main')) return; if (e.target.getAttribute('role') !== 'button') return; e.preventDefault(); e.target.click(); });
 export function render() {
-  syncFases(); ppInval(); try { (0, ENLACES.mantenerSrv)(); } catch (e) { console.error(e); } try { if (typeof ENLACES.chkInsignias === 'function' && !UI.bdPrev) (0, ENLACES.chkInsignias)(); } catch (e) { } (0, ENLACES.guardAdmin)(); (0, ENLACES.guardAcceso)();
+  syncFases(); ppInval(); try { if (!CALC.previo) (0, ENLACES.mantenerSrv)(); } catch (e) { console.error(e); } try { if (typeof ENLACES.chkInsignias === 'function' && !UI.bdPrev && !CALC.previo) (0, ENLACES.chkInsignias)(); } catch (e) { } (0, ENLACES.guardAdmin)(); (0, ENLACES.guardAcceso)();
   const v = Views[UI.view]; if (!v) return;
   const act = document.activeElement, key = act && act.dataset ? act.dataset.key : null, ss = act && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
   const keep = {}; $$('[data-keep]').forEach(e => keep[e.dataset.keep] = [e.scrollLeft, e.scrollTop]);

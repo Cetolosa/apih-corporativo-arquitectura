@@ -793,3 +793,6 @@ body{font:13px/1.45 var(--font)}
 @keyframes splash{to{transform:rotate(360deg)}}
 /* dashboard sin cálculos todavía: los bloques que dependen de ellos quedan en espera */
 .dgrid.pcalc .card>:not(header){opacity:.25;filter:grayscale(1);pointer-events:none}
+/* vista guardada: aviso mientras llega la actual */
+#app.previo::after{content:'Mostrando tu última vista · actualizando…';position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:60;background:#003E6B;color:#fff;font-size:12px;padding:6px 14px;border-radius:999px;pointer-events:none}
+#app.previo :is([data-chg],input,textarea,select){pointer-events:none}

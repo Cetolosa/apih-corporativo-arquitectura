@@ -367,7 +367,7 @@ function puedeEditarArea(a) { if (ctx().editaTodo) return true; const l = ctx().
 export const puedeEditarIni = i => !!i && (PERM.edit.has(i.id) ? PERM.edit.get(i.id) : puedeEditarArea(i.area));
 export const puedeVerAnalisis = () => APIH_CONFIG.analisis !== false && !!ctx().puedeVerAnalisis;
 export const puedeGobernar = () => !!ctx().gobierna;   // comités: agenda, acuerdos
-export const soloLectura = () => !PERM.ctx || !!ctx().soloLectura;
+export const soloLectura = () => !PERM.ctx || !!CALC.previo || !!ctx().soloLectura;
 export const areasPermitidas = () => ctx().areasVisibles || [];
 export const NO_PERM = (m) => toast(m || 'No tienes permiso para esta acción', 'err');
 
