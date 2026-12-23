@@ -11,6 +11,7 @@ import { construirSlideFicha_ } from './08d-generador-ficha.js';
 import { construirSlideFichaPropuesta_ } from './08d2-generador-ficha-detalle.js';
 import { construirSlideEstructuraPortafolio_, construirSlidePlanAccion_, construirSlidesBitacora_ } from './08e-generador-bitacora.js';
 import { construirSlidesLogros_ } from './08f-generador-pipeline.js';
+import { construirSlidesHojaRuta_ } from './08f3-generador-hoja-ruta.js';
 import { construirSlidesAlertasEstancamiento_, construirSlidesProximosHitos_ } from './08f2-generador-pipeline-alertas.js';
 /** Correr UNA VEZ desde el editor: crea la pestaña DecisionesPendientes si no existe. */
 
@@ -200,7 +201,9 @@ function calcularAvanceEsperado_(fechaInicioRaw, fechaFinRaw, hoy) {
      CATÁLOGO: cada clave llama a las funciones ORIGINALES, en el orden original
      ===================================================================== */
   const slideRef = () => ppt_nuevaSlide_();
+
   const GEN_ = {
+    hoja_ruta: x => construirSlidesHojaRuta_(x.areaObjetivo),
     portada: x => construirSlidePortada_(slideRef(), x.etiquetaArea, x.cicloStr),
     ejecutivo: x => construirSlideEjecutivo_(slideRef(), x.datos, x.baseline, x.mensaje, x.corteStr, x.fechaCiclo, x.areaObjetivo),
     bitacora: x => construirSlidesBitacora_(x.decArea, x.seg, x.comentarios, x.corteStr),

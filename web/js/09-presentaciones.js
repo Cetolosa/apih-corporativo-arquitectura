@@ -83,7 +83,7 @@ export const TEMA = {
 export const inc = o => !!o && o.inPres !== false;
 export const incT = (i, f) => !(i.incTxt && i.incTxt[f] === false);
 const CAT = {   // catálogo = las láminas del sistema original, en su orden original
-  portafolio: [['portada', 'Portada'], ['ejecutivo', 'Resumen ejecutivo'], ['bitacora', 'Bitácora · decisiones y compromisos'], ['logros', 'Movimientos del ciclo'], ['flujo_prj', 'Flujo de proyectos'], ['status_prj', 'Status proyectos'], ['flujo_prop', 'Flujo de propuestas'], ['status_prop', 'Status propuestas'], ['hitos', 'Próximos hitos'], ['alertas', 'Alertas de estancamiento'], ['fichas_prj', 'Fichas de proyecto'], ['fichas_prop', 'Fichas de propuesta'], ['estructura', 'Estructura del portafolio'], ['plan', 'Plan de acción'], ['anexo', 'Anexo']],
+  portafolio: [['portada', 'Portada'], ['ejecutivo', 'Resumen ejecutivo'], ['hoja_ruta', 'Iniciativas prioritarias'], ['bitacora', 'Bitácora · decisiones y compromisos'], ['logros', 'Movimientos del ciclo'], ['flujo_prj', 'Flujo de proyectos'], ['status_prj', 'Status proyectos'], ['flujo_prop', 'Flujo de propuestas'], ['status_prop', 'Status propuestas'], ['hitos', 'Próximos hitos'], ['alertas', 'Alertas de estancamiento'], ['fichas_prj', 'Fichas de proyecto'], ['fichas_prop', 'Fichas de propuesta'], ['estructura', 'Estructura del portafolio'], ['plan', 'Plan de acción'], ['anexo', 'Anexo']],
   proyecto: [['portada', 'Portada'], ['ficha', 'Ficha de proyecto'], ['hitos', 'Próximos hitos'], ['bitacora', 'Bitácora · decisiones y compromisos'], ['alertas', 'Alertas de estancamiento']],
   propuesta: [['portada', 'Portada'], ['ficha', 'Ficha de propuesta'], ['bitacora', 'Bitácora · decisiones y compromisos']]
 };
@@ -139,6 +139,7 @@ export const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.sli
 const itemOf = (c, id) => byId(id || c.cur || (c.proys || [])[0]);
 const NOTAS = {
   portada: 'Apertura. Portafolio de iniciativas TI de Operaciones.',
+  hoja_ruta: 'Iniciativas marcadas como prioritarias: foco TI, estatus y línea de tiempo.',
   ejecutivo: 'Mensaje principal del ciclo (editable) y lectura de proyectos y propuestas.', bitacora: 'Decisiones sin resolver y compromisos abiertos / cumplidos.',
   logros: 'Qué entró y qué salió del portafolio activo desde el corte anterior.', flujo_prj: 'Cantidad de proyectos por fase.', status_prj: 'Estado de cada proyecto por categoría: avance real vs. esperado.',
   flujo_prop: 'Cantidad de propuestas por fase.', status_prop: 'Estado de cada propuesta por categoría.', hitos: 'Calendario de próximos hitos.', alertas: 'Proyectos sin avance en 2 o más ciclos.',

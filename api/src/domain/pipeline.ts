@@ -137,6 +137,11 @@ export async function escribirFila(ctx: Ctx, lista: string, id: string, datos: s
   const privilegiado = ctx.interno || ctx.servicio || (await ctx.rol()) === 'admin';
   if (!jsonOk) throw new ApihError(`JSON inválido en ${lista}/${id}`, '22023');
   let jn: any = jnRaw;
+  /* apih_ruta_guarda: la hoja de ruta solo se cambia con su comando */
+  if ((lista === 'APIH_Proyectos' || lista === 'APIH_Propuestas') && !(ctx.interno || ctx.servicio) && isObj(jn)) {
+    const jo0: Obj = jd(anterior) ?? {};
+    for (const k of ['prioritaria', 'atencion', 'ruta']) if (jdist(jn[k], jo0[k])) throw new ApihError(`«${k}» se cambia desde la hoja de ruta`, '42501', k);
+  }
   const row: Row = { lista, id, datos: d, actualizado: ahora, modificado_por: email, area: anterior?.area ?? null, propietario: nuevo ? email : anterior!.propietario };
   if (!isObj(jn)) {
     if (!['APIH_Config', 'APIH_Roles'].includes(lista)) throw new ApihError(`se esperaba un objeto JSON en ${lista}/${id}`, '22023');

@@ -364,9 +364,9 @@ Acts.baserebase = d => { const i = byId(d.id); if (!i) return; confirmBox(`¿Ree
 /* ============================================================
    APIH · V21 · Modo de interfaz (Simple / Profesional) · por usuario (St.cfgU[usuario].ui)
    ============================================================ */
-export const NAV_SIMPLE = ['dashboard', 'cielo', 'proyectos', 'riesgos', 'decisiones', 'presentaciones', 'personas', 'miconfig', 'admin'];
+export const NAV_SIMPLE = ['dashboard', 'cielo', 'proyectos', 'hojaruta', 'riesgos', 'decisiones', 'presentaciones', 'personas', 'miconfig', 'admin'];
 export const COLS_SIMPLE = ['tipo', 'id', 'titulo', 'fase', 'avance', 'lider', 'rag'];
-export const NAV_GRP = { dashboard: 'Portafolio', cielo: 'Portafolio', portfolio: 'Portafolio', proyectos: 'Portafolio', propuestas: 'Portafolio', hitos: 'Portafolio', riesgos: 'Portafolio', roadmap: 'Portafolio', gantt: 'Portafolio', fases: 'Portafolio', capacidad: 'Portafolio',
+export const NAV_GRP = { dashboard: 'Portafolio', cielo: 'Portafolio', portfolio: 'Portafolio', proyectos: 'Portafolio', propuestas: 'Portafolio', hitos: 'Portafolio', riesgos: 'Portafolio', roadmap: 'Portafolio', hojaruta: 'Portafolio', gantt: 'Portafolio', fases: 'Portafolio', capacidad: 'Portafolio',
   comite: 'Gobierno', decisiones: 'Gobierno', compromisos: 'Gobierno', cambios: 'Gobierno', bitacora: 'Gobierno', calendario: 'Gobierno', personas: 'Personas y reportes', presentaciones: 'Personas y reportes',
   miconfig: 'Sistema', admin: 'Sistema', analisis: 'Sistema', proposito: 'Sistema' };
 export const modoUI = () => { if (!UI.uiOv) { try { UI.uiOv = localStorage.getItem('apih_modo') || 'simple'; } catch (e) { UI.uiOv = 'simple'; } } return UI.uiOv === 'pro' ? 'pro' : 'simple'; };   // U-21: el modo se recuerda en este navegador

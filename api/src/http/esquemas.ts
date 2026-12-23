@@ -55,6 +55,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_nota_guardar: C('p_id p_datos', 'p_datos'), apih_nota_estado: C('p_id p_estado'), apih_nota_visto: C('p_ids p_visto', 'p_ids'), apih_nota_eliminar: C('p_id'),
   apih_pres_evaluar: C('p_items p_reglas'), apih_pres_marcar: C('p_items', 'p_items'), apih_pres_aplicar_reglas: C('p_items p_reglas'),
   apih_aplicar_rag: C('p_id', 'p_id'), apih_accion_recuperacion: C('p_id', 'p_id'), apih_recordar_avance: C('p_id', 'p_id'), apih_avance_auto: C('p_id', 'p_id'),
+  apih_hoja_ruta_guardar: C('p_id p_datos', 'p_id p_datos'),
   apih_guardar_ajuste: C('p_clave p_valor', 'p_clave p_valor'), apih_ajustar_paso: C('p_k p_aj', 'p_k p_aj'), apih_guardar_tarea: C('p_tarea', 'p_tarea'), apih_tarea_estado: C('p_id p_accion', 'p_id p_accion'),
   apih_actualizacion_semanal: C('p_id p_datos p_sin_novedades', 'p_id'),
 };

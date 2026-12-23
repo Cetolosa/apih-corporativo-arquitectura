@@ -1,0 +1,23 @@
+/* 02b-hoja-ruta-datos — lo que comparten la pantalla «Hoja de ruta» y su lámina: niveles de atención, columnas y qué iniciativas entran. */
+import { St, esSB } from './01-nucleo.js';
+
+const ATENCION_DEF = [{ n: 'Urgencia actual', c: '#FCE4E8' }, { n: 'En seguimiento prioritario', c: '#FFE9B0' }];   // misma lista por defecto que apih_atenciones()
+export const atenciones = () => (St.cfg && Array.isArray(St.cfg.atencion) && St.cfg.atencion.length ? St.cfg.atencion : ATENCION_DEF);
+export const atencionDe = i => atenciones().find(a => a.n === i.atencion) || null;
+/* columnas de la lámina: clave, título, largo que cabe (recomendado; el servidor admite hasta 300) */
+export const HR_COLS = [['nombre', 'Proyecto', 40], ['desc', 'Descripción corta', 90], ['foco', 'Foco TI', 110], ['avance', 'Avance', 65], ['hito', 'Próximo hito', 65], ['riesgo', 'Riesgo', 65]];
+export const HR_ETAPAS = [['actual', 'En ejecución', '#0B3D6E', '#FFFFFF'], ['siguiente', 'Etapa siguiente', '#0F7C8C', '#FFFFFF'], ['diseno', 'Inicio y diseño', '#B4D4EC', '#0B2A4A'], ['hito', 'Puesta en marcha', '#C00000', '#FFFFFF']];
+export const rutaDe = i => { const r = (i && i.ruta) || {}; return { gen: r.gen || {}, fin: r.fin || {}, nuevo: r.nuevo || [], genFecha: r.genFecha || '' }; };
+export const hrVigente = i => !esSB(i) && !['Cancelado', 'Rechazada', 'Aprobada'].includes(i.estado);
+/* las marcadas, ordenadas por nivel de atención (las sin nivel al final) */
+export function hrLista() {
+  const orden = i => { const k = atenciones().findIndex(a => a.n === i.atencion); return k < 0 ? 99 : k; };
+  return St.ini.filter(i => i.prioritaria && hrVigente(i)).sort((a, b) => orden(a) - orden(b) || (a.id < b.id ? -1 : 1));
+}
+/* meses 'AAAA-MM' desde el mes de «ref» */
+export function hrMeses(ref, n = 7) {
+  let y = +ref.slice(0, 4), m = +ref.slice(5, 7); const out = [];
+  for (let k = 0; k < n; k++) { out.push(y + '-' + String(m).padStart(2, '0')); if (++m > 12) { m = 1; y++; } }
+  return out;
+}
+export const hrMesTx = ym => ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'][+ym.slice(5, 7) - 1] + ' ' + ym.slice(2, 4);
