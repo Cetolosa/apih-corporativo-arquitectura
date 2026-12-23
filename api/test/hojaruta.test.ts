@@ -20,6 +20,7 @@ describe('hoja de ruta', () => {
     await expect(g(ADMIN, { atencion: 'Otra' })).rejects.toThrow(/no válido/);
     await g(ADMIN, { generado: { foco: 'A', avance: '10%', barras: [{ t: 'Piloto', de: '2026-12', a: '2027-01', e: 'actual' }] } });
     expect([f().ruta.fin.foco, f().ruta.fin.avance, f().ruta.gen.foco, f().ruta.nuevo]).toEqual(['mío', '10%', 'A', ['foco']]);
+    await g(ADMIN, { final: { barras: [{ t: 'Discovery', de: '2026-12', a: '2027-01', e: 'inicio' }] } });
     await g(ADMIN, { usar: ['foco'] });
     expect([f().ruta.fin.foco, f().ruta.nuevo]).toEqual(['A', []]);
     await m.como(ADMIN, c => guardarIniciativa(c, 'PRJ-010', null, { titulo: 'Base 2', prioritaria: false, atencion: '', ruta: {} }));

@@ -59,7 +59,7 @@ export const TEMA = {
   },
   esBase() { return !Object.keys(this.cur.colores).length && this.cur.fuente === 'Arial' && this.cur.escala === 1 && this.cur.radio === 1; },
   el(e) {   // elemento del colector → copia con estilo aplicado (no muta el original)
-    if (this.esBase()) return e;
+    if (this.esBase() || e.fijo) return e;
     const r = Object.assign({}, e);
     if (e.fill) r.fill = this.c(e.fill);
     if (e.line) r.line = { c: this.c(e.line.c), w: e.line.w };
@@ -207,10 +207,12 @@ function geneHTML(g) {   // lámina del sistema original: elementos absolutos en
     let st = `left:${Q(e.x)};top:${Q(e.y)};width:${Q(e.w)};height:${Q(e.h)};`;
     if (e.fill) st += `background:${e.fill};`;
     if (e.line) st += `border:${Q(e.line.w)} solid ${e.line.c};`;
-    if (e.shape === 'ROUND') st += `border-radius:${Q(e.pill ? Math.min(e.w, e.h) / 2 : TEMA.radioPt(e))};`; else if (e.shape === 'ELLIPSE') st += 'border-radius:50%;'; else if (e.shape === 'RIGHT_ARROW') st += 'clip-path:polygon(0 25%,60% 25%,60% 0,100% 50%,60% 100%,60% 75%,0 75%);';
+    if (e.shape === 'ROUND') st += `border-radius:${Q(e.pill ? Math.min(e.w, e.h) / 2 : e.radio || TEMA.radioPt(e))};`; else if (e.shape === 'ELLIPSE') st += 'border-radius:50%;'; else if (e.shape === 'RIGHT_ARROW') st += 'clip-path:polygon(0 25%,60% 25%,60% 0,100% 50%,60% 100%,60% 75%,0 75%);';
     if (e.rot) st += `transform:rotate(${e.rot}deg);`;
     if (e.text !== '') st += `font-size:${Q(e.size)};color:${e.color};text-align:${AL[e.align] || 'left'};padding:${Q(3.6)} ${Q(7.2)};${e.bold ? 'font-weight:700;' : ''}${e.italic ? 'font-style:italic;' : ''}${e.anchor === 'ctr' ? 'display:flex;flex-direction:column;justify-content:center;' : ''}`;
-    return `<div class="g" style="${st}">${esc(e.text)}</div>`;
+    if (e.pad) st += `padding:${Q(e.pad[1])} ${Q(e.pad[2])} ${Q(e.pad[3])} ${Q(e.pad[0])};`;
+    const cuerpo = e.rich ? e.rich.map(p => `<div>${p.map(r => `<span style="font-size:${Q(r.s || e.size)};color:${r.c || e.color};${r.b ? 'font-weight:700;' : ''}${r.i ? 'font-style:italic;' : ''}">${esc(r.t)}</span>`).join('')}</div>`).join('') : esc(e.text);
+    return `<div class="g" style="${st}">${cuerpo}</div>`;
   }).join('')}</div>`;
 }
 export function slideHTML(s) {

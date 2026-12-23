@@ -628,9 +628,9 @@ body{font:13px/1.45 var(--font)}
   #app.rail .side:not(.nohov):hover .nav>span,#app.rail .side:not(.nohov):has(:focus-visible) .nav>span{opacity:1}
   #app.rail .side .nav em{position:absolute;left:24px;top:2px;min-width:16px;height:16px;padding:0 4px;font-size:11px;line-height:16px;opacity:1}
   #app.rail .side:not(.nohov):hover .nav em,#app.rail .side:not(.nohov):has(:focus-visible) .nav em{position:static;margin-left:auto;font-size:inherit;height:auto;line-height:inherit;padding:inherit}
-  #app.rail .side-f .side-logo{display:none}#app.rail .side-f{padding:12px 4px}#app.rail #sideSync{font-size:0;line-height:0}#app.rail #sideSync .dot-ok{margin:0 0 0 14px}
+  #app.rail .side-f .side-logo{display:none}#app.rail .side-f{padding:12px 4px}#app.rail #sideSync{font-size:0;line-height:0}#app.rail #sideSync small,#app.rail #sideSync br{display:none}#app.rail #sideSync .dot-s{margin:0 0 0 14px}
   #app.rail .side:not(.nohov):hover .side-f .side-logo,#app.rail .side:not(.nohov):has(:focus-visible) .side-f .side-logo{display:block}
-  #app.rail .side:not(.nohov):hover #sideSync,#app.rail .side:not(.nohov):has(:focus-visible) #sideSync{font-size:11px;line-height:normal}#app.rail .side:not(.nohov):hover #sideSync .dot-ok{margin:0 4px 0 0}
+  #app.rail .side:not(.nohov):hover #sideSync,#app.rail .side:not(.nohov):has(:focus-visible) #sideSync{font-size:11px;line-height:normal}#app.rail .side:not(.nohov):hover #sideSync .dot-s,#app.rail .side:not(.nohov):has(:focus-visible) #sideSync .dot-s{margin:0 4px 0 0}#app.rail .side:not(.nohov):hover #sideSync small,#app.rail .side:not(.nohov):has(:focus-visible) #sideSync small,#app.rail .side:not(.nohov):hover #sideSync br,#app.rail .side:not(.nohov):has(:focus-visible) #sideSync br{display:inline}
 }
 @media (min-width:981px) and (max-width:1280px){#app.rail{grid-template-columns:60px minmax(0,1fr) 340px}#app.rail.nopanel{grid-template-columns:60px minmax(0,1fr)}}
 @media (max-width:980px){.rail-t{display:none}}

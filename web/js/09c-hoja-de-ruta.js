@@ -44,7 +44,7 @@ export function hrInstrucciones(lista) {
     '', 'Columnas (respeta el largo máximo de cada una, en español, frases cortas y concretas):',
     '- nombre: nombre corto de la iniciativa (máx. 40).', '- desc: qué hace, en una frase (máx. 90).', '- foco: qué debe hacer TI ahora (máx. 110).',
     '- avance: avance verificable, con fecha de corte si la hay (máx. 65).', '- hito: próximo o próximos hitos con su fecha (máx. 65).', '- riesgo: principal riesgo o bloqueo (máx. 65).',
-    '- barras: línea de tiempo, hasta 6 tramos {t, de, a, e}. «t» texto muy corto; «de» y «a» meses AAAA-MM; «e» es actual (en ejecución), siguiente (etapa siguiente), diseno (inicio y diseño) o hito (puesta en marcha).',
+    '- barras: línea de tiempo, hasta 6 tramos {t, de, a, e}. «t» texto muy corto; «de» y «a» meses AAAA-MM; «e» es actual (en ejecución), siguiente (etapa siguiente), inicio (inicio o discovery), diseno (diseño y construcción) o hito (puesta en marcha).',
     '', 'Reglas: usa solo los datos entregados; no inventes cifras ni fechas. Si falta un dato escribe «[Por completar]». No incluyas montos.',
     'Responde SOLO con un JSON con esta forma, conservando cada «id»:', JSON.stringify(ejemplo),
     '', 'Fecha de hoy: ' + hoy(), 'Datos:', JSON.stringify(lista.map(datosDe), null, 1)].join('\n');

@@ -1,4 +1,6 @@
-/* 08f3-generador-hoja-ruta — lámina «Iniciativas prioritarias»: Proyecto · Foco TI · Estatus · línea de tiempo de 7 meses. */
+/* 08f3-generador-hoja-ruta — lámina «Iniciativas prioritarias»: Proyecto · Foco TI · Estatus · línea de tiempo de 7 meses.
+   Medidas, letras y colores calcan la lámina original (960 × 540) llevada al lienzo de 720 × 405. Sus elementos van «fijos»:
+   el tema de presentaciones no los recolorea. */
 import { ENLACES } from './00-registro.js';
 import { _nrm, hoy, miUsuario } from './01-nucleo.js';
 import { HR_ETAPAS, atencionDe, atenciones, hrLista, hrMeses, hrMesTx, rutaDe } from './02b-hoja-ruta-datos.js';
@@ -6,8 +8,25 @@ import { PRES_MIO } from './07-gobierno.js';
 import { ppt_nuevaSlide_ } from './08a-generador-motor.js';
 import { ppt_fondo_, ppt_rect_, ppt_texto_ } from './08b-generador-primitivas.js';
 
-const NAVY = '#003B6B', TINTA = '#16161A', GRIS = '#666A72', LINEA = '#D9DADD';
-const X0 = 16, ANCHO = 688, W1 = 128, W2 = 118, W3 = 170, WT = ANCHO - W1 - W2 - W3, XT = X0 + W1 + W2 + W3, Y0 = 58, ALTO_CAB = 20, POR_LAMINA = 7;
+const NAVY = '#003E6B', TINTA = '#333F48', TENUE = '#8A96A0', LINEA = '#D5DBE1', BLANCO = '#FFFFFF';
+const X0 = 25.5, W1 = 116.25, W2 = 124.5, W3 = 192, WM = 33.75, ANCHO = W1 + W2 + W3 + 7 * WM, XT = X0 + W1 + W2 + W3;
+const Y0 = 45.75, CAB = 24, FILA = 43.5, POR_LAMINA = 7, Y_LEYENDA = 381;
+
+const rect = (s, x, y, w, h, color, radio) => { const el = ppt_rect_(s, x, y, w, h, color, !!radio)._el; el.fijo = true; if (radio) el.radio = radio; };
+/* caja de texto; «rich» = párrafos de tramos {t, b, i, c, s}; «pad» = margen interior [izq, arriba, der, abajo] */
+function caja(s, x, y, w, h, rich, { tam = 7, alinear, medio = true, pad = [0, 0, 0, 0] } = {}) {
+  const plano = rich.map(p => p.map(r => r.t).join('')).join('\n');
+  const el = ppt_texto_(s, plano, x, y, w, h, { tam, color: TINTA, alinear, medio, altoFijo: true })._el;
+  Object.assign(el, { rich, pad, fijo: true });
+}
+const lineas = (t, ancho, tam, factor = 0.47) => String(t).split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length * tam * factor / ancho)), 0);
+/* el mayor tamaño (desde «max», sin bajar de «min») con el que los textos caben en el alto */
+function ajustar(textos, ancho, alto, max, min) {
+  let t = max;
+  while (t > min && textos.reduce((n, x) => n + lineas(x, ancho, t), 0) * t * 1.16 > alto) t -= 0.25;
+  return t;
+}
+const corta = (t, max) => (t.length > max ? t.slice(0, Math.max(3, max - 1)) + '…' : t);
 
 /* tramos que caen en la ventana, repartidos en carriles para que no se monten */
 function carriles(barras, meses) {
@@ -21,39 +40,59 @@ function carriles(barras, meses) {
   return L.slice(0, 4);
 }
 
+function cabecera(s, meses, titulo) {
+  caja(s, X0, 5, 480, 30, [[{ t: titulo, b: true, c: NAVY, s: 19.5 }]], { tam: 19.5 });
+  rect(s, X0, Y0, ANCHO, CAB, NAVY);
+  const th = (t, x, w, s2, al) => caja(s, x, Y0, w, CAB, [[{ t, b: true, c: BLANCO }]], { tam: s2, alinear: al, pad: al ? [0, 0, 0, 0] : [7, 0, 2, 0] });
+  th('Proyecto', X0, W1, 9); th('Foco TI', X0 + W1, W2, 9); th('Estatus', X0 + W1 + W2, W3, 9);
+  meses.forEach((m, k) => th(hrMesTx(m), XT + k * WM, WM, 7.5, 'ctr'));
+}
+
+function leyenda(s) {
+  let x = X0;
+  atenciones().forEach(a => {
+    const w = 14 + a.n.length * 4.6;
+    rect(s, x, Y_LEYENDA + 2, 10.5, 9, a.c);
+    caja(s, x + 15, Y_LEYENDA, w, 13.5, [[{ t: a.n, c: TINTA }]], { tam: 8.25 });
+    x += Math.max(120, w + 40);
+  });
+}
+
+function fila(s, ini, y, meses) {
+  const f = rutaDe(ini).fin, at = atencionDe(ini), H = FILA - 0.75;
+  if (at) rect(s, X0, y, ANCHO, H, at.c);
+  rect(s, X0, y + H, ANCHO, 0.75, LINEA);
+  const nombre = f.nombre || ini.titulo, desc = f.desc || '';
+  let tn = 10.5; while (tn > 8.5 && lineas(nombre, W1 - 12, tn, 0.6) > 1) tn -= 0.25;
+  const td = ajustar(desc ? [desc] : [], W1 - 14, H - 4 - lineas(nombre, W1 - 14, tn, 0.56) * tn * 1.16, 7.1, 5.5);
+  caja(s, X0, y, W1, H, [[{ t: nombre, b: true, c: NAVY, s: tn }], ...(desc ? [[{ t: desc, c: TINTA, s: td }]] : [])], { tam: td, pad: [7, 1, 5, 1] });
+  const foco = f.foco || '[Por definir]';
+  caja(s, X0 + W1, y, W2, H, [[{ t: foco, c: TINTA }]], { tam: ajustar([foco], W2 - 11, H - 4, 7.1, 5.5), pad: [6, 1, 5, 1] });
+  const campos = [['Avance', f.avance], ['Próximo hito', f.hito], ['Riesgo', f.riesgo]];
+  caja(s, X0 + W1 + W2, y, W3, H, campos.map(([k, v]) => [{ t: k + ': ', b: true, c: NAVY }, v ? { t: v, c: TINTA } : { t: '[Por completar]', i: true, c: TENUE }]),
+    { tam: ajustar(campos.map(([k, v]) => k + ': ' + (v || '[Por completar]')), W3 - 10, H - 3, 6.75, 5.25), pad: [6, 0, 4, 0] });
+  const L = carriles(f.barras, meses), h = L.length ? Math.min(21.75, (H - 4) / L.length) : 0, top = y + (H - h * L.length) / 2;
+  L.forEach((c, k) => c.forEach(({ i, j, b }) => {
+    const [, , color, texto] = HR_ETAPAS.find(e => e[0] === b.e) || HR_ETAPAS[0];
+    const bx = XT + i * WM + 0.75, bw = (j - i + 1) * WM - 2.25, bh = h - (L.length > 1 ? 1.5 : 0), centrado = bw < 50;
+    const ancho = centrado ? bw - 1 : bw - 8, renglones = bh >= 15 && !centrado ? 2 : 1;
+    let t = Math.min(6.75, bh - 2);
+    while (t > 5 && lineas(b.t, ancho, t, 0.56) > renglones) t -= 0.25;
+    rect(s, bx, top + k * h, bw, bh, color, 3);
+    caja(s, bx, top + k * h, bw, bh, [[{ t: corta(b.t, Math.floor(ancho / (t * 0.55)) * renglones + 1), b: true, c: texto }]],
+      { tam: t, alinear: centrado ? 'ctr' : undefined, pad: centrado ? [0, 0, 0, 0] : [6, 0, 2, 0] });
+  }));
+}
+
 export function construirSlidesHojaRuta_(areaObjetivo) {
   const todas = hrLista().filter(i => (!areaObjetivo || String(i.area || '').split(',').map(x => x.trim()).includes(areaObjetivo))
     && (!PRES_MIO || _nrm(i.lider) === _nrm(miUsuario())) && (typeof ENLACES.areaVisible !== 'function' || (0, ENLACES.areaVisible)(i.area)));
-  const meses = hrMeses(hoy()), paginas = Math.ceil(todas.length / POR_LAMINA), wm = WT / meses.length;
+  const meses = hrMeses(hoy()), paginas = Math.ceil(todas.length / POR_LAMINA);
   for (let p = 0; p < paginas; p++) {
-    const s = ppt_nuevaSlide_(), filas = todas.slice(p * POR_LAMINA, (p + 1) * POR_LAMINA);
-    ppt_fondo_(s, '#FFFFFF');
-    ppt_texto_(s, 'Iniciativas prioritarias' + (paginas > 1 ? ' (' + (p + 1) + '/' + paginas + ')' : ''), X0 - 6, 14, 360, 28, { tam: 18, negrita: true, color: NAVY });
-    let lx = X0 + ANCHO;
-    atenciones().slice().reverse().forEach(a => {
-      const w = 22 + a.n.length * 4.2; lx -= w + 6;
-      ppt_rect_(s, lx, 25, 8, 8, a.c);
-      ppt_texto_(s, a.n, lx + 8, 21, w, 16, { tam: 7, color: GRIS });
-    });
-    ppt_rect_(s, X0, Y0, ANCHO, ALTO_CAB, NAVY);
-    [['Proyecto', X0, W1], ['Foco TI', X0 + W1, W2], ['Estatus', X0 + W1 + W2, W3]].forEach(([t, x, w]) => ppt_texto_(s, t, x, Y0 + 2, w, 16, { tam: 8, negrita: true, color: '#FFFFFF' }));
-    meses.forEach((m, k) => ppt_texto_(s, hrMesTx(m), XT + k * wm, Y0 + 2, wm, 16, { tam: 7, negrita: true, color: '#FFFFFF', alinear: 'ctr' }));
-    const alto = Math.min(46, (405 - 8 - Y0 - ALTO_CAB) / filas.length);
-    filas.forEach((ini, n) => {
-      const y = Y0 + ALTO_CAB + n * alto, f = rutaDe(ini).fin, at = atencionDe(ini);
-      if (at) ppt_rect_(s, X0, y, W1 + W2 + W3, alto - 1, at.c);
-      ppt_rect_(s, X0, y + alto - 1, ANCHO, 0.75, LINEA);
-      ppt_texto_(s, f.nombre || ini.titulo, X0, y + 1, W1, 14, { tam: 7.5, negrita: true, color: TINTA, altoFijo: true });
-      ppt_texto_(s, f.desc || ' ', X0, y + 11, W1, alto - 13, { tam: 6, color: GRIS, altoFijo: true });
-      ppt_texto_(s, f.foco || '[Por definir]', X0 + W1, y + 1, W2, alto - 3, { tam: 6.5, color: TINTA, altoFijo: true });
-      ppt_texto_(s, ['Avance: ' + (f.avance || '[Por completar]'), 'Próximo hito: ' + (f.hito || '[Por completar]'), 'Riesgo: ' + (f.riesgo || '[Por completar]')].join('\n'), X0 + W1 + W2, y + 1, W3, alto - 3, { tam: 6.5, color: TINTA, altoFijo: true });
-      meses.forEach((m, k) => ppt_rect_(s, XT + k * wm, y, 0.5, alto - 1, LINEA));
-      const L = carriles(f.barras, meses), h = L.length ? Math.min(13, (alto - 5) / L.length) : 0, top = y + (alto - 1 - h * L.length) / 2;
-      L.forEach((c, k) => c.forEach(({ i, j, b }) => {
-        const [, , color, texto] = HR_ETAPAS.find(e => e[0] === b.e) || HR_ETAPAS[0], bx = XT + i * wm + 1, bw = (j - i + 1) * wm - 2;
-        ppt_rect_(s, bx, top + k * h + 0.5, bw, h - 1, color, true);
-        ppt_texto_(s, b.t.length > bw / 3 ? b.t.slice(0, Math.max(3, Math.floor(bw / 3) - 1)) + '…' : b.t, bx - 4, top + k * h, bw + 8, h, { tam: Math.min(6, h - 3), color: texto, alinear: 'ctr', medio: true, altoFijo: true });
-      }));
-    });
+    const s = ppt_nuevaSlide_();
+    ppt_fondo_(s, BLANCO);
+    cabecera(s, meses, 'Iniciativas prioritarias' + (paginas > 1 ? ' (' + (p + 1) + '/' + paginas + ')' : ''));
+    todas.slice(p * POR_LAMINA, (p + 1) * POR_LAMINA).forEach((ini, n) => fila(s, ini, Y0 + CAB + n * FILA, meses));
+    leyenda(s);
   }
 }

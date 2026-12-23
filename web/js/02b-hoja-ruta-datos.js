@@ -6,7 +6,8 @@ export const atenciones = () => (St.cfg && Array.isArray(St.cfg.atencion) && St.
 export const atencionDe = i => atenciones().find(a => a.n === i.atencion) || null;
 /* columnas de la lámina: clave, título, largo que cabe (recomendado; el servidor admite hasta 300) */
 export const HR_COLS = [['nombre', 'Proyecto', 40], ['desc', 'Descripción corta', 90], ['foco', 'Foco TI', 110], ['avance', 'Avance', 65], ['hito', 'Próximo hito', 65], ['riesgo', 'Riesgo', 65]];
-export const HR_ETAPAS = [['actual', 'En ejecución', '#0B3D6E', '#FFFFFF'], ['siguiente', 'Etapa siguiente', '#0F7C8C', '#FFFFFF'], ['diseno', 'Inicio y diseño', '#B4D4EC', '#0B2A4A'], ['hito', 'Puesta en marcha', '#C00000', '#FFFFFF']];
+export const HR_ETAPAS = [['actual', 'En ejecución', '#003E6B', '#FFFFFF'], ['siguiente', 'Etapa siguiente', '#007E87', '#FFFFFF'], ['inicio', 'Inicio / discovery', '#9CCBEB', '#003E6B'],
+  ['diseno', 'Diseño y construcción', '#41B6E6', '#003E6B'], ['hito', 'Puesta en marcha', '#EB0029', '#FFFFFF']];
 export const rutaDe = i => { const r = (i && i.ruta) || {}; return { gen: r.gen || {}, fin: r.fin || {}, nuevo: r.nuevo || [], genFecha: r.genFecha || '' }; };
 export const hrVigente = i => !esSB(i) && !['Cancelado', 'Rechazada', 'Aprobada'].includes(i.estado);
 /* las marcadas, ordenadas por nivel de atención (las sin nivel al final) */
