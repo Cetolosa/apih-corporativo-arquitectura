@@ -25,6 +25,8 @@ const PROPIOS = {
 };
 /* Funciones del Prototipo que las políticas de acceso (RLS) y las vistas necesitan ejecutar como la persona; no son comandos */
 const AUXILIARES_SQL = ['apih_compuertas', 'apih_compuertas_aprobar', 'apih_faltan_aprobar', 'apih_faltan_transicion', 'apih_g', 'apih_hoy', 'apih_umbral'];
+/* Lectura agrupada propia del transporte Supabase (no es regla de negocio): el Corporativo lee por su API */
+const SOLO_TRANSPORTE = ['apih_arranque'];
 
 /* Despliegue (Cetolosa/APIH, datos reales de Sistemas BISE): copia exacta del Prototipo Arquitectura en SPA, pruebas y servidor.
    Solo difieren apih-config.js, la línea connect-src de la CSP y lo que no es aplicación (README, workflows, tools propios). */
@@ -155,7 +157,7 @@ for (const [n, args] of Object.entries(corp)) {
   if (!expuestas.has(n)) { mal(`comando ${n}: existe en el Corporativo y no en el Prototipo`); continue; }
   if (JSON.stringify(firmas[n]) !== JSON.stringify(args)) mal(`comando ${n}: argumentos distintos (Prototipo: ${firmas[n]?.join(', ')} · Corporativo: ${args.join(', ')})`);
 }
-for (const n of expuestas) if (!corp[n] && !AUXILIARES_SQL.includes(n)) mal(`comando ${n}: existe en el Prototipo y no en el Corporativo`);
+for (const n of expuestas) if (!corp[n] && !AUXILIARES_SQL.includes(n) && !SOLO_TRANSPORTE.includes(n)) mal(`comando ${n}: existe en el Prototipo y no en el Corporativo`);
 
 if (fallas.length) { console.log(fallas.map(f => 'FALLA ' + f).join('\n') + `\nparidad: ${fallas.length} diferencia(s)`); process.exit(1); }
 console.log(`OK    paridad Prototipo ↔ Corporativo (js, css, index.html, ${lp.length} pruebas e2e, ${Object.keys(corp).length} comandos)`);
