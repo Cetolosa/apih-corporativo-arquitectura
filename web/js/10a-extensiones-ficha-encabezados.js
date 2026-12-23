@@ -460,6 +460,8 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
   };
   const cielo2 = Views.cielo.render;   // mientras no llegan los tenedores, se muestra «cargando» y no una cocina vacía
   Views.cielo.render = function () { return CALC.pend ? V.skeleton() : cielo2.apply(this, arguments); };
+  /* las demás pantallas dependen de los cálculos: hasta que lleguen, «cargando» */
+  Object.keys(Views).filter(k => k !== 'dashboard').forEach(k => { const r = Views[k].render; Views[k].render = function () { return CALC.pendCalc ? V.skeleton() : r.apply(this, arguments); }; });
   const fitMain1 = fitMain;
   ENLACES.fitMain = function () { const r = fitMain1.apply(this, arguments); const m = document.getElementById('v22-mes'); if (m) m.classList.remove('fit'); return r; };
 

@@ -791,3 +791,5 @@ body{font:13px/1.45 var(--font)}
 .splash img{height:30px}.splash b{font-size:24px}.splash small{font-size:12px;color:#5B6B7A}
 .splash i{width:28px;height:28px;margin-top:14px;border-radius:50%;border:3px solid #D5DBE1;border-top-color:#EB0029;animation:splash .8s linear infinite}
 @keyframes splash{to{transform:rotate(360deg)}}
+/* dashboard sin cálculos todavía: los bloques que dependen de ellos quedan en espera */
+.dgrid.pcalc .card>:not(header){opacity:.25;filter:grayscale(1);pointer-events:none}
