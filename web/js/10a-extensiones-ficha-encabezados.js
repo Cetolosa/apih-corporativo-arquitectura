@@ -458,6 +458,8 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     if ((f.tab || 'sem') !== 'sem' || !cieloOn()) return out;
     return out + misionesMes(miUsuario());
   };
+  const cielo2 = Views.cielo.render;   // mientras no llegan los tenedores, se muestra «cargando» y no una cocina vacía
+  Views.cielo.render = function () { return CALC.pend ? V.skeleton() : cielo2.apply(this, arguments); };
   const fitMain1 = fitMain;
   ENLACES.fitMain = function () { const r = fitMain1.apply(this, arguments); const m = document.getElementById('v22-mes'); if (m) m.classList.remove('fit'); return r; };
 

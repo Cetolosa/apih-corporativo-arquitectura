@@ -89,7 +89,7 @@ export function insignias() {
 export const asignar_insignias = v => (insignias = v);
 const insigniasSet = me => new Set(insignias(me).filter(x => x.ok).map(x => x.k));
 export function chkInsignias() {   // aviso al ganar una insignia nueva (la primera lectura es silenciosa)
-  if (!cieloOn()) return; const me = miUsuario();
+  if (!cieloOn() || CALC.pend) return; const me = miUsuario();
   const now = insigniasSet(me);
   if (UI.bdSt !== St || UI.bdMe !== me || !UI.bdPrev) { UI.bdSt = St; UI.bdMe = me; UI.bdPrev = now; return; }
   const nuevas = [...now].filter(k => !UI.bdPrev.has(k)); UI.bdPrev = now;

@@ -194,8 +194,9 @@ export const DataService = {
     this.svc = newSvc();
     this.setStatus({ state: 'syncing', msg: 'Conectando con ' + backendName() + '…', err: '' });
     try {
-      const t0 = performance.now(), S = await this.loadRemote();
-      this.st.msLoad = Math.round(performance.now() - t0); this.fullAt = Date.now(); if (this.svc.stamp) { try { this.stampV = await this.svc.stamp(); } catch (e) { } }
+      if (this.svc.stamp) this.svc.stamp().then(s => this.stampV = s).catch(() => { });   // se toma antes de leer y no retrasa el arranque
+      const t0 = performance.now(), S = await this.loadRemote(true);
+      this.st.msLoad = Math.round(performance.now() - t0); this.fullAt = Date.now();
       this.snap = this.snapshot(S); this.dirty = false; this.tries = 0;
       if (S.empty) { ['cfg'].forEach(k => this.snap.settings.delete(k)); this.dirty = true; setTimeout(() => this.commit(), 600); }   // base vacía: se guardan usuarios y parámetros iniciales
       this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), pending: 0 });
@@ -207,14 +208,19 @@ export const DataService = {
       return this.fallback(e.message);
     }
   },
-  async loadRemote() {
+  /* diferir (solo al arrancar): la pantalla se pinta sin esperar Mi cocina ni los pendientes; llegan después por completar() */
+  async loadRemote(diferir) {
     const v = this.svc; v.edit = new Map();
-    const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; })]);
-    const df = await v.rpc('apih_defaults', {}).catch(() => ({}));   // valores por defecto de los parámetros de negocio: del servidor
+    const tardios = Promise.all([v.rpc('apih_cielo', {}).catch(() => null), v.rpc('apih_trabajo', {}).catch(() => null)]);
+    const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
+      v.rpc('apih_defaults', {}).catch(() => ({})),   // valores por defecto de los parámetros de negocio: del servidor
+      v.contexto(), v.personas(), v.calculos()]);
     const cfg = Object.assign(defaultCfg(), df, set.cfg || {});
     LOCAL_CFG.forEach(k => { cfg[k] = (St && St.cfg && St.cfg[k]) || defaultCfg()[k]; });
-    const [ctx, personas, calc, cielo, tr] = await Promise.all([v.contexto(), v.personas(), v.calculos(), v.rpc('apih_cielo', {}).catch(() => null), v.rpc('apih_trabajo', {}).catch(() => null)]);
-    Object.assign(CALC, { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null }, calc, { cielo }, tr || {});   // valores calculados: del servidor
+    const listos = diferir ? null : await tardios, turno = this.turno = (this.turno || 0) + 1;
+    Object.assign(CALC, { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null, pend: !listos }, calc);   // valores calculados: del servidor
+    if (listos) Object.assign(CALC, { cielo: listos[0] }, listos[1] || {});
+    else tardios.then(r => setTimeout(() => this.completar(r, turno), 0));
     if (!ctx) {   // cuenta creada pero sin rol: queda pendiente hasta que Administra la habilite
       const a = await v.rpc('apih_solicitar_acceso', { p_nombre: null }).catch(() => null);
       PantallaAcceso.espera(a && a.estado === 'inactivo' ? 'inactivo' : 'pendiente', a && a.email);
@@ -226,6 +232,11 @@ export const DataService = {
     let S = { v: 3, cfg, ini, hitos, riesgos, decisiones, comites, bitacora, compromisos: compromisos || [], cambios: cambios || [], notas: notas || [], documentos: docs || [], pres: set.pres || [], ptpl: set.ptpl || [], ptema: set.ptema || {}, psnap: Object.fromEntries(Object.keys(set).filter(k => k.startsWith('psnap:')).map(k => [k.slice(6), set[k]])), usuarios: personas, eventos: set.eventos || [], cfgU: set.cfgU || {}, seq: set.seq || {} };
     S.empty = !ini.length && !hitos.length && !riesgos.length;
     return S;
+  },
+  completar([cielo, tr], turno) {
+    if (this.turno !== turno) return;   // una lectura posterior ya trajo todo
+    Object.assign(CALC, { cielo, pend: false }, tr || {});
+    if (this.svc && typeof ENLACES.render === 'function') (0, ENLACES.render)();
   },
   /* firma por registro = JSON del registro (sirve para saber si algo cambió en el servidor) */
   snapshot(S) {
