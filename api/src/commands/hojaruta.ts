@@ -29,7 +29,7 @@ function campos(p: any, origen: string): Obj {
         const t = isObj(b) && typeof b.t === 'string' ? b.t : '';
         if (t.trim() === '' || largo(t) > 80) err('cada tramo necesita un texto de hasta 80 caracteres', k);
         if (!MES.test(String(b.de ?? '')) || !MES.test(String(b.a ?? '')) || String(b.a) < String(b.de)) err('cada tramo necesita meses «de» y «a» (AAAA-MM), en orden', k);
-        if (!['actual', 'siguiente', 'diseno', 'hito'].includes(String(b.e ?? ''))) err('el tipo de tramo es actual, siguiente, diseno o hito', k);
+        if (!['actual', 'siguiente', 'inicio', 'diseno', 'hito'].includes(String(b.e ?? ''))) err('el tipo de tramo es actual, siguiente, inicio, diseno o hito', k);
         return { t: t.trim(), de: b.de, a: b.a, e: b.e };
       });
     }
