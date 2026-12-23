@@ -29,6 +29,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   if (process.env.CAPTURA) await p.screenshot({ path: process.env.CAPTURA + '_previa.png' });
   soltar(); await listo(p); e = await estado(p); r.luegoActual = !e.clase && !e.ro && e.n === n;
 
+  await p.waitForTimeout(1500); const orden = p.pide.filter(x => /apih_(trabajo|mantener)/.test(x)); r.mantenerAlFinal = orden[0] === 'apih_trabajo';
   await p.unroute('**/rpc/apih_arranque'); await p.waitForTimeout(800);
   await p.evaluate(() => DataService.olvidar()); await retener(p); e = await estado(p); r.cerrarBorra = !e.previo && e.n === 0; soltar(); await listo(p);
 

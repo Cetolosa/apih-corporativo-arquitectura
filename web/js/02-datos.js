@@ -253,7 +253,7 @@ export const DataService = {
     LOCAL_CFG.forEach(k => { cfg[k] = (St && St.cfg && St.cfg[k]) || defaultCfg()[k]; });
     const listos = diferir ? null : await yaTardios, turno = this.turno = (this.turno || 0) + 1;
     // viniendo de la vista guardada, sus valores calculados se mantienen a la vista hasta que lleguen los nuevos
-    Object.assign(CALC, CALC.previo ? { pend: false, pendCalc: false, previo: false } : { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null, pend: !listos, pendCalc: !!diferir }, calc || {});   // valores calculados: del servidor
+    Object.assign(CALC, CALC.previo ? { pend: false, pendCalc: false, previo: false, viejo: true } : { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null, viejo: false, pend: !listos, pendCalc: !!diferir }, calc || {});   // valores calculados: del servidor
     if (listos) Object.assign(CALC, { cielo: listos[0] }, listos[1] || {});
     else setTimeout(() => this.completar(tardios, turno).catch(e => (0, ENLACES.toast)('No se pudieron calcular los indicadores: recarga la página', 'err')), 0);
     if (!ctx) {   // cuenta creada pero sin rol: queda pendiente hasta que Administra la habilite
@@ -276,7 +276,7 @@ export const DataService = {
     Object.assign(CALC, calc, { pendCalc: false }); pintar();
     const [cielo, tr] = await tardios();
     if (this.turno !== turno) return;
-    Object.assign(CALC, { cielo, pend: false }, tr || {}); pintar(); this.guardarVista();
+    Object.assign(CALC, { cielo, pend: false, viejo: false }, tr || {}); pintar(); this.guardarVista();
   },
   /* firma por registro = JSON del registro (sirve para saber si algo cambió en el servidor) */
   snapshot(S) {

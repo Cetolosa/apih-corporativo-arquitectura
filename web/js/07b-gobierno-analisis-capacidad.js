@@ -123,7 +123,7 @@ function celebrarMichelin(i) {
 }
 /* Mantenimiento: el servidor marca las decisiones escaladas y otorga las estrellas Michelin nuevas (nunca quita). Aquí solo se pide y se celebra. */
 async function mantenerSrv() {
-  if (!St || !St.ini || !DataService.svc || CALC.pend || UI.mantBusy || (UI.mantTs && Date.now() - UI.mantTs < 20000)) return;   // sin servidor (modo demo) no hay mantenimiento
+  if (!St || !St.ini || !DataService.svc || CALC.pend || CALC.viejo || UI.mantBusy || (UI.mantTs && Date.now() - UI.mantTs < 20000)) return;   // sin servidor (modo demo) no hay mantenimiento
   UI.mantBusy = true; UI.mantTs = Date.now();
   try {
     const boot = !UI.msBoot; UI.msBoot = true;
