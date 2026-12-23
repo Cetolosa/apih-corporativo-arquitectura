@@ -9,6 +9,7 @@ import { cut } from './06b-administracion-herramientas.js';
 import { NIV, actSemana, cieloOn, cieloPersona, cocFit, hoyW, insignias, modoUI, proyActivos, proyFoco, starsOf, starsRow } from './07-gobierno.js';
 import { NO_PERM, areaVisible, areasDe, esAdministra, puedeEditarIni, puedeGobernar, puedeVerAnalisis, rolActual, soloLectura } from './07b-gobierno-analisis-capacidad.js';
 import { presLayout } from './09-presentaciones.js';
+import { hrBarraFicha } from './09c-hoja-de-ruta.js';
 import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen, histHTML, lsGet, lsSet, panoFicha, parsePanel, primaria, secCam, secCom, secDec, secHitos, secInt, secNota, secRiesgos, sr, sra } from './10-extensiones.js';
 
   const secAct = (k, i) => {
@@ -60,7 +61,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
       }
       return `<section class="fl-s ${wide ? 'wide' : ''} ${ab ? '' : 'col'} ${oc ? 'fl-hid' : ''}" data-k="${k}" id="fl-${k}"><header class="fl-h"><button class="fl-t" data-act="flcol" data-k="${k}" aria-expanded="${ab}"><span class="chv">${icon('chevd', 14)}</span>${icon(ic, 16)}<span>${esc(t)}</span>${n != null ? `<em>${n}</em>` : ''}</button>${hx}<span class="fl-sa">${secAct(k, i)}</span><button class="icon-btn sm" data-act="fleye" data-k="${k}" title="Ocultar esta sección" aria-label="Ocultar ${esc(t)}">${icon('eye', 15)}</button></header><div class="fl-b">${html}</div>${fx}</section>`;
     }).join('');
-    return mkHead() + panoFicha(i) + bar + `<div class="fl-grid fl-list">${grid}</div>`;
+    return mkHead() + hrBarraFicha(i) + panoFicha(i) + bar + `<div class="fl-grid fl-list">${grid}</div>`;
   }
   Views.ficha = {
     render() {

@@ -250,3 +250,20 @@
 
 /* Foco de Mi cocina activo: el botón lo dice con color y peso */
 button.btn.foco-on{border-color:var(--pri);color:var(--pri);font-weight:600;box-shadow:inset 0 0 0 1px var(--pri)}
+
+/* Hoja de ruta iniciativas prioritarias */
+.hr-barra{display:flex;flex-wrap:wrap;align-items:center;gap:16px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:8px 12px;margin-bottom:12px;font-size:13px}
+.hr-barra .btn{margin-left:auto}.hr-at{display:flex;align-items:center;gap:8px}.hr-at select{height:28px}
+.hr-wrap{display:grid;grid-template-columns:300px minmax(0,1fr);gap:12px;align-items:start}
+.hr-lista{display:flex;flex-direction:column;gap:4px;padding:8px}
+.hr-item{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:none;border:1px solid transparent;border-radius:8px;padding:8px}
+.hr-item i{flex:none;width:6px;align-self:stretch;border-radius:8px}.hr-item span{flex:1;min-width:0}.hr-item b{display:block;font-size:13px}.hr-item small{color:var(--tx2);font-size:11px}.hr-item em{font-style:normal}
+.hr-item.on{border-color:var(--pri);background:var(--pri-l)}.hr-add{margin-top:4px;height:32px}
+.card>header.hr-cab{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:-14px -16px 10px;padding:10px 16px;border-radius:12px 12px 0 0}.hr-cab h2{font-size:15px}.hr-marca{margin-left:auto;display:flex;flex-wrap:wrap;align-items:center;gap:16px;font-size:13px}
+.hr-t{width:100%;border-collapse:collapse;font-size:13px;table-layout:fixed}.hr-t th,.hr-t td{border-bottom:1px solid var(--bd2);padding:6px 8px;text-align:left;vertical-align:top}
+.hr-t thead th{font-size:12px;color:var(--tx2)}.hr-t thead th:first-child,.hr-t tbody th{width:120px}.hr-t thead th:nth-child(2){width:32%}
+.hr-gen{background:var(--bg2);color:var(--tx2)}.hr-t textarea{width:100%;resize:vertical}.hr-n{display:block;text-align:right;font-size:11px}.hr-nuevo{display:flex;gap:8px;margin-top:4px}
+.hr-tramo{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px}.hr-tramo input:first-child{flex:1;min-width:140px}.hr-tramo input,.hr-tramo select{height:28px}
+.hr-lam{container-type:inline-size;margin-bottom:12px}
+@media (max-width:900px){.hr-wrap{grid-template-columns:1fr}.hr-t{table-layout:auto}}
+.hr-acc{margin-bottom:12px}

@@ -1,5 +1,6 @@
 import { ENLACES } from './00-registro.js';
 import { $, CALC, APIH_CONFIG, DECS, ESTADOS_PRJ, FASES, FASES_FIJAS, FASES_PRJ, FASE_COLOR, FL, METODO_DEF, MONEDAS, PRIOS, RAGS, RISK_CATS, RISK_ESTADOS, St, _nrm, addD, avatar, avg, by, byId, clone, completitud, esProp, esc, fasesDe, hitoCats, hitosDe, hoy, icon, isLive, miUsuario, nameOf, nextId, pct, riesgoAbierto, riesgoCritico, riesgosDe, save } from './01-nucleo.js';
+import { atenciones } from './02b-hoja-ruta-datos.js';
 import { AuthService, DataService, SETTINGS_KEYS, ESQUEMA } from './02-datos.js';
 import { Acts, BK, Chg, F, Modal, UI, Views, btn, closePops, confirmBox, download, go, openForm, pageHead, prog, refresh, render, selOpts, selectEntity, shell, syncInfo, syncPop, toast } from './03-interfaz.js';
 import { iniOpts } from './03b-interfaz-excel-formularios.js';
@@ -78,6 +79,10 @@ Acts.notifreset = () => { if (!(0, ENLACES.esAdministra)()) return; confirmBox('
 Acts.notifmyreset = () => { if (FL.verComo) return; const u = (0, ENLACES.cfgUOf)(miUsuario()); delete u.notif; toast('Avisos restablecidos'); notifSync(); };
 
 export const ADM_TABS = [['param', 'Parámetros'], ['cat', 'Catálogos'], ['met', 'Metodología'], ['usr', 'Usuarios y roles'], ['not', 'Notificaciones'], ['cal', 'Calidad de datos'], ['dat', 'Datos y exportación'], ['sp', 'Conexión']];
+/* niveles de atención de la hoja de ruta: nombre y color de la fila (la lista la valida el servidor) */
+const atencionCard = () => `<div class="card"><header><h2>Niveles de atención</h2><small>Color de la fila en la hoja de ruta (hasta 6)</small></header><div class="chips">${atenciones().map((a, n) => `<span class="chip on" style="background:${esc(a.c)};color:#16161A">${esc(a.n)} <button class="x" data-act="atendel" data-n="${n}" aria-label="Quitar ${esc(a.n)}">×</button></span>`).join('')}</div><div class="composer" style="margin-top:10px"><input id="new_aten" maxlength="60" placeholder="Nuevo nivel…" aria-label="Nombre del nivel"><input id="new_aten_c" type="color" value="#DCEBFA" aria-label="Color del nivel"><button class="btn sm" data-act="atenadd" aria-label="Agregar nivel">${icon('plus', 13)}</button></div></div>`;
+Acts.atenadd = () => { const n = $('#new_aten').value.trim(), c = $('#new_aten_c').value; if (!n) return; const L = atenciones().filter(a => a.n !== n).concat({ n, c }); if (L.length > 6) return toast('Se admiten hasta 6 niveles', 'err'); St.cfg.atencion = L; refresh(); };
+Acts.atendel = d => { const L = atenciones().slice(); if (L.length < 2) return toast('Debe quedar al menos un nivel', 'err'); L.splice(+d.n, 1); St.cfg.atencion = L; refresh(); };
 Views.admin = {
   render() {
     const f = F('adm', { tab: 'param' }); const tabs = ADM_TABS;
@@ -98,7 +103,7 @@ Views.admin = {
       b = notifAdminHTML();
     } else if (f.tab === 'cat') {
       const lst = (k, t) => `<div class="card"><header><h2>${t}</h2></header><div class="chips">${St.cfg[k].map((x, n) => `<span class="chip on" style="--c:#0D446A">${esc(x)} <button class="x" data-act="catdel" data-k="${k}" data-n="${n}" aria-label="Quitar">×</button></span>`).join('')}</div><div class="composer" style="margin-top:10px"><input id="new_${k}" placeholder="Agregar…"><button class="btn sm pri" data-act="catadd" data-k="${k}">${icon('plus', 13)}</button></div></div>`;
-      b = `<div class="grid12"><div class="c6">${lst('areas', 'Áreas')}</div><div class="c6">${lst('categorias', 'Categorías')}</div></div><div class="card"><header><h2>Workflow de portafolio</h2><small>Se edita en la pestaña Metodología</small></header><div class="flow big">${FASES.map(x => `<span class="done"><i></i>${x}</span>`).join('')}</div><p class="mut" style="margin-top:8px">Compuertas: Evaluación (problema + sponsor) → Caso Negocio (valoración + líder) → Aprobación (presupuesto + beneficio + business case) → Planificación (decisión “Iniciar” aprobada) → Ejecución (fechas + hitos) → Transición (≥80% y sin hitos vencidos) → Cierre (100%, hitos completos, sin riesgos críticos).</p></div>`;
+      b = `<div class="grid12"><div class="c6">${lst('areas', 'Áreas')}</div><div class="c6">${lst('categorias', 'Categorías')}</div></div>${atencionCard()}<div class="card"><header><h2>Workflow de portafolio</h2><small>Se edita en la pestaña Metodología</small></header><div class="flow big">${FASES.map(x => `<span class="done"><i></i>${x}</span>`).join('')}</div><p class="mut" style="margin-top:8px">Compuertas: Evaluación (problema + sponsor) → Caso Negocio (valoración + líder) → Aprobación (presupuesto + beneficio + business case) → Planificación (decisión “Iniciar” aprobada) → Ejecución (fechas + hitos) → Transición (≥80% y sin hitos vencidos) → Cierre (100%, hitos completos, sin riesgos críticos).</p></div>`;
     } else if (f.tab === 'met') {
       b = metTab();
     } else if (f.tab === 'usr') {

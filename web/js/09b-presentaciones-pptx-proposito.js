@@ -215,7 +215,7 @@ async function pptxBytes(slides, title) {
   return files;
 }
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
-async function pptxBlob(slides, title) { return zipStore(await pptxBytes(slides, title), PPTX_MIME); }
+export async function pptxBlob(slides, title) { return zipStore(await pptxBytes(slides, title), PPTX_MIME); }
 
 /* ---------- acciones ---------- */
 const decksToExport = c => (c.alcance === 'proyecto' && c.multi === 'separados' && c.proys.length > 1 && !c.frozen) ? decksSeparados(c).map(d => ({ name: d.name, slides: d.slides })) : [{ name: '', slides: buildAll(c) }];
@@ -245,6 +245,11 @@ export const GUIA = {
     ['Lee los indicadores', 'Las tarjetas superiores resumen proyectos activos, propuestas, atrasos, riesgos y presupuesto.'],
     ['Entra al detalle', 'Haz clic en cualquier proyecto o alerta: se abre el panel contextual a la derecha.'],
     ['Actúa', 'Desde el panel edita, comenta o ve a Hitos, Riesgos o Decisiones.']] },
+  hojaruta: { t: 'Hoja de ruta', p: [
+    ['Marca las prioritarias', 'Administra agrega las iniciativas y les pone su nivel de atención (también desde la ficha).'],
+    ['Copia las instrucciones', '«Copiar instrucciones» trae los datos de cada iniciativa y el formato de respuesta; pégalas en tu herramienta de redacción.'],
+    ['Pega el resultado', '«Pegar resultado» muestra qué se cargará. Lo que ya editaste no se pisa.'],
+    ['Ajusta y revisa', 'Corrige la columna «Va a la lámina», guarda y abre «Ver lámina» para descargarla en PowerPoint.']] },
   portfolio: { t: 'Portfolio', p: [
     ['Filtra', 'Usa búsqueda y selectores sobre la tabla (área, fase, estado, RAG).'],
     ['Ordena', 'Clic en el encabezado de una columna para ordenar.'],

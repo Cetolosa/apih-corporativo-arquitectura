@@ -51,6 +51,9 @@ export async function guardarAjuste(ctx: Ctx, clave: any, valor: any): Promise<O
       if (r && v !== null && (typeof v !== 'number' || v < r[0] || v > r[1])) err(`«${c}» debe ser un número entre ${r[0]} y ${r[1]}`, 'cfg.' + c);
     }
     if ('areas' in valor && !Array.isArray(valor.areas)) err('«areas» debe ser una lista', 'cfg.areas');
+    const at = valor.atencion;
+    if (at !== undefined && at !== null && (!Array.isArray(at) || at.length < 1 || at.length > 6 || at.some((x: any) => !isObj(x) || !String(x.n ?? '').trim() || String(x.n).trim().length > 60 || !/^#[0-9A-Fa-f]{6}$/.test(String(x.c ?? '')))))
+      err('«niveles de atención» admite de 1 a 6 niveles, cada uno con nombre y color', 'cfg.atencion');
   }
   await conInterno(ctx, async () => {
     for (const r of await ctx.uow.rows('APIH_Config')) if (r.id.startsWith(k + '#')) await borrarFilaCmd(ctx, 'APIH_Config', r.id);   // trozos de versiones anteriores
