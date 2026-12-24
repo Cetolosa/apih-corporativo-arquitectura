@@ -26,8 +26,9 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   const t = await c.newPage(); t.on('pageerror', e => errs.push(e.message));
   if (await p.evaluate(() => typeof DataService.svc.arranque === 'function')) {
     let listas = null; t.on('request', x => { if (/rpc\/apih_arranque/.test(x.url()) && !listas) listas = x.postData(); });
-    await t.goto(URL); await t.waitForFunction(() => window.DataService && DataService.svc, null, { timeout: 20000 }); await listo(t);
-    r.bitacoraAparte = !/Bitacora/.test(listas || 'Bitacora') && await t.evaluate(() => St.bitacora.some(x => /nota para la bit/.test(x.texto || x.detalle || JSON.stringify(x))));
+    await t.goto(URL); await t.waitForFunction(() => window.DataService && DataService.svc, null, { timeout: 20000 }); 
+    const llego = await t.waitForFunction(() => window.St && (St.bitacora || []).some(x => /nota para la bit/.test(JSON.stringify(x))), null, { timeout: 30000 }).then(() => true, () => false);   // llega después de la primera pantalla
+    r.bitacoraAparte = !/Bitacora/.test(listas || 'Bitacora') && llego;
   }
   r.errores = errs.slice(0, 3); await b.close();
   console.log(JSON.stringify(r));
