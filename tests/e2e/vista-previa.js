@@ -37,6 +37,32 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.evaluate(() => DataService.olvidar()); p.pide.length = 0; await p.reload(); await listo(p);
   r.sinFuncionSigue = p.pide.includes('registros_v:lista') && await p.evaluate(() => St.ini.length) === n;
 
+  await p.unroute('**/rpc/apih_arranque'); await p.reload(); await listo(p); await p.waitForTimeout(800);
+
+  // una publicación nueva descarta la vista guardada
+  await retener(p); soltar(); await listo(p); await p.waitForTimeout(800);
+  await p.context().route('**/apih-config.js*', ruta => ruta.fulfill({ status: 200, contentType: 'text/javascript', body: "window.APIH_BUILD = { v: 'X9.9' };" }));
+  await retener(p); e = await estado(p); r.versionNuevaDescarta = !e.previo && e.n === 0; soltar(); await listo(p);
+  await p.unroute('**/rpc/apih_arranque');
+
+  // una relectura lenta que empezó antes no pisa a la posterior
+  r.lentaNoPisa = await p.evaluate(async () => {
+    const svc = DataService.svc, real = svc.getProjects.bind(svc); let soltar1, n = 0; const freno = new Promise(ok => soltar1 = ok);
+    svc.getProjects = async () => { const x = await real(); if (!n++) { await freno; return x.map(o => Object.assign({}, o, { titulo: 'VIEJO' })); } return x; };
+    const a = DataService.refresh(false, true); await new Promise(ok => setTimeout(ok, 800));
+    const b = DataService.refresh(false, true); await b; soltar1(); await a; svc.getProjects = real;
+    return St.ini.some(o => o.id === 'PRJ-901' && o.titulo === 'Vista previa');
+  });
+  // tras guardar, la pantalla se actualiza antes de que lleguen cielo y trabajo, y la acción termina con todo al día
+  let abrir; const freno = new Promise(ok => abrir = ok); await p.route('**/rpc/apih_cielo', async ruta => { await freno; await ruta.continue(); });
+  await p.evaluate(() => { window.fin = false; delete CALC.ini['PRJ-901']; DataService.refresh(false, true).then(() => window.fin = true); });
+  await p.waitForFunction(() => CALC.viejo && !!CALC.ini['PRJ-901'], null, { timeout: 15000 }); r.releeAntes = await p.evaluate(() => !window.fin);
+  abrir(); await p.waitForFunction(() => window.fin && !CALC.viejo, null, { timeout: 15000 }); r.releeCompleto = true; await p.unroute('**/rpc/apih_cielo');
+
+  // si el cálculo falla, se reintenta solo
+  let fallos = 2; await p.route('**/rpc/apih_calculos', ruta => fallos-- > 0 ? ruta.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"corte"}' }) : ruta.continue());
+  await p.evaluate(() => DataService.olvidar()); await p.reload(); await listo(p); r.reintenta = fallos < 0 || fallos === 0;
+
   r.errores = errs.slice(0, 3); await b.close();
   console.log(JSON.stringify(r));
   if (Object.entries(r).some(([k, v]) => k === 'errores' ? v.length : !v)) { console.log('FALLA vista-previa'); process.exit(1); }
