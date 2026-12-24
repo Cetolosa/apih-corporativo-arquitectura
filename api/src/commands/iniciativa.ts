@@ -65,6 +65,8 @@ export async function guardarIniciativa(ctx: Ctx, pId: string | null, pTipo: str
       else d = merge(d, { [k]: Number(T(d, k)) });
     }
   }
+  // sin permiso de montos no se escriben ni se comparan
+  if (!(await ctx.veMontos())) d = omit(d, 'presupuesto', 'gastado', 'beneficio', 'ahorroReal');
   if (!esProp && has(d, 'avanceManual')) {
     if ((T(d, 'avanceManual') ?? '') === '') d = merge(d, { avanceManual: null });
     else if (!/^\d+(\.\d+)?$/.test(T(d, 'avanceManual')!) || Number(T(d, 'avanceManual')) > 100) err('el ajuste de avance debe estar entre 0 y 100', 'avanceManual');
@@ -138,7 +140,10 @@ export async function eliminarIniciativa(ctx: Ctx, id: string): Promise<Obj> {
       for (const o of await ctx.uow.rows(l)) { const j = jd(o); if (j && T(j, 'ini') === id) { await borrarFilaCmd(ctx, l, o.id); n++; } }
     await borrarFilaCmd(ctx, r!.lista, id);
   });
-  await bitacora(ctx, null, 'Cambio', `${r!.lista === 'APIH_Propuestas' ? 'Propuesta' : 'Proyecto'} eliminada: ${T(x, 'titulo') ?? id}`, `${n} registro(s) asociados`);
+  // la anotación conserva el alcance que tenía la iniciativa: su título no pasa a la bitácora común
+  ctx.areaFija = r!.area;
+  await bitacora(ctx, id, 'Cambio', `${r!.lista === 'APIH_Propuestas' ? 'Propuesta' : 'Proyecto'} eliminada: ${T(x, 'titulo') ?? id}`, `${n} registro(s) asociados`);
+  ctx.areaFija = null;
   return { id, registros: n };
 }
 

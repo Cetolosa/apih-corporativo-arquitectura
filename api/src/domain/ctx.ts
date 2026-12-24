@@ -26,6 +26,8 @@ export function jraw(r: Row | null | undefined): any {
   if (!r) return undefined;
   try { return JSON.parse(r.datos.slice(3)); } catch { return undefined; }
 }
+/** alcance de lo que apunta a una iniciativa inexistente: solo Administra, Responsable y «ve todo» */
+export const HUERFANO = '@__huerfano';
 export const areas = (a: string | null | undefined): string[] => (a ?? '').split(',').map(x => x.trim()).filter(x => x !== '');
 export const tok = (p: string[]): string[] => p.map(x => '@' + x);
 export const areaVis = (a: string | null | undefined): string | null => { const r = areas(a).filter(x => !x.startsWith('@')).join(','); return r === '' ? null : r; };
@@ -37,6 +39,8 @@ export class Ctx {
   /** equivale a set_config('apih.interno','on'): las escrituras las valida el comando, no la política de filas */
   interno = false;
   derivado = false;
+  /** alcance que conserva la anotación de una iniciativa que se está eliminando */
+  areaFija: string | null = null;
   private _acting: string | undefined;
   private _perfil: Perfil | null | undefined;
   private _cfg: { gen: number; v: Obj } | undefined;
@@ -131,6 +135,7 @@ export class Ctx {
     if (p.rol === 'admin') return true;
     const ar = areas(a);
     if (restringido(p)) return inter(ar, tok(p.proyectos)) || !ar.some(x => x.startsWith('@'));
+    if (ar.includes(HUERFANO)) return p.app_rol === 'Responsable' || p.ve_todo;
     return p.app_rol === 'Responsable' || p.ve_todo || areas(areaVis(a)).length === 0 || ar.includes('Transversal') || inter(ar, p.areas);
   }
   async editaArea(a: string | null): Promise<boolean> {
@@ -140,6 +145,7 @@ export class Ctx {
     if (p.rol === 'admin') return true;
     if (p.rol === 'lector') return false;
     const ar = areas(a);
+    if (ar.includes(HUERFANO)) return false;
     if (restringido(p)) return inter(ar, tok(p.proyectos));
     return areas(areaVis(a)).length === 0 || ar.includes('Transversal') || inter(ar, p.areas);
   }
@@ -155,6 +161,7 @@ export class Ctx {
     if (lista === 'APIH_Config') return p.rol === 'editor';
     if (lista === 'APIH_Comites') return p.rol === 'editor' && (await this.gobierna());
     const ar = areas(area);
+    if (ar.includes(HUERFANO)) return false;
     if (p.rol === 'editor' && restringido(p)) return inter(ar, tok(p.proyectos)) || !ar.some(x => x.startsWith('@'));
     if (p.rol === 'editor') return areas(areaVis(area)).length === 0 || ar.includes('Transversal') || inter(ar, p.areas);
     return false;
@@ -180,10 +187,11 @@ export class Ctx {
       if (id) a = (a ? a + ',' : '') + '@' + id;
       return a;
     }
-    if (['APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Compromisos', 'APIH_Cambios', 'APIH_Documentos', 'APIH_Notas'].includes(lista) && txtNull(j, 'ini')) {
+    if (['APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Compromisos', 'APIH_Cambios', 'APIH_Documentos', 'APIH_Notas', 'APIH_Bitacora'].includes(lista) && txtNull(j, 'ini')) {
       const ini = txtNull(j, 'ini')!;
       const r = (await this.uow.row('APIH_Proyectos', ini)) ?? (await this.uow.row('APIH_Propuestas', ini));
-      return r?.area ?? null;
+      // iniciativa inexistente: nunca es «común»
+      return r ? r.area : this.areaFija || HUERFANO;
     }
     return null;
   }

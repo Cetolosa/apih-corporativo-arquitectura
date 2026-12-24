@@ -211,11 +211,21 @@ export async function escribirFila(ctx: Ctx, lista: string, id: string, datos: s
     row.datos = 'p1.' + JSON.stringify(r);
   }
   await uow.put(row, nuevo);
+  if ((lista === 'APIH_Proyectos' || lista === 'APIH_Propuestas') && (nuevo || anterior!.area !== row.area)) await heredarArea(ctx, id, row.area);
   if (lista === 'APIH_Config') ctx.invalidarCfg();
   uow.audit({ email, accion: nuevo ? 'insert' : 'update', lista, id_registro: id, area: row.area, toco_montos: toco });
   if (!nuevo && anterior!.datos !== row.datos) await auditCamposDe(ctx, anterior!, row);
   if (lista === 'APIH_Hitos') await hitoDerivados(ctx, nuevo ? null : anterior, row);
   return { row, nuevo, anterior };
+}
+
+/** apih_hijos_area: lo que cuelga de la iniciativa sigue su alcance vigente (no cambia versión ni autor) */
+const HIJAS = ['APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Compromisos', 'APIH_Cambios', 'APIH_Documentos', 'APIH_Notas', 'APIH_Bitacora'];
+async function heredarArea(ctx: Ctx, ini: string, area: string | null): Promise<void> {
+  for (const l of HIJAS) for (const r of await ctx.uow.rows(l)) {
+    const j = jd(r);
+    if (j && T(j, 'ini') === ini && r.area !== area) await ctx.uow.put({ ...r, area }, false);
+  }
 }
 
 /** apih_aud_campos: qué claves cambiaron en la última edición */

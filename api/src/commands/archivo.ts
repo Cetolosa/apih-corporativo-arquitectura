@@ -47,6 +47,7 @@ export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simul
   const P = isObj(o.proyecto) ? o.proyecto : {}, dI: Obj = {};
   for (const k of Object.keys(P)) {
     if (!FICHA.includes(k)) { omitidos.push('Campo no editable por esta vía: ' + k); continue; }
+    if (['presupuesto', 'gastado', 'beneficio', 'ahorroReal'].includes(k) && !(await ctx.veMontos())) { omitidos.push('Campo sin permiso de montos: ' + k); continue; }
     if (!igual(i[k], P[k])) dI[k === 'avance' ? 'avanceManual' : k] = P[k];
   }
   const ip = P.inicioPlan !== undefined ? P.inicioPlan : i.inicioPlan, fp = P.finPlan !== undefined ? P.finPlan : i.finPlan;

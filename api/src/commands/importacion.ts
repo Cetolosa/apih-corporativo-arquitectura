@@ -200,6 +200,7 @@ export async function registrarConsumo(ctx: Ctx, id: string, gastado: any, nota:
 export async function confirmarConsumo(ctx: Ctx, id: string): Promise<Obj> {
   const ir = await ctx.puedeIni(id), i = jd(ir)!;
   const f = (k: string) => ((T(i, k) ?? '') === '' ? null : Number(T(i, k)));
+  if (!(await ctx.veMontos())) deny('tu rol no registra montos');
   await bitacora(ctx, id, 'Comentario', `[Misión del mes · Presupuesto] Consumo confirmado sin cambios (${fmtN(f('gastado'))} de ${fmtN(f('presupuesto'))})`);
   return { id };
 }
