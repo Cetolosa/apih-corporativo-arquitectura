@@ -249,18 +249,17 @@ export const DataService = {
     const sinBitacora = this.sinBitacora = diferir === true && !!pre;   // la bitácora crece sin límite: al arrancar se pide después (completar)
     const tardios = () => Promise.all([v.rpc('apih_cielo', {}).catch(() => null), v.rpc('apih_trabajo', {}).catch(() => null)]);
     const inicio = diferir === true, yaTardios = diferir ? null : tardios();
-    let juntos = null; const calcular = async () => { juntos = v.indicadores ? await v.indicadores().catch(() => null) : null; return juntos ? juntos.calculos : v.calculos(); };
     const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), sinBitacora ? (previa || []).slice() : v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
       pre ? pre.defaults : v.rpc('apih_defaults', {}).catch(() => ({})),   // valores por defecto de los parámetros de negocio: del servidor
-      pre ? pre.contexto : v.contexto(), pre ? pre.personas || [] : v.personas(), inicio ? null : calcular()]);
+      pre ? pre.contexto : v.contexto(), pre ? pre.personas || [] : v.personas(), inicio ? null : v.calculos()]);
     const cfg = Object.assign(defaultCfg(), df, set.cfg || {});
     LOCAL_CFG.forEach(k => { cfg[k] = (St && St.cfg && St.cfg[k]) || defaultCfg()[k]; });
-    const listos = juntos ? [juntos.cielo, juntos.trabajo] : diferir ? null : await yaTardios;
+    const listos = diferir ? null : await yaTardios;
     if (!inicio && n !== this.lectura) return null;
     const turno = this.turno = (this.turno || 0) + 1;
     // viniendo de la vista guardada o releyendo, los valores ya calculados se mantienen a la vista hasta que lleguen los nuevos
     Object.assign(CALC, CALC.previo ? { pend: false, pendCalc: false, previo: false, viejo: true } : diferir === 'tardios' ? { pend: !!CALC.pend, pendCalc: false, viejo: true } : { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null, viejo: false, pend: !listos, pendCalc: inicio }, calc || {});   // valores calculados: del servidor
-    if (listos) { Object.assign(CALC, { cielo: listos[0], pend: false, viejo: false }, listos[1] || {}); this.resto = null; }
+    if (listos) Object.assign(CALC, { cielo: listos[0] }, listos[1] || {});
     else this.resto = this.programar(tardios, turno, inicio, 0);
     if (!ctx) {   // cuenta creada pero sin rol: queda pendiente hasta que Administra la habilite
       VISTA.borrar();
@@ -288,11 +287,10 @@ export const DataService = {
       if (typeof ENLACES.render === 'function' && !(document.activeElement && document.activeElement.matches('#app input, #app textarea'))) (0, ENLACES.render)();
     };
     const bitP = this.sinBitacora ? v.getAudit().catch(() => null) : null;   // lectura liviana: viaja junto con los cálculos, sin alargar la carga
-    const juntos = conCalculos && v.indicadores ? await v.indicadores().catch(() => null) : null;   // si falla, cada consulta por separado
     if (conCalculos) {
-      const calc = juntos ? juntos.calculos : await v.calculos();
+      const calc = await v.calculos();
       if (this.turno !== turno) return;   // una lectura posterior manda
-      Object.assign(CALC, calc, { pendCalc: false }); if (!juntos) pintar();
+      Object.assign(CALC, calc, { pendCalc: false }); pintar();
     }
     if (bitP) {
       const bit = await bitP;
@@ -302,7 +300,7 @@ export const DataService = {
       if (this.snap) this.snap.audit = this.snapshot(ENLACES.St).audit;
       pintar();
     }
-    const [cielo, tr] = juntos ? [juntos.cielo, juntos.trabajo] : await tardios();
+    const [cielo, tr] = await tardios();
     if (this.turno !== turno) return;
     Object.assign(CALC, { cielo: cielo || CALC.cielo, pend: false, viejo: false }, tr || {}); pintar(); this.guardarVista();
   },
