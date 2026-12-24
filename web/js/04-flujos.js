@@ -29,16 +29,31 @@ Acts.aprobargo = d => {
 };
 
 /* Comandos del servidor: antes de pedirlos, el servidor debe tener lo último que editaste; después se recarga el estado */
-async function esperarSync() { for (let k = 0; k < 40 && (DataService.busy || DataService.dirty); k++) { if (!DataService.busy) DataService.flush(); await new Promise(r => setTimeout(r, 250)); } }
+async function esperarSync() {
+  for (let k = 0; k < 40 && (DataService.busy || DataService.dirty); k++) { if (!DataService.busy) DataService.flush(); await new Promise(r => setTimeout(r, 250)); }
+  if (DataService.busy || DataService.dirty) throw new Error('Aún hay cambios sin sincronizar: espera un momento y vuelve a intentarlo');
+}
+/* Tras escribir: si la relectura falla, lo guardado queda guardado; solo se reintenta leer */
+async function releer() {
+  if ((await DataService.refresh(false, true)) !== false) return;
+  toast('Guardado, pero falta actualizar la pantalla', 'warn'); setTimeout(() => DataService.refresh(true, true), 4000);
+}
+/* Formulario de edición: viaja solo lo que la persona cambió, para no pisar lo que otra cambió entretanto */
+function soloCambios(id, datos) {
+  const ini = id && Modal.cur && Modal.cur.form && Modal.cur.form.inicial; if (!ini) return datos;
+  const igual = k => k in ini && JSON.stringify(datos[k]) === JSON.stringify(ini[k]), puntaje = ['sE', 'sV', 'sF', 'sR'];   // el puntaje se valida completo
+  const conPuntaje = puntaje.some(k => k in datos && !igual(k));
+  return Object.fromEntries(Object.keys(datos).filter(k => !igual(k) || (conPuntaje && puntaje.includes(k))).map(k => [k, datos[k]]));
+}
 async function hitoEnServidor(id, completado) {
-  try { await esperarSync(); const r = await DataService.svc.rpc('apih_hito_estado', { p_id: id, p_completado: completado }); await DataService.refresh(false, true); toast(r && r.autoCompletado ? 'Hito completado · el proyecto se cerró al terminar su última fase' : completado ? 'Hito completado' : 'Hito reabierto'); }
+  try { await esperarSync(); const r = await DataService.svc.rpc('apih_hito_estado', { p_id: id, p_completado: completado }); await releer(); toast(r && r.autoCompletado ? 'Hito completado · el proyecto se cerró al terminar su última fase' : completado ? 'Hito completado' : 'Hito reabierto'); }
   catch (e) { errorServidor(e); }
 }
 export async function resolverEnServidor(x, o) {
   try {
     await esperarSync();
     const r = await DataService.svc.rpc('apih_resolver_decision', { p_id: x.id, p_estado: o.estado, p_resolucion: o.resolucion || '', p_fecha: o.fResol || null, p_aplicar: !!o.aplicar });
-    await DataService.refresh(false, true);
+    await releer();
     if (r && r.aviso) toast(r.aviso, 'err');
     if (r && r.proyecto) toast('Proyecto ' + r.proyecto + ' creado desde ' + x.ini); else if (o.estado === 'Diferida') toast('Decisión diferida 14 días'); else toast('Decisión ' + o.estado.toLowerCase());
   } catch (e) { errorServidor(e); }
@@ -46,13 +61,16 @@ export async function resolverEnServidor(x, o) {
 /* Comando genérico del servidor: pide, recarga y avisa; el error de la base se muestra sin el prefijo interno */
 export async function cmdServidor(nombre, params, msg, enForm) {
   if (CALC.previo) { toast('Actualizando tus datos: intenta de nuevo en un momento', 'warn'); return null; }
-  try { await esperarSync(); const r = await DataService.svc.rpc(nombre, params); await DataService.refresh(false, true); if (msg) toast(msg); return r === null || r === undefined ? {} : r; }
-  catch (e) { errorServidor(e, enForm); return null; }
+  try { await esperarSync(); const r = await DataService.svc.rpc(nombre, params); await releer(); if (msg) toast(msg); return r === null || r === undefined ? {} : r; }
+  catch (e) {
+    if (e.yaGuardado) { await releer(); toast('Ya estaba guardado desde el intento anterior'); return {}; }
+    errorServidor(e, enForm); if (e.incierto) DataService.refresh(true, true); return null;
+  }
 }
 /* Formularios por comando: el servidor valida (con el campo afectado), autoriza, asigna el id, aplica efectos y deja la bitácora.
    La SPA solo envía lo que la persona escribió y muestra los avisos que el servidor devuelva. */
 export async function guardarEnServidor(cmd, id, datos, msg, extra) {
-  const r = await cmdServidor(cmd, Object.assign({ p_id: id || null, p_datos: datos }, extra || {}), msg, true);
+  const r = await cmdServidor(cmd, Object.assign({ p_id: id || null, p_datos: soloCambios(id, datos) }, extra || {}), msg, true);
   if (r && Array.isArray(r.avisos)) r.avisos.forEach(a => toast('Aviso: ' + a, 'warn'));
   return r;
 }
@@ -70,7 +88,7 @@ export async function aprobarEnServidor(p, miss, force, nota) {
   try {
     await esperarSync();
     const nid = await DataService.svc.rpc('apih_aprobar_propuesta', { p_id: p.id, p_nota: nota.trim(), p_forzar: !!(miss.length && force) });
-    await DataService.refresh(false, true);
+    await releer();
     Modal.close(); UI.sel = { t: 'ini', id: nid }; UI.tab = 'resumen'; toast('Proyecto ' + nid + ' creado. Siguiente paso: planifica sus hitos y riesgos'); refresh();
   } catch (e) { errorServidor(e); }
 }

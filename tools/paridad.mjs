@@ -24,7 +24,7 @@ const PROPIOS = {
   e2e: ['_pw.js', 'backend-humo.js', 'servidor-ficticio.js', 'README.md'],
 };
 /* Funciones del Prototipo que las políticas de acceso (RLS) y las vistas necesitan ejecutar como la persona; no son comandos */
-const AUXILIARES_SQL = ['apih_compuertas', 'apih_compuertas_aprobar', 'apih_datos_sin_montos', 'apih_faltan_aprobar', 'apih_faltan_transicion', 'apih_g', 'apih_hoy', 'apih_sin_montos', 'apih_umbral'];
+const AUXILIARES_SQL = ['apih_compuertas', 'apih_compuertas_aprobar', 'apih_datos_sin_montos', 'apih_faltan_aprobar', 'apih_faltan_transicion', 'apih_g', 'apih_hoy', 'apih_sin_montos', 'apih_antes', 'apih_umbral'];
 /* Lectura agrupada propia del transporte Supabase (no es regla de negocio): el Corporativo lee por su API */
 const SOLO_TRANSPORTE = ['apih_arranque', 'apih_indicadores', 'apih_cambios'];
 

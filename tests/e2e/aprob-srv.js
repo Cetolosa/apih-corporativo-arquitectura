@@ -7,7 +7,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.goto(URL); await p.waitForTimeout(1500);
   const r = await p.evaluate(async () => {
     const out = {}; const prop = { id: 'PROP-900', tipo: 'Propuesta', titulo: 'Prop', area: 'BISE', fase: 'Evaluación', estado: 'Vigente', sponsor: '', lider: '', bc: '', presupuesto: 0, deps: [] }; St.ini.push(prop); out.id = prop.id; const antes = St.ini.length;
-    const llamadas = []; DataService.svc = { rpc: async (n, a) => { llamadas.push([n, a]); return 'PRJ-777'; } }; DataService.refresh = async () => { }; DataService.flush = async () => { }; DataService.busy = false; DataService.dirty = false;
+    const llamadas = []; DataService.svc = { rpc: async (n, a) => { llamadas.push([n, a]); return 'PRJ-777'; } }; DataService.refresh = async () => { }; DataService.flush = async () => { DataService.dirty = false; }; DataService.busy = false; DataService.dirty = false;
     const g = [{ ok: false, t: 'Sponsor identificado' }, { ok: false, t: 'Líder asignado' }]; out.faltan = g.length;
     await aprobarEnServidor(prop, g, false, '  nota  '); out.sinForzar = llamadas.length;           // admin sin marcar «forzar»: no llama
     await aprobarEnServidor(prop, [], false, '  nota  '); out.llamada = llamadas[0]; out.local = St.ini.length === antes && prop.estado !== 'Aprobada';

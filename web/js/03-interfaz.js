@@ -99,7 +99,7 @@ export function openForm(o) {
     body = `<form id="mform" class="fgrid">${body}</form>${o.extra || ''}`;
   }
   Modal.open({ title: o.title, wide: o.wide, body, footer: `${o.danger ? `<button class="btn danger left" data-act="mdanger">${icon('trash', 14)}<span>${o.danger}</span></button>` : ''}<button class="btn" data-act="mclose">Cancelar</button><button class="btn pri" data-act="msave">${esc(o.saveLabel || 'Guardar')}</button>` });
-  Modal.cur.form = o;
+  Modal.cur.form = o; o.inicial = readForm().out;
 }
 export const asignar_openForm = v => (openForm = v);
 function readForm() {
@@ -369,7 +369,7 @@ document.addEventListener('keydown', e => {
 });
 Acts.mclose = () => Modal.close();
 Acts.ftab = d => { $$('.ftabs button').forEach(b => b.classList.toggle('on', b.dataset.t === d.t)); $$('.ftab').forEach(x => x.classList.toggle('on', x.dataset.t === d.t)); };
-Acts.msave = () => { const o = Modal.cur && Modal.cur.form; if (!o) return; const { out, errs } = readForm(); if (errs.length) { toast('Completa: ' + errs.join(', '), 'err'); const bad = $('#mform .bad'); if (bad) { const tp = bad.closest('.ftab'); if (tp && !tp.classList.contains('on')) Acts.ftab({ t: tp.dataset.t }); bad.scrollIntoView({ block: 'center' }); bad.focus(); } return; } const r = o.onSave(out); if (r && typeof r.then === 'function') { const bt = $('#mform') && $('[data-act="msave"]'); if (bt) bt.disabled = true; r.then(ok => { if (bt) bt.disabled = false; if (ok !== false && Modal.cur && Modal.cur.form === o) Modal.close(); }); return; } if (r !== false) Modal.close(); };
+Acts.msave = () => { const o = Modal.cur && Modal.cur.form; if (!o || o.guardando) return; const { out, errs } = readForm(); if (errs.length) { toast('Completa: ' + errs.join(', '), 'err'); const bad = $('#mform .bad'); if (bad) { const tp = bad.closest('.ftab'); if (tp && !tp.classList.contains('on')) Acts.ftab({ t: tp.dataset.t }); bad.scrollIntoView({ block: 'center' }); bad.focus(); } return; } const r = o.onSave(out); if (r && typeof r.then === 'function') { const bt = $('#mform') && $('[data-act="msave"]'); if (bt) bt.disabled = true; o.guardando = true; r.then(ok => { if (ok !== false && Modal.cur && Modal.cur.form === o) Modal.close(); }).finally(() => { o.guardando = false; if (bt) bt.disabled = false; }); return; } if (r !== false) Modal.close(); };
 Acts.mdanger = () => { const o = Modal.cur.form; if (o.onDanger) { const f = o.onDanger; Modal.close(); f(); } };
 Acts.mconfirm = () => { const y = Modal.cur && Modal.cur.yes; Modal.close(); if (y) y(); };
 Acts.go = d => go(d.v);
