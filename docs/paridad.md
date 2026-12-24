@@ -5,6 +5,7 @@ APIH Prototipo Arquitectura (`Cetolosa/apih-prototipo-arquitectura`, Supabase) y
 ## Regla de trabajo
 
 1. **Todo cambio parte en el Prototipo.** Ahí se diseña, se prueba (SQL + e2e) y se valida con el usuario.
+   - Excepción aprobada (24-12-2026): el rediseño para 1 millón parte en el Corporativo; sus comandos se declaran en `PENDIENTES_PROTOTIPO` hasta traspasarlos.
 2. **Se traspasa al Corporativo en la misma entrega**, con el mismo nombre de rama en ambos repositorios.
    - **SPA y pruebas e2e: automático.** `node tools/paridad.mjs ../apih-corporativo-arquitectura --sincronizar` (desde el Prototipo) copia al Corporativo `js/`, `css/`, `index.html` (conservando su CSP y sus scripts de `vendor/`), las pruebas de la regresión, sus fixtures, la lista de regresión y este mismo verificador. Borra del Corporativo lo común que ya no existe en el Prototipo. No toca lo propio de cada ambiente. Nadie edita a mano `web/js`, `web/css` ni `web/index.html` del Corporativo.
    - Con el secreto `CORP_TOKEN` en el Prototipo (token de GitHub con permiso de escritura en contenido y PR del Corporativo), el CI del Prototipo lo hace solo en cada PR: sincroniza, empuja la rama del mismo nombre al Corporativo y abre su PR.

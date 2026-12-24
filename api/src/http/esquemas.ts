@@ -26,6 +26,7 @@ export const ARGUMENTOS: Record<string, Esquema> = {
   p_valor: { ...N(['boolean', 'string', 'object', 'array']), maxLength: 5 },   // marca (true/'true') o, en apih_guardar_ajuste, el valor de la clave
   p_pnue: NUM, p_gastado: NUM,
   p_clave: TXT(220), p_k: TXT(120), p_aj: NUM, p_tarea: OBJ,
+  p_filtros: OBJ, p_cursor: TXT(200), p_limite: NUM,
   p_datos: OBJ, p_ff: OBJ, p_reglas: OBJ, p_item: OBJ,
   p_items: LISTA(), p_ids: { ...LISTA(), items: { type: 'string', maxLength: 64 } },
   p_archivo: { ...N(['string', 'object']), maxLength: 2_000_000 },
@@ -58,6 +59,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_hoja_ruta_guardar: C('p_id p_datos', 'p_id p_datos'),
   apih_guardar_ajuste: C('p_clave p_valor', 'p_clave p_valor'), apih_ajustar_paso: C('p_k p_aj', 'p_k p_aj'), apih_guardar_tarea: C('p_tarea', 'p_tarea'), apih_tarea_estado: C('p_id p_accion', 'p_id p_accion'),
   apih_actualizacion_semanal: C('p_id p_datos p_sin_novedades', 'p_id'),
+  apih_lista_hitos: C('p_filtros p_cursor p_limite'),
 };
 
 /** JSON Schema del cuerpo de un comando */
