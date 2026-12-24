@@ -1,4 +1,4 @@
-// F2 · Con servidor, completar hito y resolver decisión usan comandos del servidor (sin mutar el estado local).
+// F2 · Con servidor, completar hito y resolver decisión usan comandos del servidor (el cambio se muestra al instante; el servidor manda al releer).
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
 (async () => {
@@ -22,7 +22,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     return out;
   });
   console.log(JSON.stringify(r), err);
-  const ok = !err.length && r.hito && r.hito[0] === 'apih_hito_estado' && r.hito[1].p_id === 'HIT-900' && r.hito[1].p_completado === true && r.hitoLocal === false
+  const ok = !err.length && r.hito && r.hito[0] === 'apih_hito_estado' && r.hito[1].p_id === 'HIT-900' && r.hito[1].p_completado === true && r.hitoLocal === true
     && r.dec && r.dec[0] === 'apih_resolver_decision' && r.dec[1].p_aplicar === true && r.dec[1].p_estado === 'Aprobada'
     && r.cmds.join() === 'apih_solicitar_cambio,apih_resolver_cambio,apih_reabrir' && r.cambioLocal === 'Solicitado';
   console.log(ok ? 'OK cmd-srv' : 'FALLA cmd-srv'); await b.close(); process.exit(ok ? 0 : 1);
