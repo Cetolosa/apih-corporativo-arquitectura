@@ -33,7 +33,8 @@ GO
 CREATE OR ALTER TRIGGER apih.tr_registros_indices ON apih.registros AFTER INSERT, UPDATE, DELETE AS
 BEGIN
   SET NOCOUNT ON;
-  DECLARE @h TABLE (id nvarchar(100) COLLATE Latin1_General_BIN2 PRIMARY KEY), @i TABLE (id nvarchar(100) COLLATE Latin1_General_BIN2 PRIMARY KEY);
+  DECLARE @h TABLE (id nvarchar(100) COLLATE Latin1_General_BIN2 PRIMARY KEY);
+  DECLARE @i TABLE (id nvarchar(100) COLLATE Latin1_General_BIN2 PRIMARY KEY);
   INSERT INTO @h SELECT id COLLATE Latin1_General_BIN2 FROM inserted WHERE lista = N'APIH_Hitos' UNION SELECT id COLLATE Latin1_General_BIN2 FROM deleted WHERE lista = N'APIH_Hitos';
   INSERT INTO @i SELECT id COLLATE Latin1_General_BIN2 FROM inserted WHERE lista IN (N'APIH_Proyectos', N'APIH_Propuestas') UNION SELECT id COLLATE Latin1_General_BIN2 FROM deleted WHERE lista IN (N'APIH_Proyectos', N'APIH_Propuestas');
 
