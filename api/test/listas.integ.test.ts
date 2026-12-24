@@ -95,7 +95,14 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
     console.log(`volumen: carga de ${VOL} hitos en tandas de 100.000: ${cargas.join(', ')} ms`);
     await como(null, async c => { await c.uow.putPerfil(perfil({ email: RES, proyectos: ['v10-ini1', 'v10-ini2', 'v10-ini3'] })); }, true);
-    const guardar = async (etiqueta: string, p: any) => { const t0 = Date.now(); const r: any = await como(ADM, c => COMANDOS.apih_guardar_hito.run(c, p)); const ms = Date.now() - t0; console.log(`volumen ${VOL}: ${etiqueta}: ${ms} ms`); expect(ms).toBeLessThan(1000); return r.id as string; };
+    const lentos: string[] = [];
+    // tiempo por operación del almacén, para saber dónde se va un guardado
+    const usos: string[] = [];
+    for (const k of ['loadList', 'loadRow', 'loadAll', 'loadPerfiles', 'loadSesion', 'loadMeta', 'hijas', 'maxNum', 'yaAplicada', 'commit'] as const) {
+      const f = (b as any)[k].bind(b);
+      (b as any)[k] = async (...a: any[]) => { const t = Date.now(), r = await f(...a); usos.push(`${k}${typeof a[0] === 'string' ? ':' + a[0] : ''}=${Date.now() - t}${Array.isArray(r) ? '/' + r.length : ''}`); return r; };
+    }
+    const guardar = async (etiqueta: string, p: any) => { usos.length = 0; const t0 = Date.now(); const r: any = await como(ADM, c => COMANDOS.apih_guardar_hito.run(c, p)); const ms = Date.now() - t0; console.log(`volumen ${VOL}: ${etiqueta}: ${ms} ms — ${usos.join(' ')}`); if (ms >= 1000) lentos.push(`${etiqueta} ${ms}`); return r.id as string; };
     const nuevoHito = await guardar('crear un hito', { p_datos: { ini: 'v10-ini11', nombre: 'Un guardado', fecha: dia(1) } });
     await guardar('editar un hito', { p_id: nuevoHito, p_datos: { nombre: 'Editado' } });
     await guardar('crear otro', { p_datos: { ini: 'v10-ini12', nombre: 'Otro', fecha: dia(2) } });
@@ -109,6 +116,6 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       catch (e: any) { if (e?.name === 'AssertionError') throw e; texto = `FALLÓ a los ${Date.now() - t0} ms: ${e.message.slice(0, 80)}`; if (exigir) lentas.push(texto); }
       console.log(`volumen ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
     }
-    expect(lentas).toEqual([]);
+    expect([...lentos, ...lentas]).toEqual([]);
   }, 3_000_000);
 });
