@@ -98,9 +98,10 @@ export async function aplicarRag(ctx: Ctx, id: string): Promise<Obj> {
 }
 export async function accionRecuperacion(ctx: Ctx, id: string): Promise<Obj> {
   if (!(await ctx.gobierna())) deny('solo quien gobierna crea acciones de comité');
+  if (await ctx.soloLectura()) deny('en solo lectura no se registran acciones');
   const ir = await ctx.ini(id);
-  if (!ir) noExiste(`la iniciativa ${id} no existe`);
-  const i = jd(ir)!;
+  if (!ir || !(await ctx.veArea(ir.area))) noExiste(`la iniciativa ${id} no existe`);
+  const i = jd(ir!)!;
   const cr = (await ctx.uow.rows('APIH_Comites')).filter(r => jd(r) && T(jd(r)!, 'estado') === 'Programado')
     .sort((a, b) => ((T(jd(a)!, 'fecha') ?? '') < (T(jd(b)!, 'fecha') ?? '') ? -1 : (T(jd(a)!, 'fecha') ?? '') > (T(jd(b)!, 'fecha') ?? '') ? 1 : a.id < b.id ? -1 : 1))[0];
   if (!cr) err('no hay un comité programado');
@@ -112,8 +113,9 @@ export async function accionRecuperacion(ctx: Ctx, id: string): Promise<Obj> {
 }
 export async function recordarAvance(ctx: Ctx, id: string): Promise<Obj> {
   if (!(await ctx.gobierna())) deny('solo quien gobierna envía recordatorios');
+  if (await ctx.soloLectura()) deny('en solo lectura no se registran acciones');
   const ir = await ctx.ini(id);
-  if (!ir) noExiste(`la iniciativa ${id} no existe`);
+  if (!ir || !(await ctx.veArea(ir.area))) noExiste(`la iniciativa ${id} no existe`);
   const i = jd(ir)!;
   await bitacora(ctx, id, 'Comentario', `Recordatorio del Reglas PMO: solicitar actualización de avance a ${T(i, 'lider') ?? '—'}.`);
   return { id, lider: T(i, 'lider') };

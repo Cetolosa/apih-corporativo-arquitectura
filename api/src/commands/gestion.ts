@@ -27,6 +27,7 @@ export async function guardarDecision(ctx: Ctx, pId: string | null, pDatos: Obj)
   if (!['Iniciar', 'Acelerar', 'Mantener', 'Pausar', 'Cancelar'].includes(T(x, 'tipo') ?? '')) err('tipo de decisión inválido', 'tipo');
   if (txt(x, 'limite') === null) err('la fecha límite es obligatoria', 'limite');
   if (dia(fechaOk(T(x, 'limite'), 'limite')) > dia(hoy) + maxd) err(`el plazo máximo de una decisión es de ${maxd} días`, 'limite');
+  if (txt(x, 'ini') === null && !(await ctx.editaArea(null))) deny('sin permiso para registrar sin iniciativa', 'ini');
   if (txt(x, 'ini') !== null) {
     const ir = await ctx.puedeIni(T(x, 'ini')), esProp = ir.lista === 'APIH_Propuestas';
     if (T(x, 'tipo') === 'Iniciar' && !esProp) err('«Iniciar» aplica solo a propuestas', 'tipo');
@@ -229,6 +230,7 @@ export async function guardarCompromiso(ctx: Ctx, pId: string | null, pDatos: Ob
   if (!ISO.test(T(x, 'limite') ?? '')) err('fecha comprometida inválida', 'limite');
   if (!['Abierto', 'Cumplido', 'Cancelado'].includes(T(x, 'estado') ?? '')) err('estado inválido', 'estado');
   x = merge(x, { ini: txt(x, 'ini') });
+  if (txt(x, 'ini') === null && !(await ctx.editaArea(null))) deny('sin permiso para registrar sin iniciativa', 'ini');
   if (T(x, 'ini') !== null) await ctx.puedeIni(T(x, 'ini'));
   if (!nw && T(x, 'estado') !== T(x0, 'estado')) x = merge(x, { fechaReal: T(x, 'estado') === 'Cumplido' ? hoy : null });
   const id_ = nw ? await nuevoId(ctx, 'APIH_Compromisos', 'ACU') : pId!;
