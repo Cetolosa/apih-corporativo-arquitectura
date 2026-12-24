@@ -29,7 +29,7 @@ function responderError(rep: FastifyReply, e: any) {
 
 export async function crearApp(d: Deps): Promise<FastifyInstance> {
   const app = Fastify({ requestIdHeader: false, genReqId: rq => { const h = String(rq.headers['x-request-id'] ?? ''); return /^[A-Za-z0-9._-]{8,64}$/.test(h) ? h : randomUUID(); }, logger: { level: process.env.LOG_LEVEL ?? 'info', redact: ['req.headers.authorization'] }, bodyLimit: 25 * 1024 * 1024, trustProxy: true });
-  await app.register(cors, { origin: d.config.origenes.length ? d.config.origenes : false, methods: ['GET', 'POST', 'OPTIONS'], allowedHeaders: ['authorization', 'content-type'], maxAge: 600 });
+  await app.register(cors, { origin: d.config.origenes.length ? d.config.origenes : false, methods: ['GET', 'POST', 'OPTIONS'], allowedHeaders: ['authorization', 'content-type', 'x-apih-op'], maxAge: 600 });
   const sinc = d.sincronizador ?? new SincronizadorPerfiles(d.servicio, d.config.grupos);
 
   app.addHook('onSend', async (_rq, rep) => {
@@ -88,7 +88,7 @@ export async function crearApp(d: Deps): Promise<FastifyInstance> {
       if (!def) throw new ApihError('comando desconocido', 'P0002');
       const args = rq.body == null ? {} : rq.body;
       validarArgs((rq.params as Obj).nombre, args);   // V2: esquema formal por comando (esquemas.ts)
-      return d.servicio.ejecutar(rq.principal!, def.escribe, ctx => def.run(ctx, args));
+      return d.servicio.ejecutar(rq.principal!, def.escribe, ctx => def.run(ctx, args), String(rq.headers['x-apih-op'] ?? '').slice(0, 80) || undefined);
     });
 
     api.get('/auditoria', async (rq) => d.servicio.ejecutar(rq.principal!, false, async ctx => {

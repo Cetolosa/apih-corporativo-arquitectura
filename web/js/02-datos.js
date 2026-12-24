@@ -247,7 +247,7 @@ export const DataService = {
     const n = this.lectura = (this.lectura || 0) + 1, v = this.svc, previa = CALC.previo && St ? St.bitacora : null; v.edit = new Map();
     const pre = v.arranque ? await v.arranque(COLLS.filter(e => diferir !== true || e !== 'audit').concat('settings')).catch(() => null) : null;   // todo lo básico en una sola consulta; sin la función, una por lista
     const sinBitacora = this.sinBitacora = diferir === true && !!pre;   // la bitácora crece sin límite: al arrancar se pide después (completar)
-    const tardios = () => Promise.all([v.rpc('apih_cielo', {}).catch(() => null), v.rpc('apih_trabajo', {}).catch(() => null)]);
+    const tardios = () => Promise.all([v.rpc('apih_cielo', {}).catch(() => undefined), v.rpc('apih_trabajo', {}).catch(() => undefined)]);   // undefined = falló
     const inicio = diferir === true, yaTardios = diferir ? null : tardios();
     const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), sinBitacora ? (previa || []).slice() : v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
       pre ? pre.defaults : v.rpc('apih_defaults', {}).catch(() => ({})),   // valores por defecto de los parámetros de negocio: del servidor
@@ -282,7 +282,7 @@ export const DataService = {
       (0, ENLACES.toast)('No se pudieron calcular los indicadores: recarga la página', 'err'); listo();
     }), intento ? 1000 * 3 ** intento : 0));
   },
-  async completar(tardios, turno, conCalculos) {
+  async completar(tardios, turno, conCalculos, fallo = 0) {
     const v = this.svc, pintar = () => {   // no redibuja mientras se escribe en la pantalla: se verá en el siguiente dibujo
       if (typeof ENLACES.render === 'function' && !(document.activeElement && document.activeElement.matches('#app input, #app textarea'))) (0, ENLACES.render)();
     };
@@ -302,7 +302,11 @@ export const DataService = {
     }
     const [cielo, tr] = await tardios();
     if (this.turno !== turno) return;
-    Object.assign(CALC, { cielo: cielo || CALC.cielo, pend: false, viejo: false }, tr || {}); pintar(); this.guardarVista();
+    const falta = cielo === undefined || tr === undefined;   // lo que no llegó queda marcado como viejo y se reintenta a los 3, 9 y 27 s
+    Object.assign(CALC, { cielo: cielo || CALC.cielo, pend: false, viejo: falta }, tr || {}); pintar();
+    if (!falta) return this.guardarVista();
+    if (fallo < 3) setTimeout(() => { if (this.turno === turno) this.completar(tardios, turno, false, fallo + 1).catch(e => console.error(e)); }, 1000 * 3 ** (fallo + 1));
+    else (0, ENLACES.toast)('No se pudieron actualizar algunos indicadores: recarga la página', 'err');
   },
   /* firma por registro = JSON del registro (sirve para saber si algo cambió en el servidor) */
   snapshot(S) {
@@ -354,7 +358,9 @@ export const DataService = {
     const p = this._releer(silent, force); if (force) this.ultima = p; return p;
   },
   async _releer(silent, force) {
-    if (!this.svc || !this.snap || this.busy || (!force && this.leyendo)) return;   // el sondeo no se cruza con una relectura en curso
+    for (let k = 0; force && this.busy && k < 40; k++) await new Promise(r => setTimeout(r, 250));
+    if (!this.svc || !this.snap) return;
+    if (this.busy || (!force && this.leyendo)) return force ? false : undefined;   // el sondeo no se cruza con una relectura en curso
     if (!force && (this.dirty || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur))) return;
     try {
       /* V9: sondeo liviano. Si ninguna lista cambió y la última lectura completa fue hace < 10 min, no se relee nada. */
@@ -374,13 +380,15 @@ export const DataService = {
         await resto;
         if (this.turno !== turno) return this.ultima;
       } finally { this.leyendo--; }
-    } catch (e) { this.setStatus({ state: 'error', msg: 'Error al leer ' + backendName(), err: e.message }); if (!silent) (0, ENLACES.toast)(e.message, 'err'); }
+    } catch (e) { this.setStatus({ state: 'error', msg: 'Error al leer ' + backendName(), err: e.message }); if (!silent) (0, ENLACES.toast)(e.message, 'err'); return false; }
   },
   async aplicar(S, silent, force, t0, gen0) {
     const snap = this.snapshot(S);
     /* si el usuario editó mientras se leía, no se pisa su trabajo con la lectura (salvo force) */
-    if (!force && (this.dirty || this.busy || (this.gen || 0) !== gen0 || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur))) return;
+    const ocupado = () => !force && (this.dirty || this.busy || (this.gen || 0) !== gen0 || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur));
+    if (ocupado()) return;
     this.setStatus({ msLoad: Math.round(performance.now() - t0) }); this.fullAt = Date.now(); if (this.svc.stamp) { try { this.stampV = this._nextStamp || await this.svc.stamp(); } catch (e) { } this._nextStamp = null; }
+    if (ocupado()) return;   // se volvió a mirar tras la espera: se pudo empezar a editar
     const same = COLLS.every(e => { const a = snap[e], b = this.snap[e]; return a.size === b.size && [...a].every(([k, s]) => b.get(k) === s); }) && settingKeys(S).every(k => snap.settings.get(k) === this.snap.settings.get(k));
     this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' });
     if (same && !force) { this.guardarVista(); return; }

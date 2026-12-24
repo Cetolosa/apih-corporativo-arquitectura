@@ -161,6 +161,7 @@ export const AuthService = {
 };
 
 /* ---- Servicio de datos (API de APIH) ---- */
+const LECTURAS = new Set(['apih_contexto', 'apih_usuarios', 'apih_personas', 'apih_calculos', 'apih_cielo', 'apih_trabajo', 'apih_defaults', 'apih_arranque', 'apih_cambios', 'apih_ver_como', 'apih_etapas', 'apih_pres_evaluar']);
 export class ApiService {
   constructor(cfg) {
     this.cfg = cfg;
@@ -205,18 +206,20 @@ export class ApiService {
   _idCol(ent) { return ent === 'settings' || ent === 'roles' ? 'Title' : ESQUEMA[ent].key; }
   /* Llamada HTTP a la API: reintentos ante cortes, renovación del token ante 401 y error con el mismo formato de siempre ({message, hint}) */
   async _http(path, opt = {}, tries = 3) {
+    const lectura = !opt.method || opt.method === 'GET' || opt.lectura, dudoso = () => Object.assign(new Error('No se pudo confirmar si se guardó: revisa antes de repetirlo'), { incierto: true });   // una escritura no se repite sola: pudo haberse aplicado
     const mk = async () => Object.assign({ Authorization: 'Bearer ' + await Sesion.token(), 'Content-Type': 'application/json' }, opt.headers || {});
     let h = await mk(), res, ref = false;
     for (let n = 0; n < tries; n++) {
       const ac = new AbortController(), to = setTimeout(() => ac.abort(), 30000);
       try { res = await fetch((this.api.url || '') + '/api/v1/' + path, { method: opt.method || 'GET', headers: h, body: opt.body, signal: ac.signal }); }
-      catch (e) { clearTimeout(to); if (n < tries - 1) { await new Promise(r => setTimeout(r, 800 * (n + 1))); continue; } throw new Error(e.name === 'AbortError' ? 'El servidor tardó demasiado en responder' : 'Sin conexión con el servidor'); }
+      catch (e) { clearTimeout(to); if (lectura && n < tries - 1) { await new Promise(r => setTimeout(r, 800 * (n + 1))); continue; } if (!lectura) throw dudoso(); throw new Error(e.name === 'AbortError' ? 'El servidor tardó demasiado en responder' : 'Sin conexión con el servidor'); }
       clearTimeout(to);
       if (res.status === 401 && !ref && cfgAuth().provider !== 'dev') { ref = true; try { Sesion.sess && (Sesion.sess.exp = 0); h = await mk(); n--; continue; } catch (e) { throw e; } }
-      if ([429, 502, 503, 504].includes(res.status)) { await new Promise(r => setTimeout(r, 800 * (n + 1))); continue; }
+      if (res.status === 429 || (lectura && [502, 503, 504].includes(res.status))) { await new Promise(r => setTimeout(r, 800 * (n + 1))); continue; }
       break;
     }
-    if (!res.ok) { let m = '', campo = ''; try { const j = await res.json(); m = j.message || j.hint || ''; campo = (j.message && j.hint) || ''; } catch (e) { } const err = new Error('HTTP ' + res.status + (m ? ' · ' + m : '')); err.status = res.status; if (/^APIH:/.test(m)) { err.detalle = m.replace(/^APIH:\s*/, ''); if (campo) err.campo = campo; } if ((res.status === 401 || res.status === 403) && !err.detalle) err.message = 'Sin permiso para esta acción en el servidor (' + res.status + ')'; throw err; }
+    if (!lectura && [502, 503, 504].includes(res.status)) throw dudoso();
+    if (!res.ok) { let m = '', campo = ''; try { const j = await res.json(); m = j.message || j.hint || ''; campo = (j.message && j.hint) || ''; } catch (e) { } const err = new Error('HTTP ' + res.status + (m ? ' · ' + m : '')); err.status = res.status; if (/operación ya se había guardado/.test(m)) err.yaGuardado = true; if (/^APIH:/.test(m)) { err.detalle = m.replace(/^APIH:\s*/, ''); if (campo) err.campo = campo; } if ((res.status === 401 || res.status === 403) && !err.detalle) err.message = 'Sin permiso para esta acción en el servidor (' + res.status + ')'; throw err; }
     if (res.status === 204) return { data: null, res };
     const t = await res.text(); return { data: t ? JSON.parse(t) : null, res };
   }
@@ -243,7 +246,17 @@ export class ApiService {
   }
   async stamp() { const { data } = await this._http('stamp'); return ((data && data.actualizado) || '0') + '|' + ((data && data.n) != null ? data.n : '?'); }
   /* Comandos del servidor: la lógica transaccional vive en la API, no en el navegador */
-  async rpc(nombre, args) { const { data } = await this._http('comandos/' + nombre, { method: 'POST', body: JSON.stringify(args || {}) }); return data; }
+  async _rpc(nombre, args, opt) { const { data } = await this._http('comandos/' + nombre, { method: 'POST', body: JSON.stringify(args || {}), ...opt }); return data; }
+  /* Cada escritura lleva un identificador de operación: el servidor las atiende de a una y no aplica dos veces la misma.
+     Si no se supo el resultado, el identificador se conserva para que repetir el mismo envío no duplique nada. */
+  async rpc(nombre, args) {
+    const body = JSON.stringify(args || {}), lectura = LECTURAS.has(nombre), k = nombre + body, ops = this.ops || (this.ops = new Map());
+    if (!lectura && !ops.has(k)) ops.set(k, Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
+    try {
+      const data = await this._rpc(nombre, args, { lectura, headers: lectura ? undefined : { 'x-apih-op': ops.get(k) } });
+      ops.delete(k); return data;
+    } catch (e) { if (!e.incierto) ops.delete(k); throw e; }
+  }
   /* Configuración por alcance: cada persona guarda sus preferencias en su propio registro «cfgU:<correo>» (el servidor solo deja escribirlo a su dueño o al admin). */
   _emailPropio() { const u = typeof AuthService !== 'undefined' && AuthService.user && AuthService.user(); return _nrm(u && (u.email || u.username)); }
   _cfgUKey(nombre) {
