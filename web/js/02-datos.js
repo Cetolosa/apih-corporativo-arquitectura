@@ -286,14 +286,16 @@ export const DataService = {
     const v = this.svc, pintar = () => {   // no redibuja mientras se escribe en la pantalla: se verá en el siguiente dibujo
       if (typeof ENLACES.render === 'function' && !(document.activeElement && document.activeElement.matches('#app input, #app textarea'))) (0, ENLACES.render)();
     };
+    const bitP = this.sinBitacora ? v.getAudit().catch(() => null) : null;   // lectura liviana: viaja junto con los cálculos, sin alargar la carga
     if (conCalculos) {
       const calc = await v.calculos();
       if (this.turno !== turno) return;   // una lectura posterior manda
       Object.assign(CALC, calc, { pendCalc: false }); pintar();
     }
-    if (this.sinBitacora) {
-      const bit = await v.getAudit();
+    if (bitP) {
+      const bit = await bitP;
       if (this.turno !== turno) return;
+      if (!bit) throw new Error('No se pudo leer la bitácora');
       bit.sort((a, b) => a.ts < b.ts ? 1 : -1); ENLACES.St.bitacora = bit; this.sinBitacora = false;
       if (this.snap) this.snap.audit = this.snapshot(ENLACES.St).audit;
       pintar();
