@@ -3,6 +3,7 @@
    sin errores 500, sin ids repetidos y sin perder escrituras. */
 process.env.LOG_LEVEL = 'silent';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import sql from 'mssql';
 import { crearApp } from '../src/http/app.js';
 import { VerificadorDev } from '../src/http/auth.js';
 import { Servicio } from '../src/servicio.js';
@@ -59,5 +60,15 @@ describe.skipIf(!SERVER)('Azure SQL real · dos réplicas de la API', () => {
     const bien = await cmd(1, 'apih_guardar_hito', { p_datos: { ini, nombre: 'Después', fecha: '2026-11-07' } });
     expect(bien.statusCode, bien.body).toBe(200);
     expect((await backends[0].loadList('APIH_Hitos')).length).toBe(antes + 1);
+  }, 60_000);
+
+  it('las vistas de Power BI leen lo guardado', async () => {
+    const pool = await new sql.ConnectionPool({ server: SERVER!, database: process.env.SQL_TEST_DB ?? 'apih_ci', user: process.env.SQL_TEST_USER ?? 'sa', password: process.env.SQL_TEST_PASSWORD, options: { encrypt: true, trustServerCertificate: true } }).connect();
+    try {
+      const una = async (q: string) => (await pool.request().input('i', ini).query(q)).recordset;
+      expect((await una('SELECT titulo, fin_plan FROM bi.iniciativas WHERE id = @i'))[0]?.titulo).toBe('Concurrencia');
+      expect((await una('SELECT nombre FROM bi.hitos WHERE iniciativa = @i')).length).toBeGreaterThanOrEqual(20);
+      for (const v of ['riesgos', 'decisiones', 'cambios', 'auditoria']) await una(`SELECT TOP 1 * FROM bi.${v}`);
+    } finally { await pool.close(); }
   }, 60_000);
 });
