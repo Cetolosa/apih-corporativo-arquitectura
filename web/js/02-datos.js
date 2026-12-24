@@ -248,10 +248,10 @@ export const DataService = {
     const pre = v.arranque ? await v.arranque(COLLS.filter(e => diferir !== true || e !== 'audit').concat('settings')).catch(() => null) : null;   // todo lo básico en una sola consulta; sin la función, una por lista
     const sinBitacora = this.sinBitacora = diferir === true && !!pre;   // la bitácora crece sin límite: al arrancar se pide después (completar)
     const tardios = () => Promise.all([v.rpc('apih_cielo', {}).catch(() => undefined), v.rpc('apih_trabajo', {}).catch(() => undefined)]);   // undefined = falló
-    const inicio = diferir === true, yaTardios = diferir ? null : tardios();
+    const inicio = diferir === true, aparte = inicio || !!this.calcAparte, yaTardios = diferir ? null : tardios();
     const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), sinBitacora ? (previa || []).slice() : v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
       pre ? pre.defaults : v.rpc('apih_defaults', {}).catch(() => ({})),   // valores por defecto de los parámetros de negocio: del servidor
-      pre ? pre.contexto : v.contexto(), pre ? pre.personas || [] : v.personas(), inicio ? null : v.calculos()]);
+      pre ? pre.contexto : v.contexto(), pre ? pre.personas || [] : v.personas(), aparte ? null : v.calculos()]);
     const cfg = Object.assign(defaultCfg(), df, set.cfg || {});
     LOCAL_CFG.forEach(k => { cfg[k] = (St && St.cfg && St.cfg[k]) || defaultCfg()[k]; });
     const listos = diferir ? null : await yaTardios;
@@ -260,7 +260,8 @@ export const DataService = {
     // viniendo de la vista guardada o releyendo, los valores ya calculados se mantienen a la vista hasta que lleguen los nuevos
     Object.assign(CALC, CALC.previo ? { pend: false, pendCalc: false, previo: false, viejo: true } : diferir === 'tardios' ? { pend: !!CALC.pend, pendCalc: false, viejo: true } : { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null, viejo: false, pend: !listos, pendCalc: inicio }, calc || {});   // valores calculados: del servidor
     if (listos) Object.assign(CALC, { cielo: listos[0] }, listos[1] || {});
-    else this.resto = this.programar(tardios, turno, inicio, 0);
+    else this.resto = this.programar(tardios, turno, aparte, 0);
+    this.calcAparte = false;
     if (!ctx) {   // cuenta creada pero sin rol: queda pendiente hasta que Administra la habilite
       VISTA.borrar();
       const a = await v.rpc('apih_solicitar_acceso', { p_nombre: null }).catch(() => null);
@@ -377,6 +378,7 @@ export const DataService = {
         if (!S) return this.ultima;   // la reemplazó una posterior: quien esperaba, espera a esa
         const turno = this.turno, resto = this.resto;
         await this.aplicar(S, silent, force, t0, gen0);   // se ve de inmediato; cielo y trabajo llegan después
+        if (this.alAplicar) this.alAplicar();
         await resto;
         if (this.turno !== turno) return this.ultima;
       } finally { this.leyendo--; }
