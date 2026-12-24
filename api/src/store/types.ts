@@ -52,7 +52,8 @@ export type Cambio =
   | { t: 'audit'; entry: Audit }
   | { t: 'audit_campos'; lista: string; id: string; campos: string[] }
   | { t: 'meta_claves'; claves: string[] }
-  | { t: 'meta_dominios'; dominios: string[] };
+  | { t: 'meta_dominios'; dominios: string[] }
+  | { t: 'operacion'; email: string; op: string };
 
 /** Contrato que implementan los almacenes (memoria para pruebas, Azure SQL en producción). */
 export interface Backend {
@@ -68,6 +69,8 @@ export interface Backend {
   /** Serializa las escrituras (bloqueo de aplicación en Azure SQL; cola en memoria) */
   exclusivo<T>(fn: () => Promise<T>): Promise<T>;
   ping(): Promise<boolean>;
+  /** ¿esta persona ya aplicó esta operación? */
+  yaAplicada(email: string, op: string): Promise<boolean>;
 }
 
 export type { Obj };

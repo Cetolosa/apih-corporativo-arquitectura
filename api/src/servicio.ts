@@ -7,18 +7,15 @@ import type { Backend } from './store/types.js';
 export class Servicio {
   constructor(public readonly backend: Backend, private readonly reloj: Clock = { now: () => new Date() }) {}
 
-  /* Operaciones ya aplicadas (cabecera x-apih-op). En memoria del proceso: dura lo que dure la instancia; persistirlas es parte del paso 4 */
-  private readonly aplicadas = new Set<string>();
-
   async ejecutar<T>(p: Principal, escribe: boolean, fn: (ctx: Ctx) => Promise<T>, op?: string): Promise<T> {
-    const clave = op ? JSON.stringify([p.email, op]) : '';
+    const quien = p.email ?? '';
     const correr = async (confirmar: boolean): Promise<T> => {
-      if (confirmar && clave && this.aplicadas.has(clave)) throw new ApihError('esta operación ya se había guardado', '23505');
+      // con el bloqueo tomado: la operación (cabecera x-apih-op) se anota en la misma transacción que sus cambios
+      if (confirmar && op && quien && await this.backend.yaAplicada(quien, op)) throw new ApihError('esta operación ya se había guardado', '23505');
       const uow = new UnitOfWork(this.backend, this.reloj);
       const ctx = new Ctx(uow, p);
       const r = await fn(ctx);
-      if (confirmar) await uow.commit();
-      if (confirmar && clave) { this.aplicadas.add(clave); if (this.aplicadas.size > 5000) this.aplicadas.delete(this.aplicadas.values().next().value!); }
+      if (confirmar) { if (op && quien) uow.operacion(quien, op); await uow.commit(); }
       return r;
     };
     return escribe ? this.backend.exclusivo(() => correr(true)) : correr(false);

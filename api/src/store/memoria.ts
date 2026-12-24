@@ -11,6 +11,7 @@ export class MemoriaBackend implements Backend {
   meta: Meta = { claves_monto: [...CLAVES_MONTO], campos: {}, dominios: [] };
   private cola: Promise<unknown> = Promise.resolve();
   private nAud = 0;
+  private operaciones = new Set<string>();
   private k = (l: string, i: string) => l + '\u0001' + i;
 
   async loadList(lista: string): Promise<Row[]> { return [...this.rows.values()].filter(r => r.lista === lista).map(r => ({ ...r })); }
@@ -21,6 +22,7 @@ export class MemoriaBackend implements Backend {
   async loadMeta(): Promise<Meta> { return JSON.parse(JSON.stringify(this.meta)); }
   async loadAuditoria(limit: number): Promise<Audit[]> { return this.auditoria.slice(-limit).reverse().map(a => ({ ...a })); }
   async ping(): Promise<boolean> { return true; }
+  async yaAplicada(email: string, op: string): Promise<boolean> { return this.operaciones.has(this.k(email, op)); }
 
   async commit(cs: Cambio[]): Promise<void> {
     for (const c of cs) {
@@ -39,6 +41,7 @@ export class MemoriaBackend implements Backend {
         }
         case 'meta_claves': this.meta.claves_monto = [...c.claves]; break;
         case 'meta_dominios': this.meta.dominios = [...c.dominios]; break;
+        case 'operacion': this.operaciones.add(this.k(c.email, c.op)); break;
       }
     }
   }

@@ -4,9 +4,8 @@ output "api_url" {
 output "spa_url" {
   value = local.origen_spa
 }
-output "spa_deploy_token" {
-  value     = azurerm_static_web_app.spa.api_key
-  sensitive = true
+output "spa_nombre" {
+  value = azurerm_static_web_app.spa.name
 }
 output "entra_spa_client_id" {
   value = azuread_application.spa.client_id

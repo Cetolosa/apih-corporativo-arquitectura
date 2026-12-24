@@ -74,6 +74,11 @@ export class AzureSqlBackend implements Backend {
   }
   async ping(): Promise<boolean> { try { await (await this.conectar()).request().query('SELECT 1 AS ok'); return true; } catch { return false; } }
 
+  async yaAplicada(email: string, op: string): Promise<boolean> {
+    const r = await (await this.req()).input('e', sql.NVarChar(200), email).input('o', sql.NVarChar(80), op).query('SELECT 1 AS ok FROM apih.operaciones WHERE email=@e AND op=@o');
+    return r.recordset.length > 0;
+  }
+
   async commit(cs: Cambio[]): Promise<void> {
     const propia = !this.tx.getStore();
     const t = this.tx.getStore() ?? new sql.Transaction(await this.conectar());
@@ -120,6 +125,10 @@ export class AzureSqlBackend implements Backend {
             await rq().query('DELETE FROM apih.claves_monto');
             for (const k of c.claves) await rq().input('k', sql.NVarChar(80), k).query('INSERT INTO apih.claves_monto(clave) VALUES(@k)');
             break;
+          case 'operacion':
+            await rq().input('e', sql.NVarChar(200), c.email).input('o', sql.NVarChar(80), c.op)
+              .query('DELETE FROM apih.operaciones WHERE email=@e AND creada < DATEADD(day, -2, SYSUTCDATETIME()); INSERT INTO apih.operaciones(email,op) VALUES(@e,@o);');
+            break;
           case 'meta_dominios':
             await rq().query('DELETE FROM apih.dominios');
             for (const k of c.dominios) await rq().input('k', sql.NVarChar(200), k).query('INSERT INTO apih.dominios(dominio) VALUES(@k)');
@@ -151,7 +160,8 @@ export class AzureSqlBackend implements Backend {
       const r = await new sql.Request(t).input('ms', sql.Int, this.esperaBloqueo).query(`DECLARE @r int; EXEC @r = sp_getapplock @Resource='apih_escritura', @LockMode='Exclusive', @LockOwner='Transaction', @LockTimeout=@ms; SELECT @r AS r;`);
       if ((r.recordset[0].r as number) < 0) throw Object.assign(new Error('APIH: el sistema está ocupado, intenta de nuevo'), { status: 503, ocupado: true });
       const out = await this.tx.run(t, fn);
-      await t.commit();
+      // si la confirmación falla no se sabe si quedó escrita: no se reintenta (podría duplicar)
+      await t.commit().catch((e: unknown) => { throw Object.assign(new Error('APIH: no se pudo confirmar si se guardó: revisa antes de repetirlo', { cause: e }), { status: 503 }); });
       return out;
     } catch (e) { await t.rollback().catch(() => undefined); throw e; }
   }

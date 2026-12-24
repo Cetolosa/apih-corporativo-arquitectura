@@ -13,12 +13,18 @@ export interface Config {
   almacen: 'memoria' | 'azuresql';
   sql?: { servidor: string; base: string; usuario?: string; clave?: string; /** true = identidad administrada (Entra, sin contraseña) */ identidadAdministrada: boolean };
 }
-const req = (k: string): string => { const v = process.env[k]; if (!v) throw new Error(`Falta la variable ${k}`); return v; };
+/* Un valor mal escrito detiene el arranque: nunca cae en una opción más permisiva */
+function opcion<T extends string>(env: NodeJS.ProcessEnv, k: string, validas: readonly T[], porDefecto: T): T {
+  const v = (env[k] ?? porDefecto) as T;
+  if (!validas.includes(v)) throw new Error(`${k}=«${v}» no es válido (usa: ${validas.join(', ')})`);
+  return v;
+}
 export function cargarConfig(env = process.env): Config {
-  const entorno = (env.APIH_ENTORNO ?? 'dev') as Config['entorno'];
-  const auth = (env.APIH_AUTH ?? 'entra') as Config['auth'];
+  const req = (k: string): string => { const v = env[k]; if (!v) throw new Error(`Falta la variable ${k}`); return v; };
+  const entorno = opcion(env, 'APIH_ENTORNO', ['dev', 'qa', 'prod'] as const, 'dev');
+  const auth = opcion(env, 'APIH_AUTH', ['entra', 'dev'] as const, 'entra');
   if (auth === 'dev' && entorno === 'prod') throw new Error('APIH_AUTH=dev está prohibido en producción');
-  const almacen = (env.APIH_ALMACEN ?? 'azuresql') as Config['almacen'];
+  const almacen = opcion(env, 'APIH_ALMACEN', ['azuresql', 'memoria'] as const, 'azuresql');
   if (almacen === 'memoria' && entorno === 'prod') throw new Error('APIH_ALMACEN=memoria está prohibido en producción');
   return {
     puerto: Number(env.PORT ?? 8080), entorno, auth,

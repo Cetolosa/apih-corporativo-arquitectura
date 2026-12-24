@@ -46,6 +46,13 @@ describe.skipIf(!SERVER)('Azure SQL real · dos réplicas de la API', () => {
     expect(lista.filter(x => ids.includes(x.id)).length).toBe(20);
   }, 120_000);
 
+  it('la misma operación enviada a dos réplicas se aplica una sola vez', async () => {
+    const op = 'integ-' + Date.now(), enviar = (i: number) => apps[i].inject({ method: 'POST', url: '/api/v1/comandos/apih_guardar_hito', headers: { ...ADM, 'x-apih-op': op }, payload: { p_datos: { ini, nombre: 'Una vez', fecha: '2026-11-07' } } });
+    const rs = await Promise.all([enviar(0), enviar(1)]);
+    expect(rs.map(r => r.statusCode).sort()).toEqual([200, 409]);
+    expect((await backends[0].loadList('APIH_Hitos')).filter(x => x.datos.includes('Una vez')).length).toBe(1);
+  }, 120_000);
+
   it('lecturas mientras se escribe: no fallan ni quedan bloqueadas', async () => {
     const escribir = Array.from({ length: 6 }, (_, k) => cmd(k % 2, 'apih_guardar_hito', { p_datos: { ini, nombre: `Mixto ${k}`, fecha: '2026-11-06' } }));
     const leer = Array.from({ length: 12 }, (_, k) => apps[k % 2].inject({ url: '/api/v1/registros?lista=APIH_Hitos', headers: ADM }));
