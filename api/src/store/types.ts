@@ -55,6 +55,17 @@ export type Cambio =
   | { t: 'meta_dominios'; dominios: string[] }
   | { t: 'operacion'; email: string; op: string };
 
+/** Lectura indexada de la lista de hitos: alcance de la persona y filtros ya validados */
+export interface ConsultaHitos {
+  alcance: { todo: boolean; proyectos: string[] | null; areas: string[] };
+  area: string; tipo: string; persona: string; q: string; cat: string; sinCat: boolean; est: string; ini: string; resp: string;
+  cursor: string; limite: number; hoy: string;
+}
+export interface PaginaHitos {
+  filas: { id: string; ini: string; iniTitulo: string | null; nombre: string; cat: string; fase: string; fecha: string; fechaReal: string; resp: string; completado: boolean; clave: string }[];
+  total: number; totales: { over: number; soon: number; ok: number; done: number }; semanas: number[];
+}
+
 /** Contrato que implementan los almacenes (memoria para pruebas, Azure SQL en producción). */
 export interface Backend {
   loadList(lista: string): Promise<Row[]>;
@@ -69,6 +80,8 @@ export interface Backend {
   /** Serializa las escrituras (bloqueo de aplicación en Azure SQL; cola en memoria) */
   exclusivo<T>(fn: () => Promise<T>): Promise<T>;
   ping(): Promise<boolean>;
+  /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
+  hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
   /** ¿esta persona ya aplicó esta operación? */
   yaAplicada(email: string, op: string): Promise<boolean>;
 }

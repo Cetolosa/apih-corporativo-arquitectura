@@ -1,19 +1,24 @@
 /* Lecturas por pantalla (docs/contrato-lectura.md): devuelven solo la página pedida y los totales, no la lista completa.
- * Etapa 1: fija el contrato sobre el almacén actual, que aún lee todas las filas; la etapa 2 lo resuelve en la base. */
+ * Azure SQL la resuelve con tablas indexadas (V010); el almacén en memoria calcula sobre las filas y sirve de referencia. */
 import { T, isObj, type Obj } from '../lib/j.js';
 import { add } from '../lib/fecha.js';
-import { Ctx } from '../domain/ctx.js';
+import { Ctx, restringido } from '../domain/ctx.js';
+import type { ConsultaHitos, PaginaHitos } from '../store/types.js';
 import { vis } from '../domain/lectura.js';
 import { estadoHito } from './calculos.js';
 import { cmdLectura } from './tipos.js';
 
 export const LIMITE_DEF = 100, LIMITE_MAX = 200;
 
-export async function listaHitos(ctx: Ctx, a: Obj): Promise<Obj> {
+/** Con un almacén indexado la página se resuelve en la base; `referencia` fuerza el cálculo sobre las filas (para compararlos) */
+export async function listaHitos(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const lim = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE_DEF) || LIMITE_DEF)));
   const hoy = await ctx.hoy();
+  const indexada = referencia ? undefined : ctx.uow.backend.hitosPagina?.bind(ctx.uow.backend);
+  if (indexada) return respuesta(ctx, await indexada({ ...(await alcance(ctx)), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
+    persona: s('persona'), q: s('q').toLowerCase(), cat: s('cat') === '—' ? '' : s('cat'), sinCat: s('cat') === '—', est: s('est'), ini: s('ini'), resp: s('resp'), cursor: typeof a.p_cursor === 'string' ? a.p_cursor : '', limite: lim, hoy }), lim, hoy);
   const inis: Record<string, Obj> = {};
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis[r.id] = { ...r.j, esProp: r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta' };
   // universo de la pantalla: filtros globales (área, tipo, persona); los totales se cuentan sobre él
@@ -48,6 +53,24 @@ export async function listaHitos(ctx: Ctx, a: Obj): Promise<Obj> {
     filas: pagina.map(x => ({ id: x.id, ini: x.ini, iniTitulo: x.titulo, nombre: x.h.nombre ?? '', cat: x.h.cat ?? '', fase: x.h.fase ?? '', fecha: x.h.fecha ?? null, fechaReal: x.h.fechaReal ?? null, resp: x.h.resp ?? '', completado: T(x.h, 'completado') === 'true', estado: x.e })),
     cursor: desde.length > pagina.length ? pagina[pagina.length - 1].clave : null,
     total: filtradas.length, totales, semanas,
+  };
+}
+
+/** Qué iniciativas ve la persona, como parámetros de la consulta (la misma regla que Ctx.veArea) */
+async function alcance(ctx: Ctx): Promise<{ alcance: ConsultaHitos['alcance'] }> {
+  const p = await ctx.perfil();
+  if (!p) return { alcance: { todo: false, proyectos: null, areas: [] } };
+  if (p.rol !== 'admin' && restringido(p)) return { alcance: { todo: false, proyectos: p.proyectos, areas: [] } };
+  return { alcance: { todo: p.rol === 'admin' || p.app_rol === 'Responsable' || p.ve_todo, proyectos: null, areas: p.areas } };
+}
+async function respuesta(ctx: Ctx, r: PaginaHitos, lim: number, hoy: string): Promise<Obj> {
+  if ((await ctx.rol()) === null) return { filas: [], cursor: null, total: 0, totales: { over: 0, soon: 0, ok: 0, done: 0 }, semanas: Array.from({ length: 10 }, (_, k) => ({ desde: add(hoy, k * 7)!, n: 0 })) };
+  const vistas = r.filas.slice(0, lim);
+  return {
+    filas: vistas.map(x => { const h = { fecha: x.fecha || null, fechaReal: x.fechaReal || null, completado: x.completado };
+      return { id: x.id, ini: x.ini, iniTitulo: x.iniTitulo ?? '—', nombre: x.nombre, cat: x.cat, fase: x.fase, fecha: h.fecha, fechaReal: h.fechaReal, resp: x.resp, completado: x.completado, estado: estadoHito(h, hoy) }; }),
+    cursor: r.filas.length > lim ? vistas[vistas.length - 1].clave : null,
+    total: r.total, totales: r.totales, semanas: r.semanas.map((n, k) => ({ desde: add(hoy, k * 7)!, n })),
   };
 }
 
