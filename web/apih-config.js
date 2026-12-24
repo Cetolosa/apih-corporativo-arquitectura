@@ -6,4 +6,4 @@ window.APIH_OVERRIDE = {
   api: { url: '' }   /* vacío = mismo origen */
 };
 /* Versión. Fecha y commit se completan en el despliegue. */
-window.APIH_BUILD = { v: 'C1.5', b: '', c: '' };
+window.APIH_BUILD = { v: 'C1.6', b: '', c: '' };

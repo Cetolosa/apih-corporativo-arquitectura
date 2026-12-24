@@ -79,7 +79,7 @@ jobs:
                     -backend-config="container_name=$(TF_STATE_CONTAINER)" -backend-config="key=$(TF_STATE_KEY)" -backend-config="use_azuread_auth=true"
                   tofu apply -input=false $(Pipeline.Workspace)/plan-${{ parameters.ambiente }}/plan.tfplan
                   mkdir -p $(Build.ArtifactStagingDirectory)/salidas
-                  tofu output -json > $(Build.ArtifactStagingDirectory)/salidas/salidas.json
+                  tofu output -json | jq 'with_entries(select(.value.sensitive | not))' > $(Build.ArtifactStagingDirectory)/salidas/salidas.json   # los artefactos no llevan secretos
             - publish: $(Build.ArtifactStagingDirectory)/salidas
               artifact: salidas-${{ parameters.ambiente }}
 
@@ -134,16 +134,23 @@ jobs:
                   docker push "$ACR/$(imagen):$(Build.BuildId)"
                   az containerapp update -n "$(jq -r .container_app.value $O)" -g "$(jq -r .resource_group.value $O)" --image "$ACR/$(imagen):$(Build.BuildId)"
                   echo "Imagen desplegada: $ACR/$(imagen):$(Build.BuildId) ($ID_CARGADO)"
-            - script: |
-                set -euo pipefail
-                cd $(Pipeline.Workspace)/apih
-                O=$(Pipeline.Workspace)/salidas-${{ parameters.ambiente }}/salidas.json
-                export APIH_TENANT_ID=$(jq -r .entra_tenant_id.value $O) APIH_SPA_CLIENT_ID=$(jq -r .entra_spa_client_id.value $O) \
-                       APIH_API_SCOPE=$(jq -r .entra_api_scope.value $O) APIH_API_URL=$(jq -r .api_url.value $O) APIH_SPA_URL=$(jq -r .spa_url.value $O)
-                node tools/config-web.mjs --salida dist/web
-                npx --yes @azure/static-web-apps-cli@$(swaCliVersion) deploy dist/web --deployment-token "$(jq -r .spa_deploy_token.value $O)"
-                TEAMS_APP_ID=$(TEAMS_APP_ID) node tools/teams-paquete.mjs --salida dist/apih-teams.zip
-                curl -fsS "$APIH_API_URL/salud" && curl -fsS "$APIH_API_URL/listo"
+            - task: AzureCLI@2
               displayName: Publicar la SPA, armar el paquete de Teams y verificar /salud y /listo
+              inputs:
+                azureSubscription: $(AZURE_SUBSCRIPTION)
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  cd $(Pipeline.Workspace)/apih
+                  O=$(Pipeline.Workspace)/salidas-${{ parameters.ambiente }}/salidas.json
+                  export APIH_TENANT_ID=$(jq -r .entra_tenant_id.value $O) APIH_SPA_CLIENT_ID=$(jq -r .entra_spa_client_id.value $O) \
+                         APIH_API_SCOPE=$(jq -r .entra_api_scope.value $O) APIH_API_URL=$(jq -r .api_url.value $O) APIH_SPA_URL=$(jq -r .spa_url.value $O)
+                  node tools/config-web.mjs --salida dist/web
+                  # el token de publicación se pide al momento: no viaja en ningún artefacto
+                  TOKEN=$(az staticwebapp secrets list -n "$(jq -r .spa_nombre.value $O)" -g "$(jq -r .resource_group.value $O)" --query properties.apiKey -o tsv)
+                  npx --yes @azure/static-web-apps-cli@$(swaCliVersion) deploy dist/web --deployment-token "$TOKEN"
+                  TEAMS_APP_ID=$(TEAMS_APP_ID) node tools/teams-paquete.mjs --salida dist/apih-teams.zip
+                  curl -fsS "$APIH_API_URL/salud" && curl -fsS "$APIH_API_URL/listo"
             - publish: $(Pipeline.Workspace)/apih/dist/apih-teams.zip
               artifact: apih-teams-${{ parameters.ambiente }}

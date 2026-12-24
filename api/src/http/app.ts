@@ -21,6 +21,7 @@ function responderError(rep: FastifyReply, e: any) {
   const id = rep.request.id;   // id de correlación: el mismo del encabezado X-Request-Id y de cada línea de log de la petición
   if (e instanceof ErrorAuth) return rep.code(e.status).send({ message: e.message, code: 'auth', id });
   if (e instanceof ApihError) return rep.code(e.status).send({ message: e.message, hint: e.campo || undefined, code: e.code, id });
+  if (e?.status === 503) return rep.code(503).send({ message: e.message, code: 'ocupado', id });   // ocupado, o confirmación sin respuesta: el cliente no lo da por hecho ni por perdido
   const st = Number(e?.statusCode);   // errores de entrada de Fastify (JSON inválido, id mal codificado, cuerpo demasiado grande): son del cliente, no 500
   if (st >= 400 && st < 500) return rep.code(st).send({ message: 'Solicitud inválida', code: 'entrada', id });
   rep.log.error({ err: e }, 'error no controlado');

@@ -97,6 +97,9 @@ export class UnitOfWork {
   setClaves(claves: string[]): void { this._meta = { ...(this._meta!), claves_monto: claves }; this.cambios.push({ t: 'meta_claves', claves }); }
   setDominios(dominios: string[]): void { this._meta = { ...(this._meta!), dominios }; this.cambios.push({ t: 'meta_dominios', dominios }); }
 
+  /* ---- operaciones ya aplicadas: se anotan junto con los cambios ---- */
+  operacion(email: string, op: string): void { this.cambios.push({ t: 'operacion', email, op }); }
+
   /* ---- auditoría ---- */
   audit(e: Omit<Audit, 'ts' | 'campos' | 'toco_montos'> & { toco_montos?: boolean; campos?: string[] | null }): Audit {
     const a: Audit = { ts: this.ts(), campos: null, toco_montos: false, ...e } as Audit;

@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { MemoriaBackend } from '../src/store/memoria.js';
 import { UnitOfWork, type Clock } from '../src/store/uow.js';
 import { Ctx, type Principal } from '../src/domain/ctx.js';
@@ -13,6 +14,7 @@ export class Mundo {
   reloj = { t: new Date('2026-10-28T15:00:00Z') };
   clock: Clock = { now: () => this.reloj.t };
   constructor() {
+    this.backend.meta.campos = JSON.parse(fs.readFileSync(new URL('./contrato/campos_permitidos.json', import.meta.url), 'utf8'));   // como en la base: con catálogo
     for (const p of [
       perfil({ email: ADMIN, rol: 'admin', app_rol: 'Administra', nombre: 'Ada Admin', ve_montos: true }),
       perfil({ email: ED_TI, rol: 'editor', areas: ['TI'], nombre: 'Eva TI' }),

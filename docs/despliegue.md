@@ -51,7 +51,7 @@ Variables de la API (las fija Terraform): `APIH_ENTORNO`, `APIH_AUTH=entra`, `EN
 export APIH_TENANT_ID=$(tofu output -raw entra_tenant_id) APIH_SPA_CLIENT_ID=$(tofu output -raw entra_spa_client_id) \
        APIH_API_SCOPE=$(tofu output -raw entra_api_scope)  APIH_API_URL=$(tofu output -raw api_url)
 node tools/config-web.mjs --salida dist/web
-npx @azure/static-web-apps-cli deploy dist/web --deployment-token "$(tofu output -raw spa_deploy_token)"
+npx @azure/static-web-apps-cli deploy dist/web --deployment-token "$(az staticwebapp secrets list -n "$(tofu output -raw spa_nombre)" -g "$(tofu output -raw resource_group)" --query properties.apiKey -o tsv)"
 ```
 
 `config-web.mjs` genera `apih-config.js` y agrega el origen de la API a la CSP. No hay secretos en la SPA.
