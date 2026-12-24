@@ -28,6 +28,9 @@ const AUXILIARES_SQL = ['apih_compuertas', 'apih_compuertas_aprobar', 'apih_dato
 /* Lectura agrupada propia del transporte Supabase (no es regla de negocio): el Corporativo lee por su API */
 const SOLO_TRANSPORTE = ['apih_arranque', 'apih_indicadores', 'apih_cambios'];
 
+/* Rediseño para 1 millón (24-12-2026): se hace primero en el Corporativo; el Prototipo se iguala cuando esté comprobado.
+   Al traspasar un comando hay que sacarlo de esta lista (la paridad lo exige). */
+const PENDIENTES_PROTOTIPO = ['apih_lista_hitos'];
 /* Despliegue (Cetolosa/APIH, datos reales de Sistemas BISE): copia exacta del Prototipo Arquitectura en SPA, pruebas y servidor.
    Solo difieren apih-config.js, la línea connect-src de la CSP y lo que no es aplicación (README, workflows, tools propios). */
 const esDesp = r => { try { return /Prototipo Despliegue/.test(fs.readFileSync(path.join(r, 'apih-config.js'), 'utf8')); } catch (e) { return false; } };
@@ -154,6 +157,7 @@ for (const m of sql.matchAll(/create\s+or\s+replace\s+function\s+public\.(apih_[
 const expuestas = new Set();
 for (const m of sql.matchAll(/grant\s+execute\s+on\s+function\s+([\s\S]*?)\s+to\s+([^;]+);/gi)) if (/authenticated/.test(m[2])) for (const f of m[1].matchAll(/public\.(apih_[a-z0-9_]+)\(/g)) expuestas.add(f[1]);
 for (const [n, args] of Object.entries(corp)) {
+  if (PENDIENTES_PROTOTIPO.includes(n)) { if (expuestas.has(n)) mal(`comando ${n}: ya está en el Prototipo; sacarlo de PENDIENTES_PROTOTIPO`); continue; }
   if (!expuestas.has(n)) { mal(`comando ${n}: existe en el Corporativo y no en el Prototipo`); continue; }
   if (JSON.stringify(firmas[n]) !== JSON.stringify(args)) mal(`comando ${n}: argumentos distintos (Prototipo: ${firmas[n]?.join(', ')} · Corporativo: ${args.join(', ')})`);
 }
