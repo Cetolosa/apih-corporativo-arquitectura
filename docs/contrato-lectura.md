@@ -27,5 +27,6 @@ Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden:
 
 ## Estado y límites
 - Ninguna pantalla usa todavía esta lectura.
-- El almacén actual lee todas las filas y filtra en la aplicación: **la forma de la respuesta escala; la consulta aún no** (etapa 2).
+- Etapa 2 (V010): en Azure SQL la consulta usa las tablas indexadas `apih.hitos`, `apih.iniciativas` e `apih.iniciativa_areas`, mantenidas por disparador. Deuda: totales, conteo y búsqueda por texto aún recorren las filas visibles (etapa 3); solo medido a 100.000.
+- El almacén en memoria calcula sobre todas las filas; es la referencia contra la que se compara Azure SQL.
 - Falta en la respuesta la lista de iniciativas del filtro «Todas las iniciativas»: se resolverá con un buscador paginado.

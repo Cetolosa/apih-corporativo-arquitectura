@@ -3,7 +3,7 @@
    a lo más 2 reintentos cortos (250 ms y 750 ms) de la transacción completa; los errores de negocio nunca se reintentan. */
 import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -17,6 +17,7 @@ export function esTransitorio(e: any): boolean {
   const n = e.number ?? e.originalError?.info?.number ?? e.originalError?.number;
   return (typeof n === 'number' && TRANSITORIOS.has(n)) || CODIGOS_RED.has(e.code) || CODIGOS_RED.has(e.originalError?.code);
 }
+const masDias = (f: string, n: number): string => new Date(Date.parse(f + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const dormir = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export class AzureSqlBackend implements Backend {
@@ -71,6 +72,42 @@ export class AzureSqlBackend implements Backend {
   async loadAuditoria(limit: number): Promise<Audit[]> {
     const r = await (await this.req()).input('n', sql.Int, limit).query('SELECT TOP (@n) n, ts, email, accion, lista, id_registro, area, toco_montos, campos FROM apih.auditoria ORDER BY n DESC');
     return r.recordset.map((a: any): Audit => ({ n: Number(a.n), ts: iso(a.ts), email: a.email, accion: a.accion, lista: a.lista, id_registro: a.id_registro, area: a.area, toco_montos: !!a.toco_montos, campos: a.campos ? JSON.parse(a.campos) : null }));
+  }
+  /** Página y totales de hitos desde las tablas indexadas (V010). Los permisos se resuelven dentro de la consulta. */
+  async hitosPagina(c: ConsultaHitos): Promise<PaginaHitos> {
+    const hasta7 = masDias(c.hoy, 7), fin = masDias(c.hoy, 69);
+    const fechaOk = `(h.fecha LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]%')`;
+    const estado = `CASE WHEN h.completado = 1 THEN 'done' WHEN NOT ${fechaOk} THEN 'ok' WHEN LEFT(h.fecha, 10) < @hoy THEN 'over' WHEN LEFT(h.fecha, 10) <= @h7 THEN 'soon' ELSE 'ok' END`;
+    const universo = ["i.estado NOT IN (N'Stand By', N'Cancelado')"];
+    if (!c.alcance.todo) universo.push(c.alcance.proyectos
+      ? '(i.con_ficha = 0 OR i.id IN (SELECT value FROM OPENJSON(@proy)))'
+      : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    if (c.area) universo.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)');
+    if (c.tipo) universo.push(`i.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
+    if (c.persona) universo.push("(CASE WHEN h.resp = N'' THEN i.lider ELSE h.resp END) = @persona");
+    const tabla = [...universo];
+    if (c.cat || c.sinCat) tabla.push('h.cat = @cat');
+    if (c.q) tabla.push('CHARINDEX(@q, LOWER(CONCAT(h.nombre, i.titulo)) COLLATE Latin1_General_BIN2) > 0');
+    if (c.ini) tabla.push('h.ini = @ini');
+    if (c.resp) tabla.push('h.resp = @resp');
+    if (c.est) tabla.push(`${estado} = @est`);
+    const desde = 'FROM apih.hitos h JOIN apih.iniciativas i ON i.id = h.ini WHERE ';
+    const pedir = async (): Promise<sql.Request> => (await this.req())
+      .input('hoy', sql.NVarChar(40), c.hoy).input('h7', sql.NVarChar(40), hasta7).input('fin', sql.NVarChar(40), fin)
+      .input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+      .input('area', sql.NVarChar(200), c.area).input('persona', sql.NVarChar(200), c.persona).input('cat', sql.NVarChar(100), c.cat)
+      .input('q', sql.NVarChar(400), c.q).input('ini', sql.NVarChar(100), c.ini).input('resp', sql.NVarChar(200), c.resp).input('est', sql.NVarChar(10), c.est)
+      .input('cur', sql.NVarChar(150), c.cursor).input('n', sql.Int, c.limite + 1);
+    // en secuencia: dentro de una transacción todo comparte una sola conexión
+    const filas = (await (await pedir()).query(`SELECT TOP (@n) h.id, h.ini, i.titulo AS iniTitulo, h.nombre, h.cat, h.fase, h.fecha, h.fecha_real AS fechaReal, h.resp, h.completado, h.clave
+      ${desde}${[...tabla, 'h.clave > @cur'].join(' AND ')} ORDER BY h.clave OPTION (RECOMPILE)`)).recordset;
+    const tot = (await (await pedir()).query(`SELECT ${estado} AS k, COUNT_BIG(*) AS n ${desde}${universo.join(' AND ')} GROUP BY ${estado} OPTION (RECOMPILE)`)).recordset;
+    const total = (await (await pedir()).query(`SELECT COUNT_BIG(*) AS n ${desde}${tabla.join(' AND ')} OPTION (RECOMPILE)`)).recordset[0].n;
+    const sem = (await (await pedir()).query(`SELECT h.fecha AS f, COUNT_BIG(*) AS n ${desde}${[...universo, 'h.completado = 0', 'h.fecha >= @hoy', 'h.fecha <= @fin'].join(' AND ')} GROUP BY h.fecha OPTION (RECOMPILE)`)).recordset;
+    const totales = { over: 0, soon: 0, ok: 0, done: 0 };
+    for (const t of tot) totales[t.k as keyof typeof totales] = Number(t.n);
+    const semanas = Array.from({ length: 10 }, (_, k) => { const a = masDias(c.hoy, k * 7), b = masDias(a, 6); return sem.filter((x: any) => x.f >= a && x.f <= b).reduce((s: number, x: any) => s + Number(x.n), 0); });
+    return { filas: filas.map((x: any) => ({ ...x, completado: !!x.completado })), total: Number(total), totales, semanas };
   }
   async ping(): Promise<boolean> { try { await (await this.conectar()).request().query('SELECT 1 AS ok'); return true; } catch { return false; } }
 
