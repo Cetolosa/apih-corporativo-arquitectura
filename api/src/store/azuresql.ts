@@ -84,16 +84,22 @@ export class AzureSqlBackend implements Backend {
       : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
     if (c.area) universo.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)');
     if (c.tipo) universo.push(`i.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
-    if (c.persona) universo.push("(CASE WHEN h.resp = N'' THEN i.lider ELSE h.resp END) = @persona");
+    // en dos ramas para que cada una use su índice: responsable propio, o sin responsable en iniciativas que lidera
+    if (c.persona) universo.push("h.id IN (SELECT id FROM apih.hitos WHERE resp = @persona UNION ALL SELECT x.id FROM apih.iniciativas y JOIN apih.hitos x ON x.ini = y.id AND x.resp = N'' WHERE y.lider = @persona)");
     const tabla = [...universo];
     if (c.cat || c.sinCat) tabla.push('h.cat = @cat');
     if (c.q) tabla.push('CHARINDEX(@q, LOWER(CONCAT(h.nombre, i.titulo)) COLLATE Latin1_General_BIN2) > 0');
     if (c.ini) tabla.push('h.ini = @ini');
     if (c.resp) tabla.push('h.resp = @resp');
-    if (c.est) tabla.push(`${estado} = @est`);
+    // el estado se traduce a un tramo de la clave de orden, para buscar en el índice en vez de recorrerlo
+    const porEstado: Record<string, string[]> = {
+      over: ["h.clave < CONCAT(N'0|', @hoy)"], soon: ["h.clave >= CONCAT(N'0|', @hoy)", "h.clave < CONCAT(N'0|', @h8)"],
+      ok: ["h.clave < N'9|'", `(h.clave >= CONCAT(N'0|', @h8) OR NOT ${fechaOk})`], done: ["h.clave >= N'9|'"],
+    };
+    if (c.est) tabla.push(`${estado} = @est`, ...(porEstado[c.est] ?? []));
     const desde = 'FROM apih.hitos h JOIN apih.iniciativas i ON i.id = h.ini WHERE ';
     const pedir = async (): Promise<sql.Request> => (await this.req())
-      .input('hoy', sql.NVarChar(40), c.hoy).input('h7', sql.NVarChar(40), hasta7).input('fin', sql.NVarChar(40), fin)
+      .input('hoy', sql.NVarChar(40), c.hoy).input('h7', sql.NVarChar(40), hasta7).input('h8', sql.NVarChar(40), masDias(c.hoy, 8)).input('fin', sql.NVarChar(40), fin)
       .input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
       .input('area', sql.NVarChar(200), c.area).input('persona', sql.NVarChar(200), c.persona).input('cat', sql.NVarChar(100), c.cat)
       .input('q', sql.NVarChar(400), c.q).input('ini', sql.NVarChar(100), c.ini).input('resp', sql.NVarChar(200), c.resp).input('est', sql.NVarChar(10), c.est)
@@ -101,9 +107,19 @@ export class AzureSqlBackend implements Backend {
     // en secuencia: dentro de una transacción todo comparte una sola conexión
     const filas = (await (await pedir()).query(`SELECT TOP (@n) h.id, h.ini, i.titulo AS iniTitulo, h.nombre, h.cat, h.fase, h.fecha, h.fecha_real AS fechaReal, h.resp, h.completado, h.clave
       ${desde}${[...tabla, 'h.clave > @cur'].join(' AND ')} ORDER BY h.clave OPTION (RECOMPILE)`)).recordset;
-    const tot = (await (await pedir()).query(`SELECT ${estado} AS k, COUNT_BIG(*) AS n ${desde}${universo.join(' AND ')} GROUP BY ${estado} OPTION (RECOMPILE)`)).recordset;
-    const total = (await (await pedir()).query(`SELECT COUNT_BIG(*) AS n ${desde}${tabla.join(' AND ')} OPTION (RECOMPILE)`)).recordset[0].n;
-    const sem = (await (await pedir()).query(`SELECT h.fecha AS f, COUNT_BIG(*) AS n ${desde}${[...universo, 'h.completado = 0', 'h.fecha >= @hoy', 'h.fecha <= @fin'].join(' AND ')} GROUP BY h.fecha OPTION (RECOMPILE)`)).recordset;
+    // Totales y semanas: desde los conteos mantenidos (V011) si los filtros son de alcance, tipo, categoría o estado; si no, sobre las filas filtradas por índice
+    const resumen = !c.persona && !c.ini && !c.resp && !c.q && !c.alcance.proyectos;
+    const enAlcance = (sel: string) => `EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE ${sel})`;
+    const vUni: string[] = ['1 = 1'];
+    if (!c.alcance.todo) vUni.push(`(h.alcance = N'' OR ${enAlcance("s.value COLLATE Latin1_General_BIN2 = N'Transversal' OR s.value COLLATE Latin1_General_BIN2 IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas))")})`);
+    if (c.area) vUni.push(enAlcance('s.value COLLATE Latin1_General_BIN2 = @area'));
+    if (c.tipo) vUni.push(`h.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
+    const vTabla = [...vUni, ...(c.cat || c.sinCat ? ['h.cat = @cat'] : []), ...(c.est ? [`${estado} = @est`] : [])];
+    const origen = resumen ? 'FROM apih.v_hitos_resumen h WITH (NOEXPAND) WHERE ' : desde;
+    const uni = resumen ? vUni : universo, tab = resumen ? vTabla : tabla, contar = resumen ? 'ISNULL(SUM(h.n), 0)' : 'COUNT_BIG(*)';
+    const tot = (await (await pedir()).query(`SELECT ${estado} AS k, ${contar} AS n ${origen}${uni.join(' AND ')} GROUP BY ${estado} OPTION (RECOMPILE)`)).recordset;
+    const total = (await (await pedir()).query(`SELECT ${contar} AS n ${origen}${tab.join(' AND ')} OPTION (RECOMPILE)`)).recordset[0].n;
+    const sem = (await (await pedir()).query(`SELECT h.fecha AS f, ${contar} AS n ${origen}${[...uni, 'h.completado = 0', 'h.fecha >= @hoy', 'h.fecha <= @fin'].join(' AND ')} GROUP BY h.fecha OPTION (RECOMPILE)`)).recordset;
     const totales = { over: 0, soon: 0, ok: 0, done: 0 };
     for (const t of tot) totales[t.k as keyof typeof totales] = Number(t.n);
     const semanas = Array.from({ length: 10 }, (_, k) => { const a = masDias(c.hoy, k * 7), b = masDias(a, 6); return sem.filter((x: any) => x.f >= a && x.f <= b).reduce((s: number, x: any) => s + Number(x.n), 0); });
