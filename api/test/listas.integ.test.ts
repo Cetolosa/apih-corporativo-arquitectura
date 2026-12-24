@@ -6,6 +6,7 @@ import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos } from '../src/commands/listas.js';
+import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
 
 const SERVER = process.env.SQL_TEST_SERVER;
@@ -24,6 +25,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
   beforeAll(async () => {
     b = new AzureSqlBackend(base);
     pool = await new sql.ConnectionPool({ server: SERVER!, database: base.base, user: base.usuario, password: base.clave!, options: { encrypt: true, trustServerCertificate: true }, requestTimeout: 900000 }).connect();
+    await pool.request().query('ALTER DATABASE CURRENT SET RECOVERY SIMPLE');   // la carga de volumen no debe llenar el registro de transacciones
     await como(null, async c => {
       for (const p of [perfil({ email: ADM, rol: 'admin', app_rol: 'Administra' }), perfil({ email: ED, areas: ['V10A'] }), perfil({ email: RES, proyectos: ['V10-2'] }), perfil({ email: TODO, ve_todo: true })]) await c.uow.putPerfil(p);
     }, true);
@@ -35,7 +37,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
   }, 120_000);
   afterAll(async () => {
-    await pool?.request().query("DELETE FROM apih.registros WHERE id LIKE 'v10-%' OR id LIKE 'V10-%'; DELETE FROM apih.perfiles WHERE email LIKE 'v10.%'");
+    await pool?.request().query("WHILE 1 = 1 BEGIN DELETE TOP (20000) FROM apih.registros WHERE id LIKE 'v10-%'; IF @@ROWCOUNT = 0 BREAK; CHECKPOINT; END; DELETE FROM apih.perfiles WHERE email LIKE 'v10.%'");
     await pool?.close(); await b?.cerrar();
   }, 900_000);
 
@@ -93,7 +95,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
     console.log(`volumen: carga de ${VOL} hitos en tandas de 100.000: ${cargas.join(', ')} ms`);
     await como(null, async c => { await c.uow.putPerfil(perfil({ email: RES, proyectos: ['v10-ini1', 'v10-ini2', 'v10-ini3'] })); }, true);
-    for (let k = 0; k < 2; k++) { const t0 = Date.now(); await poner('APIH_Hitos', 'v10-vol10', { ini: 'v10-ini11', nombre: 'Un guardado', fecha: dia(k) }); console.log(`volumen: un guardado de hito: ${Date.now() - t0} ms`); }
+    const guardar = async (etiqueta: string, p: any) => { const t0 = Date.now(); const r: any = await como(ADM, c => COMANDOS.apih_guardar_hito.run(c, p)); const ms = Date.now() - t0; console.log(`volumen ${VOL}: ${etiqueta}: ${ms} ms`); expect(ms).toBeLessThan(1000); return r.id as string; };
+    const nuevoHito = await guardar('crear un hito', { p_datos: { ini: 'v10-ini11', nombre: 'Un guardado', fecha: dia(1) } });
+    await guardar('editar un hito', { p_id: nuevoHito, p_datos: { nombre: 'Editado' } });
+    await guardar('crear otro', { p_datos: { ini: 'v10-ini12', nombre: 'Otro', fecha: dia(2) } });
+    await como(null, c => borrarFila(c, 'APIH_Hitos', nuevoHito), true);
     const lentas: string[] = [];
     const casos: [string, any, boolean][] = [[ADM, {}, true], [ADM, { est: 'over' }, true], [ADM, { est: 'ok' }, true], [ED, {}, true], [ED, { est: 'soon' }, true], [ED, { area: 'V10A', cat: 'Pago' }, true], [ED, { est: 'done' }, true],
       [ADM, { persona: 'Persona 7' }, true], [ED, { ini: 'v10-ini6' }, true], [ADM, { resp: 'Persona 3' }, true], [RES, {}, true], [ED, { q: 'volumen' }, false], [ED, { q: `volumen ${VOL - 1}` }, false]];

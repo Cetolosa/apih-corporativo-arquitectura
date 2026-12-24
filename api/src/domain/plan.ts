@@ -11,7 +11,7 @@ export const fechaFaseOk = (x: any): boolean =>
 /** Hitos (objetos JSON) de una iniciativa */
 export async function hitosDe(ctx: Ctx, id: string): Promise<Obj[]> {
   const out: Obj[] = [];
-  for (const r of await ctx.uow.rows('APIH_Hitos')) { const j = jd(r); if (j && T(j, 'ini') === id) out.push(j); }
+  for (const r of await ctx.uow.rowsDe1('APIH_Hitos', id)) { const j = jd(r); if (j) out.push(j); }
   return out;
 }
 

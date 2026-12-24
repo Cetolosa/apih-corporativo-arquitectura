@@ -73,6 +73,17 @@ export class AzureSqlBackend implements Backend {
     const r = await (await this.req()).input('n', sql.Int, limit).query('SELECT TOP (@n) n, ts, email, accion, lista, id_registro, area, toco_montos, campos FROM apih.auditoria ORDER BY n DESC');
     return r.recordset.map((a: any): Audit => ({ n: Number(a.n), ts: iso(a.ts), email: a.email, accion: a.accion, lista: a.lista, id_registro: a.id_registro, area: a.area, toco_montos: !!a.toco_montos, campos: a.campos ? JSON.parse(a.campos) : null }));
   }
+  async hijas(lista: string, ini: string): Promise<Row[] | null> {
+    if (lista !== 'APIH_Hitos') return null;
+    const r = await (await this.req()).input('i', sql.NVarChar(100), ini).query(`SELECT ${AzureSqlBackend.COLS.split(', ').map(c => 'r.' + c).join(', ')}
+      FROM apih.hitos h JOIN apih.registros r ON r.lista = N'APIH_Hitos' AND r.id = h.id COLLATE DATABASE_DEFAULT WHERE h.ini = @i`);
+    return r.recordset.map(this.fila);
+  }
+  async maxNum(lista: string, pre: string): Promise<number | null> {
+    if (lista !== 'APIH_Hitos') return null;
+    const r = await (await this.req()).input('p', sql.NVarChar(110), pre.replace(/[[%_]/g, '[$&]') + '-%').query('SELECT TOP (1) num FROM apih.hitos WHERE num IS NOT NULL AND id LIKE @p ORDER BY num DESC');
+    return Number(r.recordset[0]?.num ?? 0);
+  }
   /** Página y totales de hitos desde las tablas indexadas (V010). Los permisos se resuelven dentro de la consulta. */
   async hitosPagina(c: ConsultaHitos): Promise<PaginaHitos> {
     const hasta7 = masDias(c.hoy, 7), fin = masDias(c.hoy, 69);

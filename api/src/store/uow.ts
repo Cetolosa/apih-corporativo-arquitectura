@@ -3,6 +3,7 @@ import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo } from './ty
 export interface Clock { now(): Date }
 export const relojReal: Clock = { now: () => new Date() };
 
+const porId = (a: Row, b: Row): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 let ultimo = 0;
 /** Marca de tiempo estrictamente creciente (clock_timestamp()): es la versión de cada fila */
 export function marcaTiempo(c: Clock): string {
@@ -16,6 +17,8 @@ export function marcaTiempo(c: Clock): string {
 export class UnitOfWork {
   private listas = new Map<string, Map<string, Row>>();
   private todoCargado = false;
+  /** cambios sin confirmar por lista (null = borrada): permite escribir una fila sin cargar la lista */
+  private parches = new Map<string, Map<string, Row | null>>();
   private _perfiles: Map<string, Perfil> | null = null;
   private _meta: Meta | null = null;
   private sesiones = new Map<string, SesionComo | null>();
@@ -28,22 +31,48 @@ export class UnitOfWork {
   now(): Date { return this.clock.now(); }
 
   /* ---- registros ---- */
+  private aplicar(l: string, m: Map<string, Row>): Map<string, Row> {
+    for (const [id, r] of this.parches.get(l) ?? []) { if (r) m.set(id, r); else m.delete(id); }
+    return m;
+  }
   private async lista(l: string): Promise<Map<string, Row>> {
     let m = this.listas.get(l);
-    if (!m) { m = new Map((await this.backend.loadList(l)).map(r => [r.id, r])); this.listas.set(l, m); }
+    if (!m) { m = this.aplicar(l, new Map((await this.backend.loadList(l)).map(r => [r.id, r]))); this.listas.set(l, m); }
     return m;
   }
   async row(l: string, id: string): Promise<Row | null> {
     const m = this.listas.get(l);
     if (m) return m.get(id) ?? null;
+    const p = this.parches.get(l);
+    if (p?.has(id)) return p.get(id)!;
     if (this.todoCargado) return null;
-    const r = await this.backend.loadRow(l, id);
-    return r;
+    return this.backend.loadRow(l, id);
   }
   /** Filas de una lista ordenadas por id */
   async rows(l: string): Promise<Row[]> {
     const m = await this.lista(l);
-    return [...m.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return [...m.values()].sort(porId);
+  }
+  /** Filas de una lista que cuelgan de una iniciativa, por índice si el almacén lo tiene */
+  async rowsDe1(l: string, ini: string): Promise<Row[]> {
+    const deIni = (r: Row): boolean => { try { return JSON.parse(r.datos.slice(3))?.ini === ini; } catch { return false; } };
+    if (!this.listas.has(l) && !this.todoCargado) {
+      const base = await this.backend.hijas?.(l, ini);
+      if (base) {
+        const p = this.parches.get(l);
+        return [...base.filter(r => !p?.has(r.id)), ...[...(p?.values() ?? [])].filter((r): r is Row => !!r)].filter(deIni).sort(porId);
+      }
+    }
+    return (await this.rows(l)).filter(deIni);
+  }
+  /** Mayor número de los ids «PRE-n» de una lista */
+  async maxNum(l: string, pre: string): Promise<number> {
+    const de = (id: string): number => (id.startsWith(pre + '-') ? Number(id.split('-')[1]?.replace(/\D/g, '') || 0) : 0);
+    if (!this.listas.has(l) && !this.todoCargado) {
+      const base = await this.backend.maxNum?.(l, pre);
+      if (base != null) return [...(this.parches.get(l)?.keys() ?? [])].reduce((n, id) => Math.max(n, de(id)), base);
+    }
+    return (await this.rows(l)).reduce((n, r) => Math.max(n, de(r.id)), 0);
   }
   async rowsDe(ls: string[]): Promise<Row[]> {
     const out: Row[] = [];
@@ -54,22 +83,34 @@ export class UnitOfWork {
     if (!this.todoCargado) {
       const todas = await this.backend.loadAll();
       for (const r of todas) { let m = this.listas.get(r.lista); if (!m) { m = new Map(); this.listas.set(r.lista, m); } if (!m.has(r.id)) m.set(r.id, r); }
+      for (const l of this.parches.keys()) { let m = this.listas.get(l); if (!m) { m = new Map(); this.listas.set(l, m); } this.aplicar(l, m); }
       this.todoCargado = true;
     }
     return [...this.listas.values()].flatMap(m => [...m.values()]);
   }
+  private parchar(l: string, id: string, row: Row | null): void {
+    let p = this.parches.get(l);
+    if (!p) { p = new Map(); this.parches.set(l, p); }
+    const habia = p.has(id), antes = p.get(id), prev = this.listas.get(l)?.get(id);
+    const cargada = this.listas.has(l);
+    this.undo.push(() => {
+      if (habia) p.set(id, antes!); else p.delete(id);
+      const m = this.listas.get(l);
+      if (!m) return;
+      // si la lista se cargó después del cambio no se conoce el valor anterior: se descarta y se vuelve a leer
+      if (!cargada && !habia) { this.listas.delete(l); this.todoCargado = false; }
+      else { const v = cargada ? prev : antes; if (v) m.set(id, v); else m.delete(id); }
+    });
+    p.set(id, row);
+    const m = this.listas.get(l);
+    if (m) { if (row) m.set(id, row); else m.delete(id); }
+  }
   async put(row: Row, nuevo: boolean): Promise<void> {
-    const m = await this.lista(row.lista);
-    const prev = m.get(row.id);
-    this.undo.push(() => { if (prev) m.set(row.id, prev); else m.delete(row.id); });
-    m.set(row.id, row);
+    this.parchar(row.lista, row.id, row);
     this.cambios.push({ t: 'put', row, nuevo });
   }
   async del(l: string, id: string): Promise<void> {
-    const m = await this.lista(l);
-    const prev = m.get(id);
-    this.undo.push(() => { if (prev) m.set(id, prev); });
-    m.delete(id);
+    this.parchar(l, id, null);
     this.cambios.push({ t: 'del', lista: l, id });
   }
 

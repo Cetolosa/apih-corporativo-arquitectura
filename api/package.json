@@ -15,7 +15,7 @@
     "test": "vitest run",
     "openapi": "tsx src/http/openapi-gen.ts > ../docs/openapi.json",
     "test:ci": "CI=1 vitest run --coverage",
-    "test:integ": "vitest run test/azuresql.integ.test.ts test/listas.integ.test.ts --no-file-parallelism"
+    "test:integ": "vitest run test/azuresql.integ.test.ts && vitest run test/listas.integ.test.ts"
   },
   "dependencies": {
     "@fastify/cors": "^10.0.1",
