@@ -33,8 +33,9 @@ for (const f of archivos) {
   if (hechas.has(f)) { if (hechas.get(f) !== h) { console.error(`✗ ${f} ya estaba aplicada y cambió. Crea una migración nueva en vez de editarla.`); process.exit(1); } continue; }
   const lotes = sust(t).split(/^\s*GO\s*$/mi).map(s => s.trim()).filter(Boolean);
   const tx = new sql.Transaction(pool); await tx.begin();
-  try { for (const l of lotes) await new sql.Request(tx).batch(l); await new sql.Request(tx).input('v', f).input('h', h).query('INSERT INTO dbo.__apih_migraciones(version, huella) VALUES (@v, @h)'); await tx.commit(); }
-  catch (e) { await tx.rollback().catch(() => {}); console.error(`✗ ${f}: ${e.message}`); process.exit(1); }
+  let lote = '';
+  try { for (const l of lotes) await new sql.Request(tx).batch(lote = l); await new sql.Request(tx).input('v', f).input('h', h).query('INSERT INTO dbo.__apih_migraciones(version, huella) VALUES (@v, @h)'); await tx.commit(); }
+  catch (e) { await tx.rollback().catch(() => {}); const ln = e.lineNumber ?? e.originalError?.info?.lineNumber; console.error(`✗ ${f}: ${e.message}${ln ? `\n  línea ${ln} del lote «${lote.split('\n')[0].slice(0, 80)}»: ${lote.split('\n')[ln - 1]?.trim().slice(0, 200)}` : ''}`); process.exit(1); }
   console.log('✓', f); n++;
 }
 console.log(n ? `${n} migración(es) aplicada(s)` : 'La base ya está al día');

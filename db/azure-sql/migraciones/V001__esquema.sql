@@ -32,7 +32,7 @@ CREATE TABLE apih.perfiles (
   solicitado datetime2(3) NULL,
   CONSTRAINT ck_perfiles_rol CHECK (rol IN ('admin','editor','lector')),
   CONSTRAINT ck_perfiles_app_rol CHECK (app_rol IN ('Administra','Responsable','Colaborador','Invitado')),
-  CONSTRAINT ck_perfiles_admin CHECK ((rol = 'admin') = (app_rol = 'Administra')),
+  CONSTRAINT ck_perfiles_admin CHECK ((rol = 'admin' AND app_rol = 'Administra') OR (rol <> 'admin' AND app_rol <> 'Administra')),
   CONSTRAINT ck_perfiles_email CHECK (email = LOWER(email)),
   CONSTRAINT ck_perfiles_areas CHECK (ISJSON(areas) = 1 AND ISJSON(proyectos) = 1)
 );

@@ -29,7 +29,7 @@ Evidencia: 40 pruebas de contrato con los casos del prototipo y la regresión e2
 ## Lo que no se pudo comprobar desde este repositorio
 
 1. Inicio de sesión real con Entra ID y la pestaña dentro de Teams.
-2. Ejecución del adaptador y de las migraciones contra Azure SQL.
+2. Ejecución del adaptador y de las migraciones contra Azure SQL (la CI ya las prueba contra SQL Server 2022 en contenedor, sin V004, que usa Entra ID).
 3. `tofu plan` / `apply` contra la suscripción de Aramark.
 4. Conexión de Power BI a las vistas.
 

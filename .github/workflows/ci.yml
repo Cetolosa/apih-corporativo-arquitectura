@@ -63,9 +63,8 @@ jobs:
       - run: docker image inspect --format '{{.Id}} {{.Config.User}}' apih-api:ci
 
   sql:
-    name: Adaptador Azure SQL · SQL Server real (informativo, aún no validado)
+    name: Adaptador Azure SQL · SQL Server real
     runs-on: ubuntu-latest
-    continue-on-error: true   # primera versión: se promueve a obligatorio cuando haya corrido en verde
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-latest
