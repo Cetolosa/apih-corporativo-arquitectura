@@ -39,8 +39,12 @@ jobs:
         working-directory: api
 
   e2e:
-    name: SPA + API · pruebas de extremo a extremo
+    name: SPA + API · pruebas de extremo a extremo (${{ matrix.grupo }}/4)
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        grupo: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -50,9 +54,11 @@ jobs:
         working-directory: api
       - run: npx playwright install --with-deps chromium
       - run: node tools/correr-e2e.mjs
+        env:
+          GRUPO: ${{ matrix.grupo }}/4
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: e2e-junit, path: test-results/ }
+        with: { name: 'e2e-junit-${{ matrix.grupo }}', path: test-results/ }
 
   imagen:
     name: Imagen de la API (docker build)
