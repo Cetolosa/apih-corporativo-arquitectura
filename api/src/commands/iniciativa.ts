@@ -42,7 +42,7 @@ export async function guardarIniciativa(ctx: Ctx, pId: string | null, pTipo: str
     i0 = jd(r) ?? {}; esProp = r.lista === 'APIH_Propuestas';
   }
   const lst = esProp ? 'APIH_Propuestas' : 'APIH_Proyectos';
-  await exigirCampos(ctx, lst, pDatos, ['areaArr']);
+  await exigirCampos(ctx, lst, pDatos, esProp ? ['areaArr', 'sE', 'sV', 'sF', 'sR'] : ['areaArr']);   // sE…sR: el puntaje del formulario, que abajo pasa a «score»
   let d = limpiar(pDatos, ['id', 'tipo', 'fase', 'estado', 'estadoMotivo', 'estadoRev', 'faseDesde', 'proyecto', 'propuestaOrigen', 'avance', 'avanceCalc', 'hist', 'fasesFechas', 'michelin', 'base', 'baseHist', 'escalada', 'snapFase', 'creada', 'actualizada', 'est', 'origen', 'legacy', 'areaArr', 'sE', 'sV', 'sF', 'sR', 'score',
     'prioritaria', 'atencion', 'ruta']);   // hoja de ruta: solo apih_hoja_ruta_guardar
   let area: string | null;
