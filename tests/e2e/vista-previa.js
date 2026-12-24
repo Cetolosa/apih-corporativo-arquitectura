@@ -29,7 +29,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   if (process.env.CAPTURA) await p.screenshot({ path: process.env.CAPTURA + '_previa.png' });
   soltar(); await listo(p); e = await estado(p); r.luegoActual = !e.clase && !e.ro && e.n === n;
 
-  await p.waitForTimeout(1500); const orden = p.pide.filter(x => /apih_(indicadores|trabajo|mantener)/.test(x)); r.mantenerAlFinal = orden[0] !== 'apih_mantener';
+  await p.waitForTimeout(1500); const orden = p.pide.filter(x => /apih_(trabajo|mantener)/.test(x)); r.mantenerAlFinal = orden[0] !== 'apih_mantener';
   await p.unroute('**/rpc/apih_arranque'); await p.waitForTimeout(800);
   await p.evaluate(() => DataService.olvidar()); await retener(p); e = await estado(p); r.cerrarBorra = !e.previo && e.n === 0; soltar(); await listo(p);
 
@@ -53,14 +53,10 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     const b = DataService.refresh(false, true); await b; soltar1(); await a; svc.getProjects = real;
     return St.ini.some(o => o.id === 'PRJ-901' && o.titulo === 'Vista previa');
   });
-  // tras guardar: solo viajan los cambios y los indicadores llegan en una consulta; la acción termina con todo al día
+  // tras guardar: solo viajan los cambios; los indicadores se piden por separado (en paralelo)
   p.pide.length = 0; await p.evaluate(async () => { delete CALC.ini['PRJ-901']; await DataService.refresh(false, true); });
-  r.releeSoloCambios = p.pide.includes('apih_cambios') && p.pide.includes('apih_indicadores') && !p.pide.some(x => /^apih_(arranque|calculos|cielo|trabajo)$/.test(x)) && await p.evaluate(() => !CALC.viejo && !!CALC.ini['PRJ-901'] && St.ini.length > 0);
+  r.releeSoloCambios = p.pide.includes('apih_cambios') && p.pide.includes('apih_calculos') && !p.pide.includes('apih_arranque') && await p.evaluate(() => !CALC.viejo && !!CALC.ini['PRJ-901'] && St.ini.length > 0);
   r.cambioLlega = await p.evaluate(async () => { await cmdServidor('apih_comentar', { p_ini: 'PRJ-901', p_tema: null, p_texto: 'llega por diferencia' }); return St.bitacora.some(x => JSON.stringify(x).includes('llega por diferencia')); });
-  // si la consulta única falla, sigue con las separadas
-  await p.route('**/rpc/apih_indicadores', ruta => ruta.fulfill({ status: 404, contentType: 'application/json', body: '{"message":"no existe"}' }));
-  p.pide.length = 0; await p.evaluate(async () => { await DataService.refresh(false, true); });
-  r.sinUnicaSigue = p.pide.includes('apih_calculos') && p.pide.includes('apih_cielo') && await p.evaluate(() => !CALC.viejo);
 
   // si el cálculo falla, se reintenta solo
   let fallos = 2; await p.route('**/rpc/apih_calculos', ruta => fallos-- > 0 ? ruta.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"corte"}' }) : ruta.continue());
