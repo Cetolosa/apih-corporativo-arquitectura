@@ -80,7 +80,7 @@ export class AzureSqlBackend implements Backend {
     const estado = `CASE WHEN h.completado = 1 THEN 'done' WHEN NOT ${fechaOk} THEN 'ok' WHEN LEFT(h.fecha, 10) < @hoy THEN 'over' WHEN LEFT(h.fecha, 10) <= @h7 THEN 'soon' ELSE 'ok' END`;
     const universo = ["i.estado NOT IN (N'Stand By', N'Cancelado')"];
     if (!c.alcance.todo) universo.push(c.alcance.proyectos
-      ? '(i.con_ficha = 0 OR i.id IN (SELECT value FROM OPENJSON(@proy)))'
+      ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
       : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
     if (c.area) universo.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)');
     if (c.tipo) universo.push(`i.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);

@@ -44,7 +44,7 @@ BEGIN
     INSERT INTO apih.hitos (id, ini, nombre, cat, fase, resp, fecha, fecha_real, completado)
     SELECT x.id, ISNULL(LEFT(j.ini, 100), N''), ISNULL(LEFT(j.nombre, 400), N''), ISNULL(LEFT(j.cat, 100), N''), ISNULL(LEFT(j.fase, 100), N''), ISNULL(LEFT(j.resp, 200), N''),
            ISNULL(LEFT(j.fecha, 40), N''), ISNULL(LEFT(j.fechaReal, 40), N''), CASE WHEN j.completado = N'true' THEN 1 ELSE 0 END
-    FROM @h x JOIN apih.registros r ON r.lista = N'APIH_Hitos' AND r.id = x.id
+    FROM @h x JOIN apih.registros r ON r.lista = N'APIH_Hitos' AND r.id = x.id COLLATE DATABASE_DEFAULT
     CROSS APPLY (SELECT CASE WHEN ISJSON(STUFF(r.datos, 1, 3, N'')) = 1 AND SUBSTRING(r.datos, 4, 1) = N'{' THEN STUFF(r.datos, 1, 3, N'') END AS doc) d
     CROSS APPLY OPENJSON(ISNULL(d.doc, N'{}')) WITH (ini nvarchar(max), nombre nvarchar(max), cat nvarchar(max), fase nvarchar(max), resp nvarchar(max), fecha nvarchar(max), fechaReal nvarchar(max), completado nvarchar(max)) j
     WHERE d.doc IS NOT NULL;
@@ -57,7 +57,7 @@ BEGIN
     DECLARE @v TABLE (id nvarchar(100) COLLATE Latin1_General_BIN2 PRIMARY KEY, lista nvarchar(40), area nvarchar(400), doc nvarchar(max));
     INSERT INTO @v SELECT id, lista, area, doc FROM (
       SELECT x.id, r.lista, ISNULL(r.area, N'') AS area, STUFF(r.datos, 1, 3, N'') AS doc, ROW_NUMBER() OVER (PARTITION BY x.id ORDER BY r.lista) AS n
-      FROM @i x JOIN apih.registros r ON r.id = x.id AND r.lista IN (N'APIH_Proyectos', N'APIH_Propuestas')
+      FROM @i x JOIN apih.registros r ON r.id = x.id COLLATE DATABASE_DEFAULT AND r.lista IN (N'APIH_Proyectos', N'APIH_Propuestas')
       WHERE SUBSTRING(r.datos, 4, 1) = N'{' AND ISJSON(STUFF(r.datos, 1, 3, N'')) = 1) q WHERE n = 1;
     INSERT INTO apih.iniciativa_areas (ini, area)
     SELECT DISTINCT v.id, LEFT(TRIM(s.value), 200) FROM @v v CROSS APPLY STRING_SPLIT(v.area, N',') s WHERE TRIM(s.value) <> N'' AND LEFT(TRIM(s.value), 1) <> N'@';
