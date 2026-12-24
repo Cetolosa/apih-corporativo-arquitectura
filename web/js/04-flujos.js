@@ -1,7 +1,7 @@
 import { ENLACES } from './00-registro.js';
 import { $, CALC, ACUERDOS, DECS, EST_MOTIVO, EST_REVISION, FASES_ACT, FASES_PRJ, FASES_PROP, HITOS, PRJS, RIESGOS, St, addD, by, byId, clone, completitud, diasSinUpd, diffD, esProp, esSB, esc, estadosDe, fasesDe, fmtD, fmtMon, compuertas, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, monOf, nameOf, nextId, riesgoAbierto, roi, tipoLbl } from './01-nucleo.js';
 import { DataService } from './02-datos.js';
-import { Acts, Chg, Modal, UI, confirmBox, estTag, iniLink, kv, openForm, prog, refresh, tipoPill, toast } from './03-interfaz.js';
+import { Acts, Chg, Modal, UI, confirmBox, estTag, iniLink, kv, openForm, prog, refresh, render, tipoPill, toast } from './03-interfaz.js';
 /* =====================================================================
    V5 · Flujo Propuesta → Proyecto
    migración de datos V3/V4, aprobación (crea el proyecto), cambio de estado
@@ -60,9 +60,22 @@ function soloCambios(id, datos) {
   const conPuntaje = puntaje.some(k => k in datos && !igual(k));
   return Object.fromEntries(Object.keys(datos).filter(k => !igual(k) || (conPuntaje && puntaje.includes(k))).map(k => [k, datos[k]]));
 }
+/* Se muestra al instante lo que la persona hizo; el servidor confirma por detrás y, si rechaza, se deshace. Solo copia lo escrito: no calcula reglas. */
+const EDITABLES = { apih_guardar_hito: 'hitos', apih_guardar_riesgo: 'riesgos', apih_guardar_decision: 'decisiones', apih_guardar_compromiso: 'compromisos' };
+function anticipar(cmd, p) {
+  if (!p.p_id) return null;   // las altas esperan: el id lo asigna el servidor
+  const hito = cmd === 'apih_hito_estado', x = (St[hito ? 'hitos' : EDITABLES[cmd]] || []).find(y => y.id === p.p_id);
+  if (!x) return null;
+  const nuevo = hito ? { completado: p.p_completado, fechaReal: p.p_completado ? hoy() : null } : Object.fromEntries(Object.entries(p.p_datos || {}).filter(([k]) => k in x));
+  if (!Object.keys(nuevo).length) return null;
+  const antes = Object.fromEntries(Object.keys(nuevo).map(k => [k, x[k]]));
+  Object.assign(x, nuevo); render();   // solo redibuja: refresh() además daría el cambio por hecho (save)
+  return () => { Object.assign(x, antes); render(); };
+}
 async function hitoEnServidor(id, completado) {
-  try { await esperarSync(); const r = await DataService.svc.rpc('apih_hito_estado', { p_id: id, p_completado: completado }); await releer(); toast(r && r.autoCompletado ? 'Hito completado · el proyecto se cerró al terminar su última fase' : completado ? 'Hito completado' : 'Hito reabierto'); }
-  catch (e) { errorServidor(e); }
+  let deshacer = null;
+  try { await esperarSync(); deshacer = anticipar('apih_hito_estado', { p_id: id, p_completado: completado }); const r = await DataService.svc.rpc('apih_hito_estado', { p_id: id, p_completado: completado }); deshacer = null; await releer(); toast(r && r.autoCompletado ? 'Hito completado · el proyecto se cerró al terminar su última fase' : completado ? 'Hito completado' : 'Hito reabierto'); }
+  catch (e) { if (deshacer) deshacer(); errorServidor(e); if (e.incierto) DataService.refresh(true, true); }
 }
 export async function resolverEnServidor(x, o) {
   try {
@@ -76,9 +89,12 @@ export async function resolverEnServidor(x, o) {
 /* Comando genérico del servidor: pide, recarga y avisa; el error de la base se muestra sin el prefijo interno */
 export async function cmdServidor(nombre, params, msg, enForm) {
   if (CALC.previo) { toast('Actualizando tus datos: intenta de nuevo en un momento', 'warn'); return null; }
+  let deshacer = null, oculto = null;
   try {
     await esperarSync();
+    if ((deshacer = anticipar(nombre, params)) && enForm && Modal.cur && Modal.cur.form && Modal.cur.form.guardando) oculto = ocultarDialogo();
     const t0 = performance.now(), r = await DataService.svc.rpc(nombre, params), ack = performance.now();
+    deshacer = null; if (oculto) oculto.restaurar();
     const cerrado = enForm && Modal.cur && Modal.cur.form && Modal.cur.form.guardando;   // el servidor ya confirmó: el formulario no espera la relectura
     if (cerrado) { Modal.close(); toast(msg || 'Guardado'); }
     await releer(); medir(nombre, t0, ack);
@@ -86,9 +102,17 @@ export async function cmdServidor(nombre, params, msg, enForm) {
     return r === null || r === undefined ? {} : r;
   }
   catch (e) {
+    if (oculto) oculto.restaurar();
     if (e.yaGuardado) { await releer(); toast('Ya estaba guardado desde el intento anterior'); return {}; }
+    if (deshacer) deshacer();
     errorServidor(e, enForm); if (e.incierto) DataService.refresh(true, true); return null;
   }
+}
+/* El formulario se oculta mientras el servidor confirma; si rechaza, vuelve con lo escrito */
+function ocultarDialogo() {
+  const m = $('#modal'), app = document.getElementById('app'); if (!m) return null;
+  m.style.display = 'none'; if (app) app.removeAttribute('inert');
+  return { restaurar() { if (!m.isConnected) return; m.style.display = ''; if (app) app.setAttribute('inert', ''); } };
 }
 /* Formularios por comando: el servidor valida (con el campo afectado), autoriza, asigna el id, aplica efectos y deja la bitácora.
    La SPA solo envía lo que la persona escribió y muestra los avisos que el servidor devuelva. */
