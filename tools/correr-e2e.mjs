@@ -20,7 +20,8 @@ fs.mkdirSync('/tmp/t/out', { recursive: true }); fs.copyFileSync(path.join(RAIZ,
 let fallas = 0; const R = [];
 try {
   await esperar();
-  for (const t of (process.env.SOLO ? process.env.SOLO.split(',') : PRUEBAS)) {
+  const [grupo, grupos] = (process.env.GRUPO ?? '1/1').split('/').map(Number);   // GRUPO=2/4: la CI reparte las pruebas en paralelo
+  for (const t of (process.env.SOLO ? process.env.SOLO.split(',') : PRUEBAS.filter((_, i) => i % grupos === grupo - 1))) {
     await fetch(BASE + '/__pruebas/reiniciar');   // cada prueba parte de la base inicial
     const t0 = Date.now(), r = await correr(t);
     const ult = (r.stdout || '').trim().split('\n').pop().slice(0, 100), mal = r.status !== 0 || /FALLA/.test(r.stdout || '');
