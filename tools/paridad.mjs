@@ -26,7 +26,7 @@ const PROPIOS = {
 /* Funciones del Prototipo que las políticas de acceso (RLS) y las vistas necesitan ejecutar como la persona; no son comandos */
 const AUXILIARES_SQL = ['apih_compuertas', 'apih_compuertas_aprobar', 'apih_faltan_aprobar', 'apih_faltan_transicion', 'apih_g', 'apih_hoy', 'apih_umbral'];
 /* Lectura agrupada propia del transporte Supabase (no es regla de negocio): el Corporativo lee por su API */
-const SOLO_TRANSPORTE = ['apih_arranque'];
+const SOLO_TRANSPORTE = ['apih_arranque', 'apih_indicadores', 'apih_cambios'];
 
 /* Despliegue (Cetolosa/APIH, datos reales de Sistemas BISE): copia exacta del Prototipo Arquitectura en SPA, pruebas y servidor.
    Solo difieren apih-config.js, la línea connect-src de la CSP y lo que no es aplicación (README, workflows, tools propios). */
