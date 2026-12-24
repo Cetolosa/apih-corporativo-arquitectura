@@ -389,8 +389,11 @@ export const DataService = {
     /* si el usuario editó mientras se leía, no se pisa su trabajo con la lectura (salvo force) */
     const ocupado = () => !force && (this.dirty || this.busy || (this.gen || 0) !== gen0 || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur));
     if (ocupado()) return;
-    this.setStatus({ msLoad: Math.round(performance.now() - t0) }); this.fullAt = Date.now(); if (this.svc.stamp) { try { this.stampV = this._nextStamp || await this.svc.stamp(); } catch (e) { } this._nextStamp = null; }
-    if (ocupado()) return;   // se volvió a mirar tras la espera: se pudo empezar a editar
+    this.setStatus({ msLoad: Math.round(performance.now() - t0) }); this.fullAt = Date.now();
+    if (this.svc.stamp) {   // la marca solo sirve al sondeo: se pide sin frenar el redibujo
+      const marca = this._nextStamp; this._nextStamp = null;
+      if (marca) this.stampV = marca; else this.svc.stamp().then(s => this.stampV = s).catch(() => { });
+    }
     const same = COLLS.every(e => { const a = snap[e], b = this.snap[e]; return a.size === b.size && [...a].every(([k, s]) => b.get(k) === s); }) && settingKeys(S).every(k => snap.settings.get(k) === this.snap.settings.get(k));
     this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' });
     if (same && !force) { this.guardarVista(); return; }
