@@ -35,8 +35,23 @@ async function esperarSync() {
 }
 /* Tras escribir: si la relectura falla, lo guardado queda guardado; solo se reintenta leer */
 async function releer() {
-  if ((await DataService.refresh(false, true)) !== false) return;
+  /* basta con que las listas estén en pantalla: los indicadores llegan después, sin hacer esperar */
+  const ok = await new Promise(listo => {
+    DataService.alAplicar = () => listo(true); DataService.calcAparte = true;
+    DataService.refresh(false, true).then(r => listo(r !== false), () => listo(false));
+  });
+  DataService.alAplicar = null;
+  if (ok) return;
   toast('Guardado, pero falta actualizar la pantalla', 'warn'); setTimeout(() => DataService.refresh(true, true), 4000);
+}
+/* Tiempos de cada guardado (solo nombre del comando y milisegundos), para saber qué tramo es lento: localStorage APIH_TIEMPOS */
+function medir(cmd, t0, ack) {
+  const pantalla = performance.now(), ms = t => Math.round(t - t0);
+  Promise.resolve(DataService.resto).then(() => {
+    const m = { cmd, servidor: ms(ack), pantalla: ms(pantalla), indicadores: ms(performance.now()) };
+    console.info('APIH guardado', JSON.stringify(m));
+    try { localStorage.setItem('APIH_TIEMPOS', JSON.stringify([...JSON.parse(localStorage.getItem('APIH_TIEMPOS') || '[]'), m].slice(-30))); } catch (e) { }
+  });
 }
 /* Formulario de edición: viaja solo lo que la persona cambió, para no pisar lo que otra cambió entretanto */
 function soloCambios(id, datos) {
@@ -61,7 +76,15 @@ export async function resolverEnServidor(x, o) {
 /* Comando genérico del servidor: pide, recarga y avisa; el error de la base se muestra sin el prefijo interno */
 export async function cmdServidor(nombre, params, msg, enForm) {
   if (CALC.previo) { toast('Actualizando tus datos: intenta de nuevo en un momento', 'warn'); return null; }
-  try { await esperarSync(); const r = await DataService.svc.rpc(nombre, params); await releer(); if (msg) toast(msg); return r === null || r === undefined ? {} : r; }
+  try {
+    await esperarSync();
+    const t0 = performance.now(), r = await DataService.svc.rpc(nombre, params), ack = performance.now();
+    const cerrado = enForm && Modal.cur && Modal.cur.form && Modal.cur.form.guardando;   // el servidor ya confirmó: el formulario no espera la relectura
+    if (cerrado) { Modal.close(); toast(msg || 'Guardado'); }
+    await releer(); medir(nombre, t0, ack);
+    if (msg && !cerrado) toast(msg);
+    return r === null || r === undefined ? {} : r;
+  }
   catch (e) {
     if (e.yaGuardado) { await releer(); toast('Ya estaba guardado desde el intento anterior'); return {}; }
     errorServidor(e, enForm); if (e.incierto) DataService.refresh(true, true); return null;
