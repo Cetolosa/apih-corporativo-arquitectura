@@ -18,12 +18,12 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await ev(() => Acts.etapa({ id: 'EP-1' })); await p.waitForTimeout(250);
   await p.selectOption('#et_acc', 'f:Ejecución'); await p.waitForTimeout(100);
   r.vista = await p.$$eval('#et_d .et-plan li', a => a.length); r.marcado = await p.$eval('#et_repro', e => e.checked);
-  await p.click('[data-act="etapago"]'); await p.waitForTimeout(300);
+  await p.click('[data-act="etapago"]'); await p.waitForFunction(() => byId('EP-1').fase === 'Ejecución', null, { timeout: 15000 }).catch(() => { }); await p.waitForTimeout(300);
   r.fase1 = await ev(() => byId('EP-1').fase); r.rango1 = await rango('EP-1');
   // 2) sin reprogramar: solo cambia la fase
   await ev(() => Acts.etapa({ id: 'EP-2' })); await p.waitForTimeout(250);
   await p.selectOption('#et_acc', 'f:Ejecución'); await p.waitForTimeout(100); await p.uncheck('#et_repro');
-  await p.click('[data-act="etapago"]'); await p.waitForTimeout(300);
+  await p.click('[data-act="etapago"]'); await p.waitForFunction(() => byId('EP-2').fase === 'Ejecución', null, { timeout: 15000 }).catch(() => { }); await p.waitForTimeout(300);
   r.fase2 = await ev(() => byId('EP-2').fase); r.rango2 = await rango('EP-2');
   // 3) ficha minimalista: franja de etapa, 4 cifras, qué sigue + cronograma, y el resto plegado
   await ev(() => Acts.ficha({ id: 'EP-1' })); await p.waitForTimeout(400);

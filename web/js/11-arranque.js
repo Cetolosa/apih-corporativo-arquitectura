@@ -1,6 +1,7 @@
 import { ENLACES } from './00-registro.js';
 import { $, CALC, seedState } from './01-nucleo.js';
 import { DataService, Sesion } from './02-datos.js';
+import { cargarGenerador } from './08-cargador.js';
 import { Acts, UI, Views, applyTheme, loadUI, render, shell } from './03-interfaz.js';
 
 /* ============================================================ APIH V4 · Arranque ============================================================ */
@@ -10,6 +11,7 @@ Acts.sbout = async () => { await DataService.olvidar(); try { await Sesion.logou
   loadUI(); UI.panel = false; UI.navOpen = false;   // panel contextual y menú «Iniciativas» arrancan cerrados; el panel abre al elegir una ficha
   const h = (location.hash || '').replace('#/', ''); if (Views[h]) UI.view = h; if (!Views[UI.view]) UI.view = 'dashboard';
   shell(); applyTheme(); $('#main').innerHTML = V22.skeleton();
+  cargarGenerador().catch(e => console.error(e));   // en paralelo con los datos; la primera pantalla no lo espera
   ENLACES.St = await DataService.init();          // API o demo en memoria
   UI.sel = null; shell(); applyTheme(); render();
   try { V22.ready(); } catch (e) { console.error(e); }

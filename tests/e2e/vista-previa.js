@@ -1,4 +1,4 @@
-// Arranque: una sola consulta; con «Recordar en este dispositivo» se pinta al instante la última vista, en solo lectura, y se borra al cerrar sesión
+// Arranque: una sola consulta (más la bitácora, después); con «Recordar en este dispositivo» se pinta al instante la última vista, en solo lectura, y se borra al cerrar sesión
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
 (async () => {
@@ -18,7 +18,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   let p = await nueva(false); await p.goto(URL); await p.waitForFunction(() => window.DataService && DataService.svc, null, { timeout: 20000 });
   if (await p.evaluate(() => typeof DataService.svc.arranque !== 'function')) { console.log('OK omitida: este transporte no agrupa el arranque ni guarda la última vista'); await b.close(); return; }
   await sembrar(p); p.pide.length = 0; await p.reload(); await listo(p); await p.waitForTimeout(800);
-  r.unaConsulta = p.pide.filter(x => x === 'apih_arranque').length === 1 && !p.pide.includes('registros_v:lista') && !p.pide.includes('apih_contexto');
+  r.unaConsulta = p.pide.filter(x => x === 'apih_arranque').length === 1 && p.pide.filter(x => x === 'registros_v:lista').length <= 1 && !p.pide.includes('apih_contexto');   // la única lista aparte es la bitácora
   const n = await p.evaluate(() => St.ini.length);
   await retener(p); let e = await estado(p); r.sinRecordarNoGuarda = !e.previo && e.n === 0; soltar(); await listo(p);
 

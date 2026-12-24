@@ -244,11 +244,12 @@ export const DataService = {
      diferir === true (arranque): la pantalla se pinta solo con las listas. 'tardios' (relectura): espera los indicadores y deja cielo y trabajo para después.
      Devuelve null si mientras tanto empezó otra relectura: la suya ya es vieja y no debe pisar nada. */
   async loadRemote(diferir) {
-    const n = this.lectura = (this.lectura || 0) + 1, v = this.svc; v.edit = new Map();
-    const pre = v.arranque ? await v.arranque(COLLS.concat('settings')).catch(() => null) : null;   // todo lo básico en una sola consulta; sin la función, una por lista
+    const n = this.lectura = (this.lectura || 0) + 1, v = this.svc, previa = CALC.previo && St ? St.bitacora : null; v.edit = new Map();
+    const pre = v.arranque ? await v.arranque(COLLS.filter(e => diferir !== true || e !== 'audit').concat('settings')).catch(() => null) : null;   // todo lo básico en una sola consulta; sin la función, una por lista
+    const sinBitacora = this.sinBitacora = diferir === true && !!pre;   // la bitácora crece sin límite: al arrancar se pide después (completar)
     const tardios = () => Promise.all([v.rpc('apih_cielo', {}).catch(() => null), v.rpc('apih_trabajo', {}).catch(() => null)]);
     const inicio = diferir === true, yaTardios = diferir ? null : tardios();
-    const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
+    const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), sinBitacora ? (previa || []).slice() : v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
       pre ? pre.defaults : v.rpc('apih_defaults', {}).catch(() => ({})),   // valores por defecto de los parámetros de negocio: del servidor
       pre ? pre.contexto : v.contexto(), pre ? pre.personas || [] : v.personas(), inicio ? null : v.calculos()]);
     const cfg = Object.assign(defaultCfg(), df, set.cfg || {});
@@ -289,6 +290,13 @@ export const DataService = {
       const calc = await v.calculos();
       if (this.turno !== turno) return;   // una lectura posterior manda
       Object.assign(CALC, calc, { pendCalc: false }); pintar();
+    }
+    if (this.sinBitacora) {
+      const bit = await v.getAudit();
+      if (this.turno !== turno) return;
+      bit.sort((a, b) => a.ts < b.ts ? 1 : -1); ENLACES.St.bitacora = bit; this.sinBitacora = false;
+      if (this.snap) this.snap.audit = this.snapshot(ENLACES.St).audit;
+      pintar();
     }
     const [cielo, tr] = await tardios();
     if (this.turno !== turno) return;
