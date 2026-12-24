@@ -320,7 +320,8 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
 
 /** apih_etapas: acciones disponibles para la iniciativa (mover de fase, cambiar estado) con sus compuertas */
 export async function etapas(ctx: Ctx, id: string): Promise<Obj[]> {
-  const { lista, j } = await iniRow(ctx, id);
+  const { lista, j, row } = await iniRow(ctx, id);
+  if (!(await ctx.ve(row))) noExiste(`la iniciativa ${id} no existe`);   // misma regla que la lectura
   const esProp = lista === 'APIH_Propuestas', fs = await ctx.fases(esProp), idx0 = fs.indexOf(T(j, 'fase') ?? '\u0000'), idx = idx0 >= 0 ? idx0 + 1 : null, ult = fs[fs.length - 1];
   const out: Obj[] = [];
   if ((T(j, 'estado') ?? '') && (esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado']).includes(T(j, 'estado')!)) return out;

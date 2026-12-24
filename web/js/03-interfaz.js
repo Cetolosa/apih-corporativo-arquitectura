@@ -107,7 +107,7 @@ function readForm() {
   o.fields.forEach(f => {
     if (f.sec) return; const el = $('#f_' + f.k); if (!el) return; let v;
     if (f.t === 'check') v = el.checked; else if (f.t === 'multi') v = $$('input:checked', el).map(x => x.value);
-    else if (f.t === 'number' || f.t === 'range') v = el.value === '' ? 0 : +el.value; else v = el.value.trim();
+    else if (f.t === 'number' || f.t === 'range') v = el.value === '' ? (f.vacio ?? 0) : +el.value; else v = el.value.trim();
     if (f.req && (v === '' || v == null)) { errs.push(f.l); el.classList.add('bad'); } else el.classList && el.classList.remove('bad');
     out[f.k] = v;
   });
