@@ -254,6 +254,7 @@ Chg.respG = el => { FL.resp = el.value; ppInval(); refresh(); };
 Acts.mine = () => { FL.mine = !FL.mine; ppInval(); refresh(); };
 Acts.flclear = () => { FL.resp = ''; FL.mine = false; St.cfg.areaGlobal = 'Todas'; ppInval(); refresh(); };
 Acts.vercomo = async d => {   // «Ver como» lo resuelve el servidor: se pide la simulación y se relee todo bajo ese perfil
+  if (CALC.previo) return toast('Actualizando tus datos: intenta de nuevo en un momento', 'warn');
   const n = d.n || '', u = n && St.usuarios.find(x => _nrm(x.n) === _nrm(n));
   if (n && !u) return toast('Esa persona no tiene perfil en APIH', 'err');
   try { await DataService.flush(); await DataService.svc.verComo(u ? u.correo : null); }

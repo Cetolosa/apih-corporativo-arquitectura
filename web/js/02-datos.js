@@ -177,7 +177,7 @@ export { BACKEND, AuthService, Sesion, PantallaAcceso };
 /* Última vista en este equipo (solo con «Recordar en este dispositivo»): se pinta al instante, en solo lectura, mientras llega la actual. Se borra al cerrar sesión. */
 const recordado = () => !!(Sesion && Sesion.sess && Sesion.sess._st === 'l');
 const correo = () => String((AuthService.user() || {}).email || '').toLowerCase();
-const versionApp = () => JSON.stringify([APIH_CONFIG.version, APIH_CONFIG.build]);
+const versionApp = () => JSON.stringify(window.APIH_BUILD || {});   // el despliegue la cambia en cada publicación
 const VISTA = {
   async _op(modo, f) {
     try {
@@ -235,27 +235,31 @@ export const DataService = {
       return S;
     } catch (e) {
       console.error(e);
-      CALC.previo = false; VISTA.borrar();
+      CALC.previo = false; if (e.status === 401 || e.status === 403) VISTA.borrar();   // un corte pasajero no borra la última vista
       this.setStatus({ state: 'error', msg: 'Sin conexión a ' + backendName(), err: e.message });
       return this.fallback(e.message);
     }
   },
-  /* diferir (solo al arrancar): la pantalla se pinta con las listas; los cálculos llegan después, uno tras otro, por completar(): juntos se frenan entre sí en el servidor */
+  /* Los cálculos pesados llegan después, por completar(), porque juntos se frenan entre sí en el servidor.
+     diferir === true (arranque): la pantalla se pinta solo con las listas. 'tardios' (relectura): espera los indicadores y deja cielo y trabajo para después.
+     Devuelve null si mientras tanto empezó otra relectura: la suya ya es vieja y no debe pisar nada. */
   async loadRemote(diferir) {
-    const v = this.svc; v.edit = new Map();
+    const n = this.lectura = (this.lectura || 0) + 1, v = this.svc; v.edit = new Map();
     const pre = v.arranque ? await v.arranque(COLLS.concat('settings')).catch(() => null) : null;   // todo lo básico en una sola consulta; sin la función, una por lista
     const tardios = () => Promise.all([v.rpc('apih_cielo', {}).catch(() => null), v.rpc('apih_trabajo', {}).catch(() => null)]);
-    const yaTardios = diferir ? null : tardios();
+    const inicio = diferir === true, yaTardios = diferir ? null : tardios();
     const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), v.getRisks(), v.getMilestones(), v.getDecisions(), v.getAudit(), v.getCommittees(), v.getSettings(), v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; }), v.getChanges().catch(e => { if (e.status === 404) return []; throw e; }), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
       pre ? pre.defaults : v.rpc('apih_defaults', {}).catch(() => ({})),   // valores por defecto de los parámetros de negocio: del servidor
-      pre ? pre.contexto : v.contexto(), pre ? pre.personas || [] : v.personas(), diferir ? null : v.calculos()]);
+      pre ? pre.contexto : v.contexto(), pre ? pre.personas || [] : v.personas(), inicio ? null : v.calculos()]);
     const cfg = Object.assign(defaultCfg(), df, set.cfg || {});
     LOCAL_CFG.forEach(k => { cfg[k] = (St && St.cfg && St.cfg[k]) || defaultCfg()[k]; });
-    const listos = diferir ? null : await yaTardios, turno = this.turno = (this.turno || 0) + 1;
-    // viniendo de la vista guardada, sus valores calculados se mantienen a la vista hasta que lleguen los nuevos
-    Object.assign(CALC, CALC.previo ? { pend: false, pendCalc: false, previo: false, viejo: true } : { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null, viejo: false, pend: !listos, pendCalc: !!diferir }, calc || {});   // valores calculados: del servidor
+    const listos = diferir ? null : await yaTardios;
+    if (!inicio && n !== this.lectura) return null;
+    const turno = this.turno = (this.turno || 0) + 1;
+    // viniendo de la vista guardada o releyendo, los valores ya calculados se mantienen a la vista hasta que lleguen los nuevos
+    Object.assign(CALC, CALC.previo ? { pend: false, pendCalc: false, previo: false, viejo: true } : diferir === 'tardios' ? { pend: !!CALC.pend, pendCalc: false, viejo: true } : { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null, viejo: false, pend: !listos, pendCalc: inicio }, calc || {});   // valores calculados: del servidor
     if (listos) Object.assign(CALC, { cielo: listos[0] }, listos[1] || {});
-    else setTimeout(() => this.completar(tardios, turno).catch(e => (0, ENLACES.toast)('No se pudieron calcular los indicadores: recarga la página', 'err')), 0);
+    else this.resto = this.programar(tardios, turno, inicio, 0);
     if (!ctx) {   // cuenta creada pero sin rol: queda pendiente hasta que Administra la habilite
       VISTA.borrar();
       const a = await v.rpc('apih_solicitar_acceso', { p_nombre: null }).catch(() => null);
@@ -269,14 +273,26 @@ export const DataService = {
     S.empty = !ini.length && !hitos.length && !riesgos.length;
     return S;
   },
-  async completar(tardios, turno) {
-    const v = this.svc, pintar = () => { if (typeof ENLACES.render === 'function') (0, ENLACES.render)(); };
-    const calc = await v.calculos().catch(() => v.calculos());
-    if (this.turno !== turno) return;   // una lectura posterior ya trajo todo
-    Object.assign(CALC, calc, { pendCalc: false }); pintar();
+  /* si el cálculo falla (corte o demora del servidor) se reintenta a los 3, 9 y 27 s antes de pedir recargar */
+  programar(tardios, turno, conCalculos, intento) {
+    return new Promise(listo => setTimeout(() => this.completar(tardios, turno, conCalculos).then(listo, e => {
+      console.error(e); if (this.turno !== turno) return listo();
+      if (intento < 3) return listo(this.programar(tardios, turno, conCalculos, intento + 1));
+      (0, ENLACES.toast)('No se pudieron calcular los indicadores: recarga la página', 'err'); listo();
+    }), intento ? 1000 * 3 ** intento : 0));
+  },
+  async completar(tardios, turno, conCalculos) {
+    const v = this.svc, pintar = () => {   // no redibuja mientras se escribe en la pantalla: se verá en el siguiente dibujo
+      if (typeof ENLACES.render === 'function' && !(document.activeElement && document.activeElement.matches('#app input, #app textarea'))) (0, ENLACES.render)();
+    };
+    if (conCalculos) {
+      const calc = await v.calculos();
+      if (this.turno !== turno) return;   // una lectura posterior manda
+      Object.assign(CALC, calc, { pendCalc: false }); pintar();
+    }
     const [cielo, tr] = await tardios();
     if (this.turno !== turno) return;
-    Object.assign(CALC, { cielo, pend: false, viejo: false }, tr || {}); pintar(); this.guardarVista();
+    Object.assign(CALC, { cielo: cielo || CALC.cielo, pend: false, viejo: false }, tr || {}); pintar(); this.guardarVista();
   },
   /* firma por registro = JSON del registro (sirve para saber si algo cambió en el servidor) */
   snapshot(S) {
@@ -324,8 +340,11 @@ export const DataService = {
     }
   },
   /* relectura desde la API (manual o periódica). force = descarta cambios locales */
-  async refresh(silent, force) {
-    if (!this.svc || this.busy) return;
+  refresh(silent, force) {
+    const p = this._releer(silent, force); if (force) this.ultima = p; return p;
+  },
+  async _releer(silent, force) {
+    if (!this.svc || !this.snap || this.busy || (!force && this.leyendo)) return;   // el sondeo no se cruza con una relectura en curso
     if (!force && (this.dirty || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur))) return;
     try {
       /* V9: sondeo liviano. Si ninguna lista cambió y la última lectura completa fue hace < 10 min, no se relee nada. */
@@ -334,18 +353,30 @@ export const DataService = {
         if (st && st === this.stampV && Date.now() - (this.fullAt || 0) < 600000) { this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' }); return; }
         this._nextStamp = st;
       }
+      if (!force && this.leyendo) return;
       const t0 = performance.now(), gen0 = this.gen || 0;
-      const S = await this.loadRemote(); const snap = this.snapshot(S);
-      /* si el usuario editó mientras se leía, no se pisa su trabajo con la lectura (salvo force) */
-      if (!force && (this.dirty || this.busy || (this.gen || 0) !== gen0 || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur))) return;
-      this.setStatus({ msLoad: Math.round(performance.now() - t0) }); this.fullAt = Date.now(); if (this.svc.stamp) { try { this.stampV = this._nextStamp || await this.svc.stamp(); } catch (e) { } this._nextStamp = null; }
-      const same = COLLS.every(e => { const a = snap[e], b = this.snap[e]; return a.size === b.size && [...a].every(([k, s]) => b.get(k) === s); }) && settingKeys(S).every(k => snap.settings.get(k) === this.snap.settings.get(k));
-      this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' });
-      if (same && !force) { this.guardarVista(); return; }
-      ENLACES.St = S; this.snap = snap; this.dirty = false; ENLACES._alertCache = null; if (typeof ENLACES.shell === 'function') { (0, ENLACES.shell)(); } (0, ENLACES.render)();
-      this.guardarVista();
-      if (!silent) (0, ENLACES.toast)('Datos recargados desde ' + backendName());
+      this.leyendo = (this.leyendo || 0) + 1;
+      try {
+        const S = await this.loadRemote('tardios');
+        if (!S) return this.ultima;   // la reemplazó una posterior: quien esperaba, espera a esa
+        const turno = this.turno, resto = this.resto;
+        await this.aplicar(S, silent, force, t0, gen0);   // se ve de inmediato; cielo y trabajo llegan después
+        await resto;
+        if (this.turno !== turno) return this.ultima;
+      } finally { this.leyendo--; }
     } catch (e) { this.setStatus({ state: 'error', msg: 'Error al leer ' + backendName(), err: e.message }); if (!silent) (0, ENLACES.toast)(e.message, 'err'); }
+  },
+  async aplicar(S, silent, force, t0, gen0) {
+    const snap = this.snapshot(S);
+    /* si el usuario editó mientras se leía, no se pisa su trabajo con la lectura (salvo force) */
+    if (!force && (this.dirty || this.busy || (this.gen || 0) !== gen0 || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur))) return;
+    this.setStatus({ msLoad: Math.round(performance.now() - t0) }); this.fullAt = Date.now(); if (this.svc.stamp) { try { this.stampV = this._nextStamp || await this.svc.stamp(); } catch (e) { } this._nextStamp = null; }
+    const same = COLLS.every(e => { const a = snap[e], b = this.snap[e]; return a.size === b.size && [...a].every(([k, s]) => b.get(k) === s); }) && settingKeys(S).every(k => snap.settings.get(k) === this.snap.settings.get(k));
+    this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' });
+    if (same && !force) { this.guardarVista(); return; }
+    ENLACES.St = S; this.snap = snap; this.dirty = false; ENLACES._alertCache = null; if (typeof ENLACES.shell === 'function') { (0, ENLACES.shell)(); } (0, ENLACES.render)();
+    this.guardarVista();
+    if (!silent) (0, ENLACES.toast)('Datos recargados desde ' + backendName());
   },
   startPoll() {
     clearInterval(this.poll); const s = APIH_CONFIG.pollSec; if (s > 0) this.poll = setInterval(() => { if (document.visibilityState === 'visible') this.refresh(true); }, s * 1000);
