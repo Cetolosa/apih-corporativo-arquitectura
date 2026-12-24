@@ -6,7 +6,7 @@ import { Acts, Chg, F, Modal, UI, Views, btn, copyText, pageHead, render, selOpt
 import { downloadBlob } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor } from './04-flujos.js';
 import { esAdministra, puedeEditarIni, soloLectura } from './07b-gobierno-analisis-capacidad.js';
-import { GENE } from './08g-generador-ensamble.js';
+import { GENE, cargarGenerador } from './08-cargador.js';
 import { numberDeck, slideHTML } from './09-presentaciones.js';
 import { pptxBlob } from './09b-presentaciones-pptx-proposito.js';
 
@@ -86,8 +86,8 @@ Chg.hradd = el => { if (el.value) { F('hr', { sel: '', d: {} }).sel = el.value; 
 
 /* ---------- lámina ---------- */
 const laminas = () => numberDeck(GENE.hacer('hoja_ruta', { areaObjetivo: St.cfg.areaGlobal === 'Todas' ? '' : St.cfg.areaGlobal }));
-Acts.hrlamina = () => { const L = laminas(); if (!L.length) return toast('Marca al menos una iniciativa como prioritaria', 'err'); Modal.open({ title: 'Lámina · Iniciativas prioritarias', wide: true, body: L.map(s => `<div class="hr-lam">${slideHTML(s)}</div>`).join(''), footer: `<button class="btn" data-act="mclose">Cerrar</button><button class="btn pri" data-act="hrpptx">Descargar PowerPoint</button>` }); };
-Acts.hrpptx = async () => { try { downloadBlob('APIH_iniciativas_prioritarias_' + hoy() + '.pptx', await pptxBlob(laminas(), 'Iniciativas prioritarias')); toast('PowerPoint (.pptx) descargado'); } catch (e) { console.error(e); toast('No se pudo generar el PowerPoint: ' + e.message, 'err'); } };
+Acts.hrlamina = async () => { await cargarGenerador(); const L = laminas(); if (!L.length) return toast('Marca al menos una iniciativa como prioritaria', 'err'); Modal.open({ title: 'Lámina · Iniciativas prioritarias', wide: true, body: L.map(s => `<div class="hr-lam">${slideHTML(s)}</div>`).join(''), footer: `<button class="btn" data-act="mclose">Cerrar</button><button class="btn pri" data-act="hrpptx">Descargar PowerPoint</button>` }); };
+Acts.hrpptx = async () => { try { await cargarGenerador(); downloadBlob('APIH_iniciativas_prioritarias_' + hoy() + '.pptx', await pptxBlob(laminas(), 'Iniciativas prioritarias')); toast('PowerPoint (.pptx) descargado'); } catch (e) { console.error(e); toast('No se pudo generar el PowerPoint: ' + e.message, 'err'); } };
 
 /* ---------- pantalla ---------- */
 const barrasTx = L => (L || []).length ? L.map(b => `<div>${esc(b.t)} <small class="mut">${esc(hrMesTx(b.de))} → ${esc(hrMesTx(b.a))}</small></div>`).join('') : '<span class="mut">—</span>';

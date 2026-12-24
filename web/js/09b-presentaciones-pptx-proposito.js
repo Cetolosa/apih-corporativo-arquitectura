@@ -5,7 +5,7 @@ import { Acts, NAV, UI, Views, btn, confirmBox, empty, pageHead, render, selOpts
 import { downloadBlob, zipStore } from './03b-interfaz-excel-formularios.js';
 import { NAV_GRP } from './07-gobierno.js';
 import { ptemaEf, soloMio } from './07b-gobierno-analisis-capacidad.js';
-import { GENE } from './08g-generador-ensamble.js';
+import { GENE, cargarGenerador } from './08-cargador.js';
 import { TEMA, activeId, buildDeck, candidatos, catKey, clip, decksSeparados, estiloTab, histTab, inc, incChk, incMarks, incT, itemOpts, numberDeck, offKey, pcfg, presLayout, prr, queEntra, slideHTML, slideList, slidesOf, tplsFor, withArea, asignar_presLayout } from './09-presentaciones.js';
 
 function buildAll(c) { return soloMio(() => _buildAll(c)); }
@@ -19,7 +19,10 @@ function _buildAll(c) {   // lista final (según alcance / modo múltiple)
   return numberDeck(out);
 }
 Views.presentaciones = {
-  render() { return soloMio(() => this._r()); },
+  render() {
+    if (!GENE) { cargarGenerador().then(() => (0, ENLACES.render)(), () => (0, ENLACES.toast)('No se pudo cargar el generador de presentaciones: recarga la página', 'err')); return '<div class="card" style="padding:24px"><p class="mut">Cargando presentaciones…</p></div>'; }
+    return soloMio(() => this._r());
+  },
   _r() {
     const c = pcfg(), fz = c.frozen && St.psnap[c.frozen]; if (c.frozen && !fz) c.frozen = '';
     if (c.alcance === 'proyecto') { c.proys = c.proys.filter(byId); if (!c.proys.includes(c.cur)) c.cur = c.proys[0] || ''; }
@@ -229,7 +232,7 @@ Acts.prespptx = async () => { const c = pcfg(), D = decksToExport(c); if (!D[0].
   try { if (D.length === 1) { downloadBlob('APIH_' + slug(c.titulo) + '_' + hoy() + '.pptx', await pptxBlob(D[0].slides, c.titulo)); toast('PowerPoint (.pptx) descargado'); }
     else { const fs = []; for (const d of D) { const b = await pptxBlob(d.slides, c.titulo + ' · ' + d.name); fs.push({ name: 'APIH_' + d.name + '.pptx', data: new Uint8Array(await b.arrayBuffer()) }); } downloadBlob('APIH_presentaciones_' + hoy() + '.zip', zipStore(fs, 'application/zip')); toast(D.length + ' presentaciones (.pptx) en un .zip'); } }
   catch (e) { console.error(e); toast('No se pudo generar el PPTX: ' + e.message, 'err'); } };
-Acts.phdl = async d => { const sn = St.psnap[d.id], p = St.pres.find(x => x.id === d.id); if (!sn) return; const sl = numberDeck(thawSlides(sn.slides));
+Acts.phdl = async d => { const sn = St.psnap[d.id], p = St.pres.find(x => x.id === d.id); if (!sn) return; await cargarGenerador(); const sl = numberDeck(thawSlides(sn.slides));
   if (d.f === 'html') downloadBlob('APIH_' + slug(p.nombre) + '.html', new Blob([deckHTMLOf(sl, p.nombre)], { type: 'text/html;charset=utf-8' })); else { toast('Generando PowerPoint…'); downloadBlob('APIH_' + slug(p.nombre) + '.pptx', await pptxBlob(sl, p.nombre)); } };
 Acts.presprint = () => { const p = $('#printdeck'), D = decksToExport(pcfg()); p.innerHTML = D.flatMap(d => d.slides).map(slideHTML).join(''); const clean = () => { p.innerHTML = ''; window.removeEventListener('afterprint', clean); }; window.addEventListener('afterprint', clean); setTimeout(() => window.print(), 80); };
 Acts.present = () => { const st = $('#deckstage'); if (!st) return; UI.presenting = true; (st.requestFullscreen || st.webkitRequestFullscreen || (() => { toast('Pantalla completa no disponible', 'err'); })).call(st); };

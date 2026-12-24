@@ -2,7 +2,7 @@ import { ENLACES } from './00-registro.js';
 import { $, $$, DECS, HITOS, St, _nrm, by, byId, clone, esProp, esc, fmtD, hitosDe, hoy, icon, inArea, isLive, nameOf, nextId, riesgoAbierto, riesgosDe, save, scope, scopeP } from './01-nucleo.js';
 import { Acts, Chg, F, Modal, UI, btn, go, openForm, panelDec, panelHito, panelIni, panelRisk, refresh, render, selOpts, toast } from './03-interfaz.js';
 import { esAdministra, ptemaEf, ptemaSet, soloMio } from './07b-gobierno-analisis-capacidad.js';
-import { GENE } from './08g-generador-ensamble.js';
+import { GENE } from './08-cargador.js';
 
 /* ==========================================================================
    APIH V5 · TEMA de presentaciones
