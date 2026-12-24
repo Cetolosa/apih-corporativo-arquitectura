@@ -82,7 +82,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     const INIS = 2000, TANDA = 100_000;
     await pool.request().query(`${nums(INIS)}
       INSERT INTO apih.registros (lista, id, datos, area)
-      SELECT N'APIH_Proyectos', CONCAT(N'v10-ini', k), CONCAT(N'p1.{"titulo":"Iniciativa ', k, N'","estado":"En curso","lider":"Persona ', k % 150, N'"}'), CONCAT(${areasCaso}, CASE WHEN k % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', k) FROM n`);
+      SELECT N'APIH_Proyectos', CONCAT(N'v10-ini', k), CONCAT(N'p1.{"id":"v10-ini', k, N'","titulo":"Iniciativa ', k, N'","tipo":"Proyecto","fase":"Planificación","avance":0,"area":"', ${areasCaso}, N'","estado":"En curso","lider":"Persona ', k % 150, N'"}'), CONCAT(${areasCaso}, CASE WHEN k % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', k) FROM n`);
     const cargas: number[] = [];
     for (let d = 0; d < VOL; d += TANDA) {
       const t0 = Date.now();

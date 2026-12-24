@@ -54,10 +54,11 @@ GO
 -- completa la columna nueva con lo existente
 UPDATE apih.registros SET datos = datos WHERE lista IN (N'APIH_Proyectos', N'APIH_Propuestas');
 GO
--- número del id («HIT-12» → 12) para pedir el siguiente sin recorrer la lista
-ALTER TABLE apih.hitos ADD num AS TRY_CONVERT(bigint, CASE WHEN CHARINDEX(N'-', id) > 0 THEN SUBSTRING(id, CHARINDEX(N'-', id) + 1, 100) END) PERSISTED;
+-- prefijo y número del id («HIT-12» → HIT, 12) para pedir el siguiente sin recorrer la lista
+ALTER TABLE apih.hitos ADD num AS TRY_CONVERT(bigint, CASE WHEN CHARINDEX(N'-', id) > 0 THEN SUBSTRING(id, CHARINDEX(N'-', id) + 1, 100) END) PERSISTED,
+  pre AS CAST(LEFT(id, CASE WHEN CHARINDEX(N'-', id) > 0 THEN CHARINDEX(N'-', id) - 1 ELSE 0 END) AS nvarchar(100)) COLLATE Latin1_General_BIN2 PERSISTED;
 GO
-CREATE INDEX ix_hitos_num ON apih.hitos (num DESC);
+CREATE INDEX ix_hitos_num ON apih.hitos (pre, num DESC);
 CREATE INDEX ix_hitos_resp ON apih.hitos (resp, clave) INCLUDE (ini, cat, fecha, completado);
 CREATE INDEX ix_iniciativas_lider ON apih.iniciativas (lider);
 GO

@@ -81,7 +81,7 @@ export class AzureSqlBackend implements Backend {
   }
   async maxNum(lista: string, pre: string): Promise<number | null> {
     if (lista !== 'APIH_Hitos') return null;
-    const r = await (await this.req()).input('p', sql.NVarChar(110), pre.replace(/[[%_]/g, '[$&]') + '-%').query('SELECT TOP (1) num FROM apih.hitos WHERE num IS NOT NULL AND id LIKE @p ORDER BY num DESC');
+    const r = await (await this.req()).input('p', sql.NVarChar(100), pre).query('SELECT MAX(num) AS num FROM apih.hitos WHERE pre = @p');
     return Number(r.recordset[0]?.num ?? 0);
   }
   /** Página y totales de hitos desde las tablas indexadas (V010). Los permisos se resuelven dentro de la consulta. */
