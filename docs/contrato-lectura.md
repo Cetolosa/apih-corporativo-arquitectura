@@ -74,3 +74,7 @@ Lo que una pantalla cita sin tener la lista completa. `p_filtros`: `listas` (Pro
 ## Búsqueda global
 
 La barra superior la responde el servidor con las lecturas de portafolio, riesgos, hitos y decisiones (9 por lista), por inicio de palabra; un código exacto se pide con `apih_lista_registros`. Las subfases se buscan solo en lo cargado en el navegador. Los hitos de iniciativas en Stand By o canceladas no aparecen por nombre (sí por código).
+
+## Presentaciones
+
+Una presentación admite hasta 200 iniciativas; sobre ese tope no se arma ni se exporta y pide filtrar por área o elegir proyectos. Las copias guardadas no cambian.

@@ -8,10 +8,20 @@ import { ptemaEf, soloMio } from './07b-gobierno-analisis-capacidad.js';
 import { GENE, cargarGenerador } from './08-cargador.js';
 import { TEMA, activeId, buildDeck, candidatos, catKey, clip, decksSeparados, estiloTab, histTab, inc, incChk, incMarks, incT, itemOpts, numberDeck, offKey, pcfg, presLayout, prr, queEntra, slideHTML, slideList, slidesOf, tplsFor, withArea, asignar_presLayout } from './09-presentaciones.js';
 
+/* Con mucho volumen una presentación no puede llevar toda la cartera: sobre el tope no se arma y se pide filtrar */
+export const TOPE_PRES = 200;
+function sobreTope(c) {
+  if (c.frozen && St.psnap[c.frozen]) return 0;
+  const n = c.alcance === 'proyecto' ? (c.proys || []).filter(byId).length : (K => K.prj.filter(inc).length + K.prop.filter(inc).length)(candidatos(c));
+  return n > TOPE_PRES ? n : 0;
+}
+const avisoTope = n => `La presentación admite hasta ${TOPE_PRES} iniciativas y con estos filtros entran ${n}. Filtra por área o elige proyectos.`;
+const sinDiapositivas = (c, texto) => { const n = sobreTope(c); toast(n ? avisoTope(n) : texto, 'err'); };
 function buildAll(c) { return soloMio(() => _buildAll(c)); }
 function _buildAll(c) {   // lista final (según alcance / modo múltiple)
   TEMA.set(ptemaEf());
   if (c.frozen && St.psnap[c.frozen]) return thawSlides(St.psnap[c.frozen].slides).map((s, k) => Object.assign({ key: 'f' + k }, s));
+  if (sobreTope(c)) return [];
   if (c.alcance !== 'proyecto') return numberDeck(buildDeck(c));
   const ids = (c.proys || []).filter(byId); if (!ids.length) return [];
   if (ids.length === 1 || c.multi === 'separados') return numberDeck(buildDeck(c, c.cur && ids.includes(c.cur) ? c.cur : ids[0]));
@@ -26,8 +36,9 @@ Views.presentaciones = {
   _r() {
     const c = pcfg(), fz = c.frozen && St.psnap[c.frozen]; if (c.frozen && !fz) c.frozen = '';
     if (c.alcance === 'proyecto') { c.proys = c.proys.filter(byId); if (!c.proys.includes(c.cur)) c.cur = c.proys[0] || ''; }
+    const tope = soloMio(() => sobreTope(c));
     const sl = buildAll(c); c.idx = Math.max(0, Math.min(c.idx, sl.length - 1));
-    const M = !fz && (c.alcance !== 'proyecto' || c.proys.length) ? slidesOf(c, activeId(c)) : null, tp = tplsFor(c), cur = sl[c.idx];
+    const M = !fz && !tope && (c.alcance !== 'proyecto' || c.proys.length) ? slidesOf(c, activeId(c)) : null, tp = tplsFor(c), cur = sl[c.idx];
     const ck = catKey(c, activeId(c)), tab = c.tab;
     const cfgCard = `<aside class="card pres-c"><header><h2>Configuración</h2></header><div class="fgrid one">
       <div class="fld"><label>Alcance</label><div class="seg"><button class="${c.alcance === 'portafolio' ? 'on' : ''}" data-act="palc" data-a="portafolio">Portafolio</button><button class="${c.alcance === 'proyecto' ? 'on' : ''}" data-act="palc" data-a="proyecto">Un proyecto / propuesta</button></div></div>
@@ -37,11 +48,11 @@ Views.presentaciones = {
       ${c.alcance === 'portafolio' ? `<div class="fld"><label>Comité / ciclo</label><select data-chg="pcfg" data-k="comite">${selOpts(St.comites.slice().sort(by('fecha', -1)).map(x => ({ v: x.id, t: fmtD(x.fecha) + ' · ' + x.estado })), c.comite, 'Hoy (sin comité)')}</select></div><div class="fld"><label>Área</label><select data-chg="pcfg" data-k="area">${selOpts(['', ...St.cfg.areas].map(a => ({ v: a, t: a || 'Según filtro global (' + St.cfg.areaGlobal + ')' })), c.area)}</select></div>` : ''}
       <div class="fld"><label>Plantilla (${ck === 'portafolio' ? 'portafolio' : ck})</label><select data-chg="pcfg" data-k="tpl">${selOpts(tp.map(t => ({ v: t.id, t: t.nombre + ' · ' + (t.area === 'Todas' ? 'todas las áreas' : t.area) })), c.tpl, 'Sin plantilla')}</select><div class="chips" style="margin-top:6px">${btn('Aplicar', 'ptplapply', { cls: 'sm' })}${btn('Guardar como plantilla…', 'ptplsave', { cls: 'sm' })}${c.tpl ? btn('Eliminar', 'ptpldel', { cls: 'sm' }) : ''}</div></div></div></aside>`;
     const head = pageHead('Presentaciones', 'Cada diapositiva, hito, riesgo, decisión o texto se puede incluir o excluir. Presenta a pantalla completa, imprime a PDF o descarga HTML y PowerPoint (.pptx) nativo.', `${btn('Guardar en historial', 'pressave', { ic: 'check' })}${btn('HTML', 'presdl', { ic: 'down' })}${btn('PowerPoint', 'prespptx', { ic: 'down' })}${btn('PDF', 'presprint', { ic: 'copy' })}${btn('Presentar', 'present', { ic: 'full', cls: 'pri' })}`);
-    const prev = !sl.length ? empty(c.alcance === 'proyecto' ? 'Elige un proyecto o propuesta para presentar' : 'No hay diapositivas activas', 'slides') : `<div class="deck" id="deckstage">${slideHTML(cur)}<div class="deck-nav"><button data-act="pnav" data-d="-1" aria-label="Anterior">${icon('chevl', 18)}</button><span>${c.idx + 1} / ${sl.length}</span><button data-act="pnav" data-d="1" aria-label="Siguiente">${icon('chev', 18)}</button></div></div>
+    const prev = tope ? `<div class="note warn" data-tope="1">${icon('slides', 14)}<span>${esc(avisoTope(tope))}</span></div>` : !sl.length ? empty(c.alcance === 'proyecto' ? 'Elige un proyecto o propuesta para presentar' : 'No hay diapositivas activas', 'slides') : `<div class="deck" id="deckstage">${slideHTML(cur)}<div class="deck-nav"><button data-act="pnav" data-d="-1" aria-label="Anterior">${icon('chevl', 18)}</button><span>${c.idx + 1} / ${sl.length}</span><button data-act="pnav" data-d="1" aria-label="Siguiente">${icon('chev', 18)}</button></div></div>
       <div class="thumbs">${sl.map((s, k) => `<button class="th ${k === c.idx ? 'on' : ''}" data-act="pgoto" data-k="${k}"><span>${k + 1}</span><div class="th-s">${slideHTML(s)}</div></button>`).join('')}</div>
       <div class="card notes"><header><h2>Notas del orador</h2><small>Diapositiva ${c.idx + 1}</small></header><p class="pre">${esc(cur.notes || '—')}</p></div>`;
     const tabs = [['slides', 'Diapositivas'], ['entra', 'Qué entra'], ['estilo', 'Estilo'], ['hist', 'Historial (' + St.pres.length + ')']];
-    const body = fz ? '<p class="mut">Presentación guardada: contenido y selección congelados.</p>' : !M ? '<p class="mut">Elige un proyecto o propuesta.</p>' : tab === 'entra' ? queEntra(c) : tab === 'hist' ? histTab() : tab === 'estilo' ? estiloTab() : slideList(c, M);
+    const body = fz ? '<p class="mut">Presentación guardada: contenido y selección congelados.</p>' : tope && tab !== 'hist' && tab !== 'estilo' ? '<p class="mut">Filtra para ver las diapositivas y su contenido.</p>' : !M && tab !== 'hist' && tab !== 'estilo' ? '<p class="mut">Elige un proyecto o propuesta.</p>' : tab === 'entra' ? queEntra(c) : tab === 'hist' ? histTab() : tab === 'estilo' ? estiloTab() : slideList(c, M);
     return head + (fz ? `<div class="note warn" style="margin-bottom:12px">${icon('book', 14)}<span>Estás viendo una presentación guardada (copia congelada: <b>${esc((St.pres.find(p => p.id === c.frozen) || {}).nombre || c.frozen)}</b>).</span> <button class="lnk" data-act="phlive">Volver a datos vivos</button> <button class="lnk" data-act="phdup" data-id="${c.frozen}">Duplicar para editar</button></div>` : '') + `
     <div class="pres-w">${cfgCard}<section class="pres-s">${prev}
       <section class="card"><div class="tabs sm">${tabs.map(([k, n]) => `<button class="${tab === k ? 'on' : ''}" data-act="ptabp" data-k="${k}">${n}</button>`).join('')}</div><div style="margin-top:12px">${tab === 'estilo' ? estiloTab() : fz && tab !== 'hist' ? body : tab === 'hist' ? histTab() : body}</div></section></section></div>`;
@@ -67,6 +78,7 @@ function saveSnap(c, deck, nombre, items) {
   return id;
 }
 Acts.pressave = () => { const c = pcfg(); if (c.frozen) { toast('Ya es una copia guardada', 'err'); return; }
+  if (soloMio(() => sobreTope(c))) { sinDiapositivas(c, ''); return; }
   if (c.alcance === 'proyecto' && c.multi === 'separados' && c.proys.length > 1) { decksSeparados(c).forEach(d => saveSnap(c, d.slides, c.titulo + ' · ' + d.id, [d.id])); toast(c.proys.length + ' presentaciones guardadas en el historial'); }
   else { const d = buildAll(c); if (!d.length) { toast('No hay diapositivas para guardar', 'err'); return; } saveSnap(c, d, c.titulo, c.alcance === 'proyecto' ? c.proys.slice() : []); toast('Presentación guardada (contenido y selección congelados)'); }
   save(); c.tab = 'hist'; prr(); };
@@ -224,17 +236,17 @@ const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.
 export async function pptxBlob(slides, title) { return zipStore(await pptxBytes(slides, title), PPTX_MIME); }
 
 /* ---------- acciones ---------- */
-const decksToExport = c => (c.alcance === 'proyecto' && c.multi === 'separados' && c.proys.length > 1 && !c.frozen) ? decksSeparados(c).map(d => ({ name: d.name, slides: d.slides })) : [{ name: '', slides: buildAll(c) }];
-Acts.presdl = () => { const c = pcfg(), D = decksToExport(c); if (!D[0].slides.length) { toast('No hay diapositivas', 'err'); return; }
+const decksToExport = c => soloMio(() => sobreTope(c)) ? [{ name: '', slides: [] }] : (c.alcance === 'proyecto' && c.multi === 'separados' && c.proys.length > 1 && !c.frozen) ? decksSeparados(c).map(d => ({ name: d.name, slides: d.slides })) : [{ name: '', slides: buildAll(c) }];
+Acts.presdl = () => { const c = pcfg(), D = decksToExport(c); if (!D[0].slides.length) { sinDiapositivas(c, 'No hay diapositivas'); return; }
   if (D.length === 1) { downloadBlob('APIH_' + slug(c.titulo) + '_' + hoy() + '.html', new Blob([deckHTMLOf(D[0].slides, c.titulo)], { type: 'text/html;charset=utf-8' })); toast('Presentación descargada (HTML autónomo)'); }
   else { downloadBlob('APIH_presentaciones_' + hoy() + '.zip', zipStore(D.map(d => ({ name: 'APIH_' + d.name + '.html', data: deckHTMLOf(d.slides, c.titulo + ' · ' + d.name) })), 'application/zip')); toast(D.length + ' presentaciones en un .zip'); } };
-Acts.prespptx = async () => { const c = pcfg(), D = decksToExport(c); if (!D[0].slides.length) { toast('No hay diapositivas', 'err'); return; } toast('Generando PowerPoint…');
+Acts.prespptx = async () => { const c = pcfg(), D = decksToExport(c); if (!D[0].slides.length) { sinDiapositivas(c, 'No hay diapositivas'); return; } toast('Generando PowerPoint…');
   try { if (D.length === 1) { downloadBlob('APIH_' + slug(c.titulo) + '_' + hoy() + '.pptx', await pptxBlob(D[0].slides, c.titulo)); toast('PowerPoint (.pptx) descargado'); }
     else { const fs = []; for (const d of D) { const b = await pptxBlob(d.slides, c.titulo + ' · ' + d.name); fs.push({ name: 'APIH_' + d.name + '.pptx', data: new Uint8Array(await b.arrayBuffer()) }); } downloadBlob('APIH_presentaciones_' + hoy() + '.zip', zipStore(fs, 'application/zip')); toast(D.length + ' presentaciones (.pptx) en un .zip'); } }
   catch (e) { console.error(e); toast('No se pudo generar el PPTX: ' + e.message, 'err'); } };
 Acts.phdl = async d => { const sn = St.psnap[d.id], p = St.pres.find(x => x.id === d.id); if (!sn) return; await cargarGenerador(); const sl = numberDeck(thawSlides(sn.slides));
   if (d.f === 'html') downloadBlob('APIH_' + slug(p.nombre) + '.html', new Blob([deckHTMLOf(sl, p.nombre)], { type: 'text/html;charset=utf-8' })); else { toast('Generando PowerPoint…'); downloadBlob('APIH_' + slug(p.nombre) + '.pptx', await pptxBlob(sl, p.nombre)); } };
-Acts.presprint = () => { const p = $('#printdeck'), D = decksToExport(pcfg()); p.innerHTML = D.flatMap(d => d.slides).map(slideHTML).join(''); const clean = () => { p.innerHTML = ''; window.removeEventListener('afterprint', clean); }; window.addEventListener('afterprint', clean); setTimeout(() => window.print(), 80); };
+Acts.presprint = () => { const p = $('#printdeck'), D = decksToExport(pcfg()); if (!D[0].slides.length) { sinDiapositivas(pcfg(), 'No hay diapositivas'); return; } p.innerHTML = D.flatMap(d => d.slides).map(slideHTML).join(''); const clean = () => { p.innerHTML = ''; window.removeEventListener('afterprint', clean); }; window.addEventListener('afterprint', clean); setTimeout(() => window.print(), 80); };
 Acts.present = () => { const st = $('#deckstage'); if (!st) return; UI.presenting = true; (st.requestFullscreen || st.webkitRequestFullscreen || (() => { toast('Pantalla completa no disponible', 'err'); })).call(st); };
 document.addEventListener('fullscreenchange', () => { UI.presenting = !!document.fullscreenElement; if (UI.view === 'presentaciones') render(); });
 document.addEventListener('keydown', e => { if (UI.view !== 'presentaciones' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || $('#modal')) return; if (['ArrowRight', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); Acts.pnav({ d: 1 }); } if (['ArrowLeft', 'PageUp'].includes(e.key)) { e.preventDefault(); Acts.pnav({ d: -1 }); } });
