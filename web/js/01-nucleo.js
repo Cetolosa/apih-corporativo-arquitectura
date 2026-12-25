@@ -171,7 +171,11 @@ export const tipoPF = () => ({ prj: 'Proyecto', prop: 'Propuesta', all: 'Todo' }
 const nuevoMenu = () => { const B = ENLACES.btn, ic = icon;
   return `<span class="popw v22-nuevo"><button class="btn pri v22-main" data-act="pop" data-id="pop-nuevo" aria-haspopup="menu" type="button">${ic('plus', 15)}<span>Nuevo</span>${ic('chevd', 13)}</button><div class="pop v22-pop" id="pop-nuevo" role="menu" style="right:0">${B('Nueva propuesta', 'new', { d: { t: 'prop' }, ic: 'bulb' })}${B('Alta directa de proyecto', 'new', { d: { t: 'prj' }, ic: 'plus' })}${B('Cargar Excel', 'cargaxl', { ic: 'up', title: 'Cargar planificación e hitos desde Excel (con plantilla descargable)' })}</div></span>`; };
 /* Encabezado común de Iniciativas (Tabla y Tablero) */
-export const iniHead = (rows, extra) => (0, ENLACES.pageHead)('Iniciativas', `${rows.length} iniciativa${rows.length === 1 ? '' : 's'} · ${rows.filter(esProp).length} propuestas · ${rows.filter(i => !esProp(i)).length} proyectos`, `<span class="edit-only">${nuevoMenu()}</span>${extra || ''}`);
+export const iniHead = (rows, extra, cuenta) => {
+  // con lectura por página el servidor cuenta: el desglose solo se muestra cuando la tabla no está filtrada
+  const n = cuenta ? cuenta.total : rows.length, prop = cuenta ? cuenta.propuestas : rows.filter(esProp).length, prj = cuenta ? cuenta.proyectos : rows.length - prop;
+  return (0, ENLACES.pageHead)('Iniciativas', `${n} iniciativa${n === 1 ? '' : 's'}${cuenta && !cuenta.todo ? '' : ` · ${prop} propuestas · ${prj} proyectos`}`, `<span class="edit-only">${nuevoMenu()}</span>${extra || ''}`);
+};
 export const RISK_ESTADOS = ['Abierto', 'En mitigación', 'Materializado', 'Cerrado'];
 export const BIT_TIPOS = ['Cambio', 'Actualización', 'Riesgo', 'Comentario', 'Decisión', 'Edición'];
 export const BIT_C = { 'Cambio': '#0D446A', 'Actualización': '#107C10', 'Riesgo': '#D13438', 'Comentario': '#8764B8', 'Decisión': '#CA5010', 'Edición': '#5a6b7d' };

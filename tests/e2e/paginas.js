@@ -34,6 +34,17 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     try { await p.waitForFunction(t => (document.querySelector('#view') || document.body).textContent.includes(t), texto, { timeout: 10000 }); r[vista] = pide.some(x => x.c === 'apih_lista_' + vista); }
     catch (e) { r[vista] = false; }
   }
+  // tabla de Iniciativas: mismas filas y mismo pie que con la carga completa
+  const foto = () => p.evaluate(() => ({ filas: [...document.querySelectorAll('tbody tr[data-t="ini"]')].map(t => t.dataset.id), pie: document.querySelector('table.tbl tfoot').textContent.replace(/\s+/g, ' ').trim() }));
+  await p.evaluate(() => go('portfolio'));
+  await p.waitForFunction(() => document.querySelector('tbody tr[data-t="ini"]'), null, { timeout: 10000 });
+  r.portfolio = pide.some(x => x.c === 'apih_lista_portafolio');
+  const srv = await foto();
+  await p.evaluate(() => { Object.defineProperty(DataService.svc, 'paginas', { get: () => false, configurable: true }); render(); });
+  const local = await foto();
+  await p.evaluate(() => { delete DataService.svc.paginas; render(); });
+  r.portfolioIgual = JSON.stringify(srv) === JSON.stringify(local);
+  if (!r.portfolioIgual) console.log(JSON.stringify({ srv, local }));
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
   await p.evaluate(() => go('hitos')); await p.fill('input[data-key="iniq-hitos"]', 'Pagin');
   await p.waitForFunction(() => document.querySelector('#dl-hitos option[data-id]'), null, { timeout: 10000 });
