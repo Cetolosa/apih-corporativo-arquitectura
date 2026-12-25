@@ -338,14 +338,14 @@ export class AzureSqlBackend implements Backend {
       JOIN apih.registros x ON x.lista = e.lista COLLATE DATABASE_DEFAULT AND x.id = e.reg COLLATE DATABASE_DEFAULT
       OUTER APPLY (SELECT i.titulo FROM apih.iniciativas i WHERE i.id = e.ini AND ${veIni}) t ORDER BY e.f, e.o, e.id, e.reg`;
     const r: any = await q.query(`SET NOCOUNT ON;
-      SELECT e.* INTO #ev FROM (${fuentes(true)}) e WHERE ${filtros} OPTION (RECOMPILE);
+      SELECT e.* INTO #ev FROM (${fuentes(true)}) e(f, o, id, ini, reg, col, pos, lista) WHERE ${filtros} OPTION (RECOMPILE);
       SELECT f, COUNT(*) AS n FROM #ev GROUP BY f;
       SELECT * INTO #top FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY f ORDER BY o, id, reg) AS rn FROM #ev) z WHERE z.rn <= @max;
       ${leer('#top')};
       SELECT TOP (@n) e.* INTO #pag FROM #ev e WHERE e.f >= @ld AND e.f <= @lh${despues} ORDER BY e.f, e.o, e.id, e.reg;
       ${leer('#pag')};
       SELECT COUNT(*) AS n FROM #ev e WHERE e.f >= @ld AND e.f <= @lh;
-      SELECT COUNT_BIG(*) AS n FROM (${fuentes(false)}) e OPTION (RECOMPILE);
+      SELECT COUNT_BIG(*) AS n FROM (${fuentes(false)}) e(f, o, id, ini, reg, col, pos, lista) OPTION (RECOMPILE);
       DROP TABLE #ev; DROP TABLE #top; DROP TABLE #pag;`);
     const [dias, top, filas, total, universo] = r.recordsets;
     return { dias: dias.map((x: any) => ({ f: String(x.f), n: Number(x.n) })), top, filas, total: Number(total[0].n), universo: Number(universo[0].n) };

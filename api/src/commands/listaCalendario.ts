@@ -88,7 +88,7 @@ export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Pro
       for (const d of r.dias) dias[d.f] = { n: d.n, top: [] };
       for (const x of r.top) dias[x.f].top.push(deFila(x));
       const vistas = r.filas.slice(0, limite), u = vistas[vistas.length - 1];
-      return { dias, filas: vistas.map(deFila), cursor: r.filas.length > limite ? `${u.f}|${u.o}|${u.id}|${u.o === 4 ? u.reg : ''}` : null, total: r.total, universo: r.universo };
+      return { dias, filas: vistas.map(deFila), cursor: r.filas.length > limite ? `${u.f}|${u.o}|${u.id}|${u.reg}` : null, total: r.total, universo: r.universo };
     }
   }
   const { ev, areas } = await eventos(ctx);
