@@ -297,10 +297,6 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       catch (e: any) { if (e?.name === 'AssertionError') throw e; texto = `FALLÓ a los ${Date.now() - t0} ms: ${e.message.slice(0, 80)}`; if (exigir) lentas.push(texto); }
       console.log(`volumen ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
     }
-    const diag = await pool.request().query(`SELECT TOP (14) s.total_elapsed_time / 1000 AS ms, s.execution_count AS n, s.total_logical_reads AS lecturas, OBJECT_NAME(t.objectid, t.dbid) AS obj,
-      SUBSTRING(t.text, s.statement_start_offset / 2 + 1, 260) AS q FROM sys.dm_exec_query_stats s CROSS APPLY sys.dm_exec_sql_text(s.sql_handle) t
-      WHERE t.text LIKE N'%resumen%' AND t.text NOT LIKE N'%dm_exec%' ORDER BY s.total_elapsed_time DESC`);
-    for (const x of diag.recordset) console.log('DIAG ' + JSON.stringify(x).replace(/(\\n| )+/g, ' '));
     expect([...lentos, ...lentas]).toEqual([]);
   }, 3_000_000);
 
