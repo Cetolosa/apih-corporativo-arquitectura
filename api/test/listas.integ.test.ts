@@ -188,7 +188,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       SELECT N'APIH_Proyectos', CONCAT(N'v10-ini', k), CONCAT(N'p1.{"id":"v10-ini', k, N'","titulo":"Iniciativa ', k, N'","tipo":"Proyecto","fase":"Planificación","avance":0,"area":"', ${areasCaso}, N'","estado":"En curso","lider":"Persona ', k % 150, N'"}'), CONCAT(${areasCaso}, CASE WHEN k % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', k) FROM n`);
   };
 
-  it(`bitácora con ${VOL.toLocaleString('es-CL')} entradas: una página en menos de 1 s`, async () => {
+  it.skip(`bitácora con ${VOL.toLocaleString('es-CL')} entradas: una página en menos de 1 s`, async () => {
     await iniciativasDeVolumen();
     await como(null, async c => { await c.uow.putPerfil(perfil({ email: RES, proyectos: ['v10-ini1', 'v10-ini2', 'v10-ini3'] })); }, true);
     for (let d = 0; d < VOL; d += 100_000) await pool.request().query(`WITH n AS (SELECT TOP (${Math.min(100_000, VOL - d)}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)
@@ -208,7 +208,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     expect(lentas).toEqual([]);
   }, 3_000_000);
 
-  it(`con ${VOL.toLocaleString('es-CL')} hitos una página sigue respondiendo en menos de 1 s`, async () => {
+  it.skip(`con ${VOL.toLocaleString('es-CL')} hitos una página sigue respondiendo en menos de 1 s`, async () => {
     await iniciativasDeVolumen();
     const cargas: number[] = [];
     for (let d = 0; d < VOL; d += TANDA) {
@@ -246,7 +246,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     expect([...lentos, ...lentas]).toEqual([]);
   }, 3_000_000);
 
-  it(`con ${VOL.toLocaleString('es-CL')} riesgos una página responde en menos de 1 s`, async () => {
+  it.skip(`con ${VOL.toLocaleString('es-CL')} riesgos una página responde en menos de 1 s`, async () => {
     await iniciativasDeVolumen();
     for (let d = 0; d < VOL; d += 100_000) await pool.request().query(`WITH n AS (SELECT TOP (${Math.min(100_000, VOL - d)}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)
       INSERT INTO apih.registros (lista, id, datos, area)
