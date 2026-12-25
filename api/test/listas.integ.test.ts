@@ -5,7 +5,7 @@ import { AzureSqlBackend } from '../src/store/azuresql.js';
 import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
-import { listaHitos, listaBitacora } from '../src/commands/listas.js';
+import { listaHitos, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
 
@@ -107,6 +107,38 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await porArea();
   }, 300_000);
 
+  it('riesgos: mismas filas, totales, matriz y permisos que el cálculo de referencia, con umbral propio de quien lidera', async () => {
+    const estados = ['Abierto', 'En mitigación', 'Materializado', 'Cerrado'];
+    let n = 0;
+    for (const i of ['V10-1', 'V10-2', 'V10-3', 'V10-4', 'V10-5', '', 'NO-EXISTE']) for (let k = 0; k < 4; k++) {
+      n++; await poner('APIH_Riesgos', `v10-r${String(n).padStart(2, '0')}`, { ini: i || null, desc: 'Falla proveedor ' + n, cat: n % 3 ? 'Técnico' : 'Alcance', prob: 1 + (n % 5), imp: 1 + ((n * 3) % 5), estado: estados[n % 4], dueno: n % 4 === 1 ? 'Omar Op' : '', mit: 'Plan ' + n });
+    }
+    const todo = async (email: string, f: any, referencia: boolean) => {
+      const out: any[] = []; let cursor: string | null = null, primera: any = null;
+      do { const r: any = await como(email, c => listaRiesgos(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor);
+      return { ...primera, filas: out, cursor: null };
+    };
+    const casos: any[] = [{}, { ocultarCerrados: false }, { estado: 'Abierto' }, { cat: 'Alcance' }, { nivel: 'Crítico' }, { nivel: 'Alto' }, { nivel: 'Medio' }, { nivel: 'Bajo' }, { prob: 2, imp: 4 }, { ini: 'V10-2' }, { dueno: 'Omar Op' },
+      { q: 'falla prov' }, { q: 'título v10-5' }, { q: 'omar' }, { area: 'V10A' }, { tipo: 'prj' }, { tipo: 'prop' }, { persona: 'Ada Admin' }, { persona: 'Omar Op', nivel: 'Alto' }, { area: 'V10A', cat: 'Técnico', ocultarCerrados: false }];
+    const comparar = async (etapa: string) => {
+      for (const email of [ADM, ED, RES, TODO]) for (const f of casos) expect(await todo(email, f, false), `${etapa} ${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true));
+    };
+    await comparar('base');
+    expect((await todo(ADM, {}, false)).totales.criticos).toBeGreaterThan(0);
+    // umbral propio de quien lidera y cambios de estado de la iniciativa
+    await como(null, async c => { await c.uow.putPerfil(perfil({ email: ADM, rol: 'admin', app_rol: 'Administra', nombre: 'Ada Admin' })); }, true);
+    const antes = (await todo(ADM, {}, false)).totales.criticos;
+    await poner('APIH_Config', 'cfgU:' + ADM, { v: { cfg: { umbralCritico: 6 } } });
+    expect((await todo(ADM, {}, false)).totales.criticos).toBeGreaterThan(antes);
+    await comparar('umbral propio');
+    await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'Stand By', lider: 'Ada Admin' });
+    await comparar('stand by');
+    await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin' });
+    await como(null, c => borrarFila(c, 'APIH_Riesgos', 'v10-r01'), true);
+    await comparar('borrado');
+    await como(null, c => borrarFila(c, 'APIH_Config', 'cfgU:' + ADM), true);
+  }, 600_000);
+
   const areasCaso = "CASE k % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END";
   const nums = (n: number, d = 0) => `WITH n AS (SELECT TOP (${n}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)`;
   const INIS = 2000, TANDA = 100_000;
@@ -175,5 +207,27 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       console.log(`volumen ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
     }
     expect([...lentos, ...lentas]).toEqual([]);
+  }, 3_000_000);
+
+  it(`con ${VOL.toLocaleString('es-CL')} riesgos una página responde en menos de 1 s`, async () => {
+    await iniciativasDeVolumen();
+    for (let d = 0; d < VOL; d += 100_000) await pool.request().query(`WITH n AS (SELECT TOP (${Math.min(100_000, VOL - d)}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)
+      INSERT INTO apih.registros (lista, id, datos, area)
+      SELECT N'APIH_Riesgos', CONCAT(N'v10-rvol', k), CONCAT(N'p1.{"ini":"v10-ini', 1 + k % 2000, N'","desc":"Riesgo de volumen ', k, N'","cat":"', CASE k % 2 WHEN 0 THEN N'Técnico' ELSE N'Alcance' END, N'","prob":', 1 + k % 5, N',"imp":', 1 + (k / 5) % 5,
+        N',"estado":"', CASE WHEN k % 4 = 0 THEN N'Cerrado' ELSE N'Abierto' END, N'","dueno":"Persona ', k % 150, N'"}'), CONCAT(CASE (1 + k % 2000) % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END, CASE WHEN (1 + k % 2000) % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', 1 + k % 2000) FROM n`);
+    const lentas: string[] = [];
+    // el primer guardado prepara las consultas (en frío): se informa aparte y se exige el siguiente
+    const f0 = Date.now(); await como(ADM, c => COMANDOS.apih_guardar_riesgo.run(c, { p_id: null, p_datos: { ini: 'v10-ini6', desc: 'Primer riesgo', prob: 1, imp: 1 } })); console.log(`volumen ${VOL}: primer guardado de un riesgo: ${Date.now() - f0} ms`);
+    const t = Date.now(); await como(ADM, c => COMANDOS.apih_guardar_riesgo.run(c, { p_id: null, p_datos: { ini: 'v10-ini6', desc: 'Riesgo nuevo de volumen', prob: 2, imp: 2 } })); const g = Date.now() - t;
+    expect((await como(ADM, c => listaRiesgos(c, { p_filtros: { q: 'nuevo de volumen' } })) as any).total).toBe(1);
+    console.log(`volumen ${VOL}: guardar un riesgo: ${g} ms`); if (g >= 1000) lentas.push('guardar ' + g);
+    for (const [email, f] of [[ADM, {}], [ED, {}], [ED, { ocultarCerrados: false }], [ED, { nivel: 'Bajo' }], [ED, { prob: 1, imp: 1 }], [ED, { ini: 'v10-ini6' }], [ED, { area: 'V10A' }], [ADM, { persona: 'Persona 7' }], [ADM, { dueno: 'Persona 3' }], [RES, {}], [ED, { q: 'volu' }], [ADM, { q: `volumen ${VOL - 1}` }]] as [string, any][]) {
+      const t0 = Date.now(); let texto: string, ms = 0;
+      try { const r: any = await como(email, c => listaRiesgos(c, { p_filtros: f })); ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; expect(r.total).toBeGreaterThan(0); }
+      catch (e: any) { if (e?.name === 'AssertionError') throw e; ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 120)}`; }
+      if (ms >= 1000 || texto.startsWith('FALLÓ')) lentas.push(`${email} ${JSON.stringify(f)} ${texto}`);
+      console.log(`volumen riesgos ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
+    }
+    expect(lentas).toEqual([]);
   }, 3_000_000);
 });
