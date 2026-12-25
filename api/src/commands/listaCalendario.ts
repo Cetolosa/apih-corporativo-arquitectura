@@ -1,6 +1,6 @@
 /* Calendario: hitos, entregas y vencimientos (decisiones, riesgos, acciones y compromisos de comité) entre dos fechas.
  * Comités, ciclos de presentación y eventos propios son pocos y la pantalla ya los tiene: no vienen aquí.
- * Este es el cálculo de referencia: recorre lo visible. La consulta indexada tendrá que dar lo mismo. */
+ * La consulta indexada (Azure SQL) y el cálculo de referencia, que recorre lo visible, deben dar lo mismo. */
 import { T, isArr, isObj, type Obj } from '../lib/j.js';
 import { fechaValida } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
@@ -8,6 +8,8 @@ import { vis } from '../domain/lectura.js';
 import { calculosBase } from './calculos.js';
 import { estaHecha, esPropuesta } from '../domain/resumen.js';
 import { cmdLectura } from './tipos.js';
+import { alcance } from './listas.js';
+import type { FilaCalendario } from '../store/types.js';
 
 export const TIPOS_CAL = ['Hito', 'Entrega', 'Vencimiento'];
 const TOPE_DIA = 4, LIMITE = 100, LIMITE_MAX = 500, DIAS_MAX = 62;
@@ -53,7 +55,19 @@ async function eventos(ctx: Ctx): Promise<{ ev: Evento[]; areas: Map<string, str
 }
 
 /** `p_filtros`: `desde`, `hasta` (la grilla), `listaDesde`, `listaHasta` (el detalle), `tipos`, `area` (global), `ini` */
-export async function listaCalendario(ctx: Ctx, a: Obj): Promise<Obj> {
+/** El mismo evento que el cálculo de referencia, armado con el registro leído */
+function deFila(x: FilaCalendario): Evento {
+  let j: Obj = {}; try { j = JSON.parse(x.datos.slice(3)); } catch { /* fila ilegible */ }
+  const t = (o: Obj, k: string): string => T(o, k) ?? '', base = { f: x.f, id: x.id, ini: x.ini };
+  if (x.o === 0) return { ...base, k: 'hito', l: t(j, 'nombre'), s: x.titulo ?? '', resp: t(j, 'resp'), done: t(j, 'completado') === 'true' };
+  if (x.o === 1) return { ...base, k: 'ent', l: t(j, 'titulo'), s: t(j, 'fase'), resp: t(j, 'lider'), rag: t(j, 'rag') };
+  if (x.o === 2) return { ...base, k: 'dec', l: t(j, 'titulo'), s: t(j, 'tipo'), resp: t(j, 'solicita') };
+  if (x.o === 3) return { ...base, k: 'rsk', l: t(j, 'desc'), s: x.titulo ?? '', resp: t(j, 'dueno') };
+  const col = j[x.col], a: Obj = isArr(col) && isObj(col[x.pos]) ? (col[x.pos] as Obj) : {};
+  return { ...base, k: 'acu', l: t(a, 'texto'), s: t(a, 'resp'), resp: '', comp: x.col === 'compromisos', comite: x.reg };
+}
+
+export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const nada: Obj = { dias: {}, filas: [], cursor: null, total: 0, universo: 0 };
@@ -61,21 +75,35 @@ export async function listaCalendario(ctx: Ctx, a: Obj): Promise<Obj> {
   if ((await ctx.rol()) === null || !fechaValida(desde) || !fechaValida(hasta) || hasta < desde || (Date.parse(hasta) - Date.parse(desde)) / 86400000 >= DIAS_MAX) return nada;
   const limite = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE) || LIMITE)));
   const tipos = isArr(f.tipos) ? f.tipos.map(String) : TIPOS_CAL, area = s('area') === 'Todas' ? '' : s('area'), ini = s('ini');
+  const dentro = (v: string, x: string): string => (fechaValida(v) ? v : x);
+  const ld = [dentro(s('listaDesde'), desde), desde].sort()[1], lh = [dentro(s('listaHasta'), hasta), hasta].sort()[0];
+  const cur = typeof a.p_cursor === 'string' ? a.p_cursor : '';
+  const indexada = referencia ? undefined : ctx.uow.backend.calendarioPagina?.bind(ctx.uow.backend);
+  if (indexada) {
+    const c = cur.split('|');
+    const r = await indexada({ ...(await alcance(ctx)), hoy: await ctx.hoy(), desde, hasta, listaDesde: ld, listaHasta: lh, tipos: tipos.filter(x => TIPOS_CAL.includes(x)), area, ini,
+      cursor: c.length >= 4 ? [c[0], Number(c[1]), c.slice(2, -1).join('|'), c[c.length - 1]] : null, limite, tope: TOPE_DIA });
+    if (r) {
+      const dias: Record<string, { n: number; top: Evento[] }> = {};
+      for (const d of r.dias) dias[d.f] = { n: d.n, top: [] };
+      for (const x of r.top) dias[x.f].top.push(deFila(x));
+      const vistas = r.filas.slice(0, limite), u = vistas[vistas.length - 1];
+      return { dias, filas: vistas.map(deFila), cursor: r.filas.length > limite ? `${u.f}|${u.o}|${u.id}|${u.reg}` : null, total: r.total, universo: r.universo };
+    }
+  }
   const { ev, areas } = await eventos(ctx);
   const tipo = (e: Evento): string => (e.k === 'hito' ? 'Hito' : e.k === 'ent' ? 'Entrega' : 'Vencimiento');
   const delTipo = ev.filter(e => tipos.includes(tipo(e)));
   const filtrados = delTipo.filter(e => !(area && !(areas.get(e.ini) ?? []).includes(area)) && !(ini && e.ini !== ini))
-    .sort((x, y) => (x.f !== y.f ? (x.f < y.f ? -1 : 1) : ORDEN[x.k] - ORDEN[y.k] || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0)));
+    .sort((x, y) => (x.f !== y.f ? (x.f < y.f ? -1 : 1) : ORDEN[x.k] - ORDEN[y.k] || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0) || ((x.comite ?? '') < (y.comite ?? '') ? -1 : (x.comite ?? '') > (y.comite ?? '') ? 1 : 0)));
   const dias: Record<string, { n: number; top: Evento[] }> = {};
   for (const e of filtrados) if (e.f >= desde && e.f <= hasta) {
     const d = (dias[e.f] ??= { n: 0, top: [] });
     d.n++;
     if (d.top.length < TOPE_DIA) d.top.push(e);
   }
-  const ld = fechaValida(s('listaDesde')) ? s('listaDesde') : desde, lh = fechaValida(s('listaHasta')) ? s('listaHasta') : hasta;
   const detalle = filtrados.filter(e => e.f >= ld && e.f <= lh);
-  const clave = (e: Evento): string => `${e.f}|${ORDEN[e.k]}|${e.id}`;
-  const cur = typeof a.p_cursor === 'string' ? a.p_cursor : '';
+  const clave = (e: Evento): string => `${e.f}|${ORDEN[e.k]}|${e.id}|${e.comite ?? ''}`;
   const resto = cur ? detalle.filter(e => clave(e) > cur) : detalle, filas = resto.slice(0, limite);
   return { dias, filas, cursor: resto.length > filas.length ? clave(filas[filas.length - 1]) : null, total: detalle.length, universo: delTipo.length };
 }

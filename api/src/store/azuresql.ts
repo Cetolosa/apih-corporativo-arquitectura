@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -290,6 +290,65 @@ export class AzureSqlBackend implements Backend {
       entregas.forEach((_, k) => { entregas[k] += Number(g[`q${k}`]); });
     }
     return { filas, total: entregas.reduce((a, b) => a + b, 0), carriles: [...carriles.values()], entregas, antes, despues: tarde };
+  }
+
+  /** Calendario: cada origen aporta claves (fecha, origen, código) desde su índice por fecha; los registros se leen solo para lo que se entrega */
+  async calendarioPagina(c: ConsultaCalendario): Promise<PaginaCalendario | null> {
+    if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
+    const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
+    const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
+      : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    // la misma regla que las pantallas de decisiones, compromisos y riesgos
+    const permiso = c.alcance.todo ? '1 = 1' : porFicha ? `h.ficha IN (SELECT N'' COLLATE Latin1_General_BIN2 UNION SELECT value ${bin} FROM OPENJSON(@proy))`
+      : `(h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
+    const valida = (x: string) => `TRY_CONVERT(date, LEFT(${x}, 10), 23) IS NOT NULL`;
+    const txt = (x: string) => `CAST(${x} AS nvarchar(100)) ${bin}`;
+    const fuentes = (rango: boolean): string => {
+      const partes: string[] = [];
+      const entre = (x: string) => (rango ? ` AND ${x} >= @desde AND ${x} < @tope` : '');
+      if (c.tipos.includes('Hito')) partes.push(`SELECT LEFT(h.fecha, 10) ${bin} AS f, 0 AS o, ${txt('h.id')} AS id, ${txt('h.ini')} AS ini, ${txt('h.id')} AS reg, ${txt("N''")} AS col, 0 AS pos, ${txt("N'APIH_Hitos'")} AS lista
+        FROM apih.hitos h JOIN apih.iniciativas i ON i.id = h.ini WHERE h.completado IN (0, 1) AND ${valida('h.fecha')}${entre('h.fecha')} AND i.estado <> N'Stand By' AND ${veIni}`);
+      if (c.tipos.includes('Entrega')) {
+        const fin = 'CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date)) THEN CAST(@hoy AS date) ELSE r.fc END';
+        const porFecha = rango ? ` AND ((r.fc >= CAST(@desde AS date) AND r.fc <= CAST(@hasta AS date)) OR (@hoy BETWEEN @desde AND @hasta AND r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date))))` : '';
+        partes.push(`SELECT CONVERT(nvarchar(10), ${fin}, 23) ${bin}, 1, ${txt('r.id')}, ${txt('r.id')}, ${txt('r.id')}, ${txt("N''")}, 0, ${txt('r.lista')}
+        FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id WHERE r.hecho = 0 AND r.fase_n BETWEEN 4 AND 7${porFecha} AND (${fin}) IS NOT NULL${rango ? ` AND (${fin}) BETWEEN CAST(@desde AS date) AND CAST(@hasta AS date)` : ''} AND ${veIni}`);
+      }
+      if (c.tipos.includes('Vencimiento')) {
+        const clave = rango ? " AND h.clave >= CONCAT(N'0|', @desde) AND h.clave < CONCAT(N'0|', @tope)" : " AND h.clave < N'1|'";
+        partes.push(`SELECT LEFT(h.fecha, 10) ${bin}, 2, ${txt('h.id')}, ${txt('h.ini')}, ${txt('h.reg')}, ${txt("N''")}, 0, ${txt('h.origen')}
+        FROM apih.tramites h WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND h.sb = 0${clave} AND ${valida('h.fecha')} AND ${permiso}`);
+        partes.push(`SELECT v.fecha ${bin}, 3, ${txt('h.id')}, ${txt('h.ini')}, ${txt('h.id')}, ${txt("N''")}, 0, ${txt("N'APIH_Riesgos'")}
+        FROM apih.riesgo_revision v JOIN apih.riesgos h ON h.id = v.id WHERE h.estado <> N'Cerrado' AND h.sb = 0${rango ? ' AND v.fecha >= @desde AND v.fecha <= @hasta' : ''} AND ${permiso}`);
+        partes.push(`SELECT LEFT(h.fecha, 10) ${bin}, 4, ${txt("CASE WHEN h.id = N'' THEN CONCAT(h.reg, N'-', h.k, N'-', h.pos) ELSE h.id END")}, ${txt('h.ini')}, ${txt('h.reg')}, ${txt('h.k')}, h.pos, ${txt('h.origen')}
+        FROM apih.tramites h WHERE h.clase = N'acu' AND h.origen = N'APIH_Comites'${clave} AND ${valida('h.fecha')} AND ${permiso}`);
+      }
+      return partes.length ? partes.join(' UNION ALL ') : `SELECT ${txt("N''")} AS f, 0 AS o, ${txt("N''")} AS id, ${txt("N''")} AS ini, ${txt("N''")} AS reg, ${txt("N''")} AS col, 0 AS pos, ${txt("N''")} AS lista WHERE 1 = 0`;
+    };
+    // filtros globales: el área es la de la iniciativa del evento, y solo si la persona la ve
+    const filtros = [c.area ? `EXISTS (SELECT 1 FROM apih.iniciativas i JOIN apih.iniciativa_areas g ON g.ini = i.id WHERE i.id = e.ini AND g.area = @area AND ${veIni})` : '1 = 1', c.ini ? 'e.ini = @ini' : '1 = 1'].join(' AND ');
+    const q = (await this.req())
+      .input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+      .input('hoy', sql.NVarChar(10), c.hoy).input('desde', sql.NVarChar(10), c.desde).input('hasta', sql.NVarChar(10), c.hasta).input('tope', sql.NVarChar(11), c.hasta + '~')
+      .input('ld', sql.NVarChar(10), c.listaDesde).input('lh', sql.NVarChar(10), c.listaHasta).input('area', sql.NVarChar(200), c.area).input('ini', sql.NVarChar(100), c.ini)
+      .input('n', sql.Int, c.limite + 1).input('max', sql.Int, c.tope);
+    if (c.cursor) q.input('cf', sql.NVarChar(10), c.cursor[0]).input('co', sql.Int, c.cursor[1]).input('cid', sql.NVarChar(100), c.cursor[2]).input('creg', sql.NVarChar(100), c.cursor[3]);
+    const despues = c.cursor ? ' AND (e.f > @cf OR (e.f = @cf AND (e.o > @co OR (e.o = @co AND (e.id > @cid OR (e.id = @cid AND e.reg > @creg))))))' : '';
+    const leer = (tabla: string) => `SELECT e.f, e.o, e.id, e.ini, e.reg, e.col, e.pos, x.datos, t.titulo FROM ${tabla} e
+      JOIN apih.registros x ON x.lista = e.lista COLLATE DATABASE_DEFAULT AND x.id = e.reg COLLATE DATABASE_DEFAULT
+      OUTER APPLY (SELECT i.titulo FROM apih.iniciativas i WHERE i.id = e.ini AND ${veIni}) t ORDER BY e.f, e.o, e.id, e.reg`;
+    const r: any = await q.query(`SET NOCOUNT ON;
+      SELECT e.* INTO #ev FROM (${fuentes(true)}) e(f, o, id, ini, reg, col, pos, lista) WHERE ${filtros} OPTION (RECOMPILE);
+      SELECT f, COUNT(*) AS n FROM #ev GROUP BY f;
+      SELECT * INTO #top FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY f ORDER BY o, id, reg) AS rn FROM #ev) z WHERE z.rn <= @max;
+      ${leer('#top')};
+      SELECT TOP (@n) e.* INTO #pag FROM #ev e WHERE e.f >= @ld AND e.f <= @lh${despues} ORDER BY e.f, e.o, e.id, e.reg;
+      ${leer('#pag')};
+      SELECT COUNT(*) AS n FROM #ev e WHERE e.f >= @ld AND e.f <= @lh;
+      SELECT COUNT_BIG(*) AS n FROM (${fuentes(false)}) e(f, o, id, ini, reg, col, pos, lista) OPTION (RECOMPILE);
+      DROP TABLE #ev; DROP TABLE #top; DROP TABLE #pag;`);
+    const [dias, top, filas, total, universo] = r.recordsets;
+    return { dias: dias.map((x: any) => ({ f: String(x.f), n: Number(x.n) })), top, filas, total: Number(total[0].n), universo: Number(universo[0].n) };
   }
 
   async iniciativasPagina(c: ConsultaIniciativas): Promise<PaginaIniciativas> {
