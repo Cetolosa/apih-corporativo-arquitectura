@@ -1,4 +1,5 @@
 /* V010: la lista de hitos resuelta en Azure SQL debe dar lo mismo que el cálculo sobre las filas, por perfil y filtro; y sostener volumen. */
+import { listaCalendario } from '../src/commands/listaCalendario.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import sql from 'mssql';
 import { AzureSqlBackend } from '../src/store/azuresql.js';
@@ -117,6 +118,16 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         return { out, resto };
       };
       expect(await leer(false), `roadmap ${email} ${desde} ${JSON.stringify(f)}`).toEqual(await leer(true));
+    }
+    const rangos: any[] = [{ desde: '2026-10-26', hasta: '2026-12-06', listaDesde: '2026-11-01', listaHasta: '2026-11-30' }, { desde: '2025-12-29', hasta: '2026-02-08' }, { desde: '2026-09-28', hasta: '2026-11-08', listaDesde: '2026-10-28', listaHasta: '2026-10-28' }, { desde: '2027-01-01', hasta: '2027-03-01' }];
+    const filtrosCal: any[] = [{}, { tipos: ['Hito'] }, { tipos: ['Entrega', 'Vencimiento'] }, { area: 'V10A' }, { tipos: [] }];
+    for (const email of [ADM, ED, RES, TODO]) for (const rango of rangos) for (const f of filtrosCal) {
+      const leer = async (ref: boolean) => {
+        const out: any[] = []; let cursor: string | null = null, resto: any = {}, vueltas = 0;
+        do { const r: any = await como(email, c => listaCalendario(c, { p_filtros: { ...rango, ...f }, p_limite: 3, p_cursor: cursor }, ref)); out.push(...r.filas); const { filas: _f, cursor: c2, ...tot } = r; resto = tot; cursor = c2; } while (cursor && ++vueltas < 200);
+        return { out, resto };
+      };
+      expect(await leer(false), `calendario ${email} ${rango.desde} ${JSON.stringify(f)}`).toEqual(await leer(true));
     }
     const tableros: any[] = [{}, { hideDone: true }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { resp: 'Omar Op' }, { area: 'V10A' }, { limites: { 'Ejecución': 1, 'Cierre': 1 } }];
     for (const email of [ADM, ED, RES, TODO]) for (const f of tableros) {
@@ -352,6 +363,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       for (const lane of ['area', 'lider']) {
         const t2 = Date.now(), g: any = await como(ADM, c => listaRoadmap(c, { p_filtros: { lane, desde: '2026-01-01' } })), gms = Date.now() - t2;
         console.log(`volumen roadmap ${VOL} ${lane}: ${gms} ms, total ${g.total}, carriles ${g.carriles.length}`);
+        expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+      }
+      for (const fc of [{}, { tipos: ['Vencimiento'] }]) {
+        const t2 = Date.now(), g: any = await como(ADM, c => listaCalendario(c, { p_filtros: { desde: '2026-10-26', hasta: '2026-12-06', listaDesde: '2026-11-01', listaHasta: '2026-11-30', ...fc } })), gms = Date.now() - t2;
+        console.log(`volumen calendario ${VOL} ${JSON.stringify(fc)}: ${gms} ms, mes ${g.total}, todas ${g.universo}`);
         expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
       }
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
