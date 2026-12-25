@@ -24,6 +24,11 @@ CREATE INDEX ix_riesgos_abiertos ON apih.riesgos (cerrado, clave) INCLUDE (ini, 
 CREATE INDEX ix_riesgos_ini ON apih.riesgos (ini, clave) INCLUDE (cat, estado, dueno, prob, imp, alcance, comun, libre, sb, es_prop, cerrado);
 CREATE INDEX ix_riesgos_dueno ON apih.riesgos (dueno, clave) INCLUDE (ini, cat, estado, prob, imp, alcance, comun, libre, sb, es_prop, cerrado);
 CREATE INDEX ix_riesgos_ficha ON apih.riesgos (ficha, clave) INCLUDE (ini, cat, estado, dueno, prob, imp, alcance, comun, libre, sb, es_prop, cerrado);
+-- prefijo y número del id («RSK-12» → RSK, 12) para pedir el siguiente sin recorrer la lista
+ALTER TABLE apih.riesgos ADD num AS TRY_CONVERT(bigint, CASE WHEN CHARINDEX(N'-', id) > 0 THEN SUBSTRING(id, CHARINDEX(N'-', id) + 1, 100) END) PERSISTED,
+  pre AS CAST(LEFT(id, CASE WHEN CHARINDEX(N'-', id) > 0 THEN CHARINDEX(N'-', id) - 1 ELSE 0 END) AS nvarchar(100)) COLLATE Latin1_General_BIN2 PERSISTED;
+GO
+CREATE INDEX ix_riesgos_num ON apih.riesgos (pre, num DESC);
 CREATE TABLE apih.riesgos_palabras (
   palabra nvarchar(60)  COLLATE Latin1_General_BIN2 NOT NULL,
   id      nvarchar(100) COLLATE Latin1_General_BIN2 NOT NULL,

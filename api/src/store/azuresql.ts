@@ -77,15 +77,16 @@ export class AzureSqlBackend implements Backend {
     return r.recordset.map((a: any): Audit => ({ n: Number(a.n), ts: iso(a.ts), email: a.email, accion: a.accion, lista: a.lista, id_registro: a.id_registro, area: a.area, toco_montos: !!a.toco_montos, campos: a.campos ? JSON.parse(a.campos) : null }));
   }
   async hijas(lista: string, ini: string): Promise<Row[] | null> {
-    const tabla = lista === 'APIH_Hitos' ? 'apih.hitos' : lista === 'APIH_Bitacora' ? 'apih.bitacora' : null;
+    const tabla = lista === 'APIH_Hitos' ? 'apih.hitos' : lista === 'APIH_Riesgos' ? 'apih.riesgos' : lista === 'APIH_Bitacora' ? 'apih.bitacora' : null;
     if (!tabla) return null;
     const r = await (await this.req()).input('i', sql.NVarChar(100), ini).input('l', sql.NVarChar(40), lista).query(`SELECT ${AzureSqlBackend.COLS.split(', ').map(c => 'r.' + c).join(', ')}
       FROM ${tabla} h JOIN apih.registros r ON r.lista = @l AND r.id = h.id COLLATE DATABASE_DEFAULT WHERE h.ini = @i`);
     return r.recordset.map(this.fila);
   }
   async maxNum(lista: string, pre: string): Promise<number | null> {
-    if (lista !== 'APIH_Hitos') return null;
-    const r = await (await this.req()).input('p', sql.NVarChar(100), pre).query('SELECT MAX(num) AS num FROM apih.hitos WHERE pre = @p');
+    const tabla = lista === 'APIH_Hitos' ? 'apih.hitos' : lista === 'APIH_Riesgos' ? 'apih.riesgos' : null;
+    if (!tabla) return null;
+    const r = await (await this.req()).input('p', sql.NVarChar(100), pre).query(`SELECT MAX(num) AS num FROM ${tabla} WHERE pre = @p`);
     return Number(r.recordset[0]?.num ?? 0);
   }
   /** Página y totales de hitos desde las tablas indexadas (V010). Los permisos se resuelven dentro de la consulta. */

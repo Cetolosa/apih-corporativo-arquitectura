@@ -222,7 +222,7 @@ export async function escribirFila(ctx: Ctx, lista: string, id: string, datos: s
 /** apih_hijos_area: lo que cuelga de la iniciativa sigue su alcance vigente (no cambia versión ni autor) */
 const HIJAS = ['APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Compromisos', 'APIH_Cambios', 'APIH_Documentos', 'APIH_Notas', 'APIH_Bitacora'];
 async function heredarArea(ctx: Ctx, ini: string, area: string | null): Promise<void> {
-  for (const l of HIJAS) for (const r of l === 'APIH_Hitos' ? await ctx.uow.rowsDe1(l, ini) : await ctx.uow.rows(l)) {
+  for (const l of HIJAS) for (const r of await ctx.uow.rowsDe1(l, ini)) {
     const j = jd(r);
     if (j && T(j, 'ini') === ini && r.area !== area) await ctx.uow.put({ ...r, area }, false);
   }

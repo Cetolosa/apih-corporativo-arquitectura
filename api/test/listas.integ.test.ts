@@ -217,8 +217,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         N',"estado":"', CASE WHEN k % 4 = 0 THEN N'Cerrado' ELSE N'Abierto' END, N'","dueno":"Persona ', k % 150, N'"}'), CONCAT(CASE (1 + k % 2000) % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END, CASE WHEN (1 + k % 2000) % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', 1 + k % 2000) FROM n`);
     const lentas: string[] = [];
     const t = Date.now(); await como(ADM, c => COMANDOS.apih_guardar_riesgo.run(c, { p_id: null, p_datos: { ini: 'v10-ini6', desc: 'Riesgo nuevo de volumen', prob: 2, imp: 2 } })); const g = Date.now() - t;
-    console.log(`volumen ${VOL}: guardar un riesgo: ${g} ms`);
-    for (const [email, f] of [[ADM, {}], [ED, {}], [ED, { ocultarCerrados: false }], [ED, { nivel: 'Bajo' }], [ED, { prob: 1, imp: 1 }], [ED, { ini: 'v10-ini5' }], [ED, { area: 'V10A' }], [ADM, { persona: 'Persona 7' }], [ADM, { dueno: 'Persona 3' }], [RES, {}], [ED, { q: 'volu' }], [ADM, { q: `volumen ${VOL - 1}` }]] as [string, any][]) {
+    expect((await como(ADM, c => listaRiesgos(c, { p_filtros: { q: 'nuevo de volumen' } })) as any).total).toBe(1);
+    console.log(`volumen ${VOL}: guardar un riesgo: ${g} ms`); if (g >= 1500) lentas.push('guardar ' + g);
+    for (const [email, f] of [[ADM, {}], [ED, {}], [ED, { ocultarCerrados: false }], [ED, { nivel: 'Bajo' }], [ED, { prob: 1, imp: 1 }], [ED, { ini: 'v10-ini6' }], [ED, { area: 'V10A' }], [ADM, { persona: 'Persona 7' }], [ADM, { dueno: 'Persona 3' }], [RES, {}], [ED, { q: 'volu' }], [ADM, { q: `volumen ${VOL - 1}` }]] as [string, any][]) {
       const t0 = Date.now(); let texto: string, ms = 0;
       try { const r: any = await como(email, c => listaRiesgos(c, { p_filtros: f })); ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; expect(r.total).toBeGreaterThan(0); }
       catch (e: any) { if (e?.name === 'AssertionError') throw e; ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 120)}`; }
