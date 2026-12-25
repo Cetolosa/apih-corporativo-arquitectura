@@ -132,6 +132,16 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     await p.evaluate(async id => { Acts.panelx(); await DataService.refresh(false, true); St.ini = St.ini.filter(x => x.id !== id); Acts.ficha({ id }); }, antes.id);
     r.fichaPorCodigo = await p.waitForFunction(t => document.querySelector('#app')?.textContent.includes(t) && !document.querySelector('#app .empty[aria-live]') && St.ini.some(x => x.titulo === t), antes.titulo, { timeout: 10000 }).then(() => true, () => false);
     r.fichaPorCodigo = r.fichaPorCodigo && pide.some(x => x.c === 'apih_lista_ficha' && x.f.ini === antes.id);
+    // búsqueda global: la responde el servidor, por inicio de palabra y por código, aunque el navegador no lo tenga
+    await p.evaluate(async () => { Acts.panelx(); go('hitos'); await DataService.refresh(false, true); });
+    const g = await p.evaluate(() => { const i = St.ini.find(x => x.titulo === 'Paginada'), d = St.decisiones.find(x => x.ini === i.id); St.ini = St.ini.filter(x => x !== i); St.decisiones = St.decisiones.filter(x => x !== d); return { ini: i.id, dec: d.id }; });
+    const busca = async (q, sel) => { await p.fill('#gs', ''); await p.fill('#gs', q); return p.waitForSelector('#gsres.open ' + sel, { timeout: 10000 }).then(() => true, () => false); };
+    r.busquedaTitulo = await busca('pagin', `[data-t="ini"][data-id="${g.ini}"]`);
+    r.busquedaCodigo = await busca(g.dec, `[data-t="dec"][data-id="${g.dec}"]`);
+    r.busquedaInicio = await busca('aginada', '.empty-s');
+    r.busquedaTitulo = r.busquedaTitulo && await busca('pagin', `[data-t="ini"][data-id="${g.ini}"]`);
+    await p.click(`#gsres [data-t="ini"][data-id="${g.ini}"]`);
+    r.busquedaAbre = await p.waitForFunction(() => document.querySelector('#panel h3')?.textContent.includes('Paginada'), null, { timeout: 10000 }).then(() => true, () => false);
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
