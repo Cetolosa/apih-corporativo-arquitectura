@@ -7,7 +7,7 @@ import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 import { listaPortafolio } from '../src/commands/listaPortafolio.js';
-import { ponerAlDia } from '../src/domain/resumen.js';
+import { cargarResumenes } from '../src/tools/resumir.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
@@ -88,7 +88,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await poner('APIH_Hitos', 'v10-p1', { ini: 'V10-P1', nombre: 'Uno', fase: 'Ejecución', fecha: dia(-3) });
     await poner('APIH_Hitos', 'v10-p2', { ini: 'V10-P1', nombre: 'Dos', fase: 'Ejecución', fecha: dia(20), completado: true });
     await poner('APIH_Hitos', 'v10-p3', { ini: 'V10-P2', nombre: 'Tres', fase: 'Planificación', fecha: dia(200) });
-    await como(null, async () => { while (await ponerAlDia(b)) { /* lo que ya existía antes de V019 */ } }, true);
+    await cargarResumenes(b, 2);   // lo que ya existía antes de V019
     const todo = async (email: string, f: any, referencia: boolean) => {
       const out: any[] = []; let cursor: string | null = null, primera: any = null, vueltas = 0;
       do { const r: any = await como(email, c => listaPortafolio(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor && ++vueltas < 100);
@@ -306,7 +306,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       INSERT INTO apih.registros (lista, id, datos, actualizado) SELECT N'APIH_Bitacora_vol', id, N'p1.{}', SYSUTCDATETIME() FROM #n;
       UPDATE apih.iniciativa_resumen SET lista = N'APIH_Bitacora_vol' WHERE id LIKE N'vol-r%';
       DROP TABLE #n;`);
-    await como(null, async () => { while (await ponerAlDia(b)) { /* lo que marcaron las cargas directas anteriores */ } }, true);
+    await cargarResumenes(b);   // lo que marcaron las cargas directas anteriores
     try {
       for (const f of [{}, { orden: 'desv', dir: -1 }, { orden: 'avance' }, { orden: 'titulo' }, { q: '4321' }, { resp: 'Persona 7' }]) {
         const t0 = Date.now(), r: any = await como(ADM, c => listaPortafolio(c, { p_filtros: f }));
