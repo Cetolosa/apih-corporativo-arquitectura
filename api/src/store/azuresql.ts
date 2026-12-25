@@ -139,11 +139,13 @@ export class AzureSqlBackend implements Backend {
       if (c.cursor) q.input('cv', typeof c.cursor[0] === 'number' ? sql.Float : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(100), c.cursor[1]);
       return q;
     };
+    // sin permiso de montos el presupuesto es una constante, que SQL Server no admite en ORDER BY: ahí queda el orden por id
+    const porId = c.orden === 'id' ? `${col} ${sentido}` : c.orden === 'presupuesto' && !c.veMontos ? 'r.id' : `${col} ${sentido}, r.id`;
     // en secuencia: dentro de una transacción todo comparte una sola conexión
     const despues = !c.cursor ? [] : [c.orden === 'id' ? `r.id ${mas} @ci` : `(${col} ${mas} @cv OR (${col} = @cv AND r.id > @ci))`];
     const filas = (await (await pedir()).query(`SELECT e.*, x.datos FROM (
         SELECT TOP (@n) r.id, r.lista, r.avance, r.afase, ${desv} AS desv, r.listos, r.total_hitos, r.prox_id, r.prox_nombre, r.prox_fecha, ${col} AS v ${desde}${[...tabla, ...despues].join(' AND ')}
-        ORDER BY ${col} ${sentido}${c.orden === 'id' ? '' : ', r.id'}) e
+        ORDER BY ${porId}) e
       JOIN apih.registros x ON x.lista = e.lista COLLATE DATABASE_DEFAULT AND x.id = e.id COLLATE DATABASE_DEFAULT
       ORDER BY e.v ${sentido}, e.id OPTION (RECOMPILE)`)).recordset;
     const tipos = (await (await pedir()).query(`SELECT r.es_prop AS p, COUNT_BIG(*) AS n ${desde}${universo.join(' AND ')} GROUP BY r.es_prop OPTION (RECOMPILE)`)).recordset;
