@@ -170,6 +170,17 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       const base = await DataService.svc.rpc('apih_contadores', { p_filtros: {} });
       return malos.length ? malos.join(' ') : [base.riesgos, base.compromisos, base.hitos, base.decisiones].every(n => n > 0) || JSON.stringify(base);
     });
+    // Salud del portfolio: sobre 200 proyectos se dibujan los peores (rojos primero) y las cifras cuentan todos
+    r.topeSalud = await p.evaluate(() => {
+      const base = St.ini.find(x => x.tipo === 'Proyecto'), antes = St.ini;
+      St.ini = [...antes, ...Array.from({ length: 230 }, (_, k) => ({ ...base, id: 'PRJ-S' + k, estado: 'En curso', rag: k < 220 ? 'Verde' : 'Rojo' }))];
+      go('dashboard');
+      const t = [...document.querySelectorAll('.dsal .tile')], aviso = !!document.querySelector('[data-tope-salud]');
+      const rojos = +[...document.querySelectorAll('.dsal .rleg span')].find(x => x.textContent.startsWith('Rojo')).querySelector('b').textContent;
+      const ok = t.length === 200 && aviso && rojos >= 10 && t.slice(0, 10).every(x => x.getAttribute('aria-label').includes('— Rojo'));
+      St.ini = antes; go('dashboard');
+      return ok && !document.querySelector('[data-tope-salud]');
+    });
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
