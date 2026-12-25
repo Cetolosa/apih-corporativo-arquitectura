@@ -68,6 +68,18 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     r[vista] = pide.some(x => x.c === 'apih_lista_cronograma') && JSON.stringify(desdeServidor) === JSON.stringify(completa);
     if (!r[vista]) console.log(vista, JSON.stringify({ desdeServidor, completa }));
   }
+  // Roadmap: mismos carriles, totales y tarjetas que con la carga completa
+  {
+    const lee = () => p.evaluate(() => [...document.querySelectorAll('.r-lh, .r-head, .rcard, .toolbar .mut')].map(x => x.dataset.id || x.textContent.replace(/\s+/g, ' ').trim()));
+    await p.evaluate(() => go('roadmap'));
+    await p.waitForFunction(() => document.querySelector('.rcard'), null, { timeout: 10000 });
+    const desdeServidor = await lee();
+    await p.evaluate(() => { Object.defineProperty(DataService.svc, 'paginas', { get: () => false, configurable: true }); render(); });
+    const completa = await lee();
+    await p.evaluate(() => { delete DataService.svc.paginas; render(); });
+    r.roadmap = pide.some(x => x.c === 'apih_lista_roadmap') && JSON.stringify(desdeServidor) === JSON.stringify(completa);
+    if (!r.roadmap) console.log('roadmap', JSON.stringify({ desdeServidor, completa }));
+  }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
   await p.evaluate(() => go('hitos')); await p.fill('input[data-key="iniq-hitos"]', 'Pagin');
   await p.waitForFunction(() => document.querySelector('#dl-hitos option[data-id]'), null, { timeout: 10000 });

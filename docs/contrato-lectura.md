@@ -40,6 +40,9 @@ Filtros: global `area`; `tipo`, `q`, `resp`, `hideDone` y `limites` (tarjetas pe
 ## `apih_lista_cronograma` (Gantt y Fases)
 Filtros: global `area`; `tipo`, `q`, `fases` (`all`, `live`, `act`, `pipe`), `group` (`area`, `fase` o vacío). Iniciativas con inicio y fin, sin canceladas ni Stand By, ordenadas por grupo, inicio y código; cursor y 100 por página; `total`. La escala de tiempo y las flechas de dependencia se calculan sobre las filas cargadas. El enfoque de una iniciativa en el Gantt y el filtro por persona usan la carga completa (V022).
 
+## `apih_lista_roadmap` (Roadmap)
+Filtros: global `area`; `tipo`, `q`, `hideDone`, `lane` (`area`, `lider`, `fase` o vacío), `desde` (primer día del primer trimestre visible). `filas`: entregas cuyo fin proyectado cae en los cuatro trimestres, por carril, fin y código; 100 por página. `carriles` (cantidad y presupuesto por moneda), `entregas` (por trimestre), `antes` y `despues` son de todo lo filtrado. El carril por categoría y el filtro por persona usan la carga completa (V023).
+
 ## `apih_lista_hitos`
 Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden: pendientes por fecha, luego completados. Devuelve además `semanas` (pendientes en las próximas 10).
 
