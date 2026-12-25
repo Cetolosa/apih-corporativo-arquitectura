@@ -42,7 +42,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await pool?.close(); await b?.cerrar();
   }, 900_000);
 
-  const filtros: any[] = [{}, { est: 'over' }, { est: 'soon' }, { est: 'done' }, { est: 'ok' }, { cat: 'Técnico' }, { cat: '—' }, { q: 'título v10-5' }, { ini: 'V10-2' }, { resp: 'Omar Op' }, { persona: 'Omar Op' }, { area: 'V10A' }, { area: 'Transversal' }, { tipo: 'prj' }, { tipo: 'prop' },
+  const filtros: any[] = [{}, { est: 'over' }, { est: 'soon' }, { est: 'done' }, { est: 'ok' }, { cat: 'Técnico' }, { cat: '—' }, { q: 'título v10-5' }, { q: 'hito 1' }, { q: 'HITO título' }, { q: 'ito' }, { q: 'v10-2', est: 'over' }, { ini: 'V10-2' }, { resp: 'Omar Op' }, { persona: 'Omar Op' }, { area: 'V10A' }, { area: 'Transversal' }, { tipo: 'prj' }, { tipo: 'prop' },
     { cat: 'Técnico', est: 'over' }, { area: 'V10A', est: 'soon' }, { persona: 'Ada Admin', est: 'ok' }, { persona: 'Omar Op', cat: '—' }, { tipo: 'prj', est: 'done' }];
   const soloV10 = async (email: string, f: any, referencia: boolean) => {
     const out: any[] = []; let cursor: string | null = null, primera: any = null;
@@ -236,7 +236,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await como(null, c => borrarFila(c, 'APIH_Hitos', nuevoHito), true);
     const lentas: string[] = [];
     const casos: [string, any, boolean][] = [[ADM, {}, true], [ADM, { est: 'over' }, true], [ADM, { est: 'ok' }, true], [ED, {}, true], [ED, { est: 'soon' }, true], [ED, { area: 'V10A', cat: 'Pago' }, true], [ED, { est: 'done' }, true],
-      [ADM, { persona: 'Persona 7' }, true], [ED, { ini: 'v10-ini6' }, true], [ADM, { resp: 'Persona 3' }, true], [RES, {}, true], [ED, { q: 'volumen' }, false], [ED, { q: `volumen ${VOL - 1}` }, false]];
+      [ADM, { persona: 'Persona 7' }, true], [ED, { ini: 'v10-ini6' }, true], [ADM, { resp: 'Persona 3' }, true], [RES, {}, true], [ED, { q: 'volumen' }, true], [ED, { q: `volumen ${VOL - 1}` }, true]];
     for (const [email, f, exigir] of casos) {
       const t0 = Date.now(); let texto: string;
       try { const r: any = await como(email, c => listaHitos(c, { p_filtros: f })); const ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; if (exigir && ms >= 1000) lentas.push(`${email} ${JSON.stringify(f)} ${ms}`); if (exigir) expect(r.total).toBeGreaterThan(0); }

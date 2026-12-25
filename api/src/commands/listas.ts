@@ -21,7 +21,7 @@ export async function listaHitos(ctx: Ctx, a: Obj, referencia = false): Promise<
   const hoy = await ctx.hoy();
   const indexada = referencia ? undefined : ctx.uow.backend.hitosPagina?.bind(ctx.uow.backend);
   if (indexada) return respuesta(ctx, await indexada({ ...(await alcance(ctx)), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
-    persona: s('persona'), q: s('q').toLowerCase(), cat: s('cat') === '—' ? '' : s('cat'), sinCat: s('cat') === '—', est: s('est'), ini: s('ini'), resp: s('resp'), cursor: typeof a.p_cursor === 'string' ? a.p_cursor : '', limite: lim, hoy }), lim, hoy);
+    persona: s('persona'), q: s('q').toLowerCase(), cat: s('cat') === '—' ? '' : s('cat'), sinCat: s('cat') === '—', est: s('est'), ini: s('ini'), resp: s('resp'), cursor: typeof a.p_cursor === 'string' ? a.p_cursor : '', limite: lim, hoy }), lim, hoy, s('q'));
   const inis: Record<string, Obj> = {};
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis[r.id] = { ...r.j, esProp: r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta' };
   // universo de la pantalla: filtros globales (área, tipo, persona); los totales se cuentan sobre él
@@ -42,10 +42,10 @@ export async function listaHitos(ctx: Ctx, a: Obj, referencia = false): Promise<
     return { desde, n: universo.filter(x => T(x.h, 'completado') !== 'true' && (T(x.h, 'fecha') ?? '') >= desde && (T(x.h, 'fecha') ?? '') <= hasta).length };
   });
   // filtros de la tabla
-  const q = s('q').toLowerCase(), cat = s('cat'), est = s('est'), iniF = s('ini'), resp = s('resp');
+  const busca = terminos(s('q')), cat = s('cat'), est = s('est'), iniF = s('ini'), resp = s('resp');
   const filtradas = universo.filter(x =>
     (!cat || (T(x.h, 'cat') ?? '') === (cat === '—' ? '' : cat)) &&
-    (!q || ((T(x.h, 'nombre') ?? '') + x.titulo).toLowerCase().includes(q)) &&
+    (!busca.length || (hay => busca.every(t => hay.some(p => p.startsWith(t))))(palabras(`${T(x.h, 'nombre') ?? ''} ${inis[x.ini] ? T(inis[x.ini], 'titulo') ?? '' : ''}`))) &&
     (!iniF || x.ini === iniF) && (!resp || T(x.h, 'resp') === resp) &&
     (!est || (est === 'done' ? x.e.k === 'done' || x.e.k === 'late' : x.e.k === est)))
     .sort((x, y) => (x.clave < y.clave ? -1 : x.clave > y.clave ? 1 : 0));
@@ -55,7 +55,7 @@ export async function listaHitos(ctx: Ctx, a: Obj, referencia = false): Promise<
   return {
     filas: pagina.map(x => ({ id: x.id, ini: x.ini, iniTitulo: x.titulo, nombre: x.h.nombre ?? '', cat: x.h.cat ?? '', fase: x.h.fase ?? '', fecha: x.h.fecha ?? null, fechaReal: x.h.fechaReal ?? null, resp: x.h.resp ?? '', completado: T(x.h, 'completado') === 'true', estado: x.e })),
     cursor: desde.length > pagina.length ? pagina[pagina.length - 1].clave : null,
-    total: filtradas.length, totales, semanas,
+    ...totalBit(filtradas.length, s('q')), totales, semanas,
   };
 }
 
@@ -66,14 +66,14 @@ export async function alcance(ctx: Ctx): Promise<{ alcance: ConsultaHitos['alcan
   if (p.rol !== 'admin' && restringido(p)) return { alcance: { todo: false, proyectos: p.proyectos, areas: [] } };
   return { alcance: { todo: p.rol === 'admin' || p.app_rol === 'Responsable' || p.ve_todo, proyectos: null, areas: p.areas } };
 }
-async function respuesta(ctx: Ctx, r: PaginaHitos, lim: number, hoy: string): Promise<Obj> {
+async function respuesta(ctx: Ctx, r: PaginaHitos, lim: number, hoy: string, q: string): Promise<Obj> {
   if ((await ctx.rol()) === null) return { filas: [], cursor: null, total: 0, totales: { over: 0, soon: 0, ok: 0, done: 0 }, semanas: Array.from({ length: 10 }, (_, k) => ({ desde: add(hoy, k * 7)!, n: 0 })) };
   const vistas = r.filas.slice(0, lim);
   return {
     filas: vistas.map(x => { const h = { fecha: x.fecha || null, fechaReal: x.fechaReal || null, completado: x.completado };
       return { id: x.id, ini: x.ini, iniTitulo: x.iniTitulo ?? '—', nombre: x.nombre, cat: x.cat, fase: x.fase, fecha: h.fecha, fechaReal: h.fechaReal, resp: x.resp, completado: x.completado, estado: estadoHito(h, hoy) }; }),
     cursor: r.filas.length > lim ? vistas[vistas.length - 1].clave : null,
-    total: r.total, totales: r.totales, semanas: r.semanas.map((n, k) => ({ desde: add(hoy, k * 7)!, n })),
+    ...totalBit(r.total, q), totales: r.totales, semanas: r.semanas.map((n, k) => ({ desde: add(hoy, k * 7)!, n })),
   };
 }
 

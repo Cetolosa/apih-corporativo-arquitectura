@@ -75,7 +75,7 @@ abre la SPA; el inicio de sesión usa la ventana de autenticación de Teams.
 ## Lista de verificación · dev (04-11)
 
 - [ ] `tofu apply` sin errores; `tofu output` entrega los valores del punto 5.
-- [ ] Migraciones V001–V016 aplicadas; `SELECT * FROM dbo.__apih_migraciones`.
+- [ ] Migraciones V001–V017 aplicadas; `SELECT * FROM dbo.__apih_migraciones`.
 - [ ] `/salud` y `/listo` en 200.
 - [ ] Ingreso real con Entra: persona de cada grupo; una persona sin grupo recibe «sin acceso».
 - [ ] Un editor no ve ni edita fuera de sus áreas; sin permiso de montos no ve montos.

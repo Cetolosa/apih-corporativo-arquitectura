@@ -32,6 +32,8 @@ Filtros: globales `area`, `persona`; de la tabla `q`, `ini` (`__gen` = sin inici
 ## `apih_lista_hitos`
 Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden: pendientes por fecha, luego completados. Devuelve además `semanas` (pendientes en las próximas 10).
 
+`q` busca por inicio de palabra en el nombre del hito y el título de la iniciativa (V017); al buscar, `total` se cuenta hasta 10.000 (`totalMinimo`).
+
 ## Estado y límites
 - Ninguna pantalla usa todavía esta lectura.
 - Etapa 2 (V010): en Azure SQL la consulta usa las tablas indexadas `apih.hitos`, `apih.iniciativas` e `apih.iniciativa_areas`, mantenidas por disparador. 
