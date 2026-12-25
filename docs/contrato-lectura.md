@@ -13,7 +13,7 @@ Regla: cada pantalla pide al servidor **una página y sus totales**; nunca la li
 | Inicio, Análisis | iniciativas, riesgos, hitos, decisiones | resumen: totales + los N primeros de cada bloque |
 | Iniciativas, Tablero, Roadmap, Gantt, Fases | iniciativas (e hitos) | página de iniciativas con su resumen de hitos |
 | Hitos | hitos, iniciativas | `apih_lista_hitos` (**implementada**) |
-| Riesgos | riesgos | página por exposición + matriz como totales |
+| Riesgos | riesgos | `apih_lista_riesgos` (**implementada**, V015): página por exposición, con matriz y totales |
 | Decisiones, Cambios, Comité | cada una la suya | página por fecha |
 | Compromisos | compromisos, comités, iniciativas | página por fecha |
 | Bitácora | bitácora, iniciativas | `apih_lista_bitacora` (**implementada**, V012): por fecha descendente; filtros `tipos`, `ini`, `tema`, `q`, `area`; aún sin filtro por persona |
@@ -21,6 +21,9 @@ Regla: cada pantalla pide al servidor **una página y sus totales**; nunca la li
 | Mi cocina | iniciativas, hitos, compromisos, comités, riesgos, bitácora | resumen propio de la persona |
 | Capacidad, Hoja de ruta, Presentaciones | varias | agregados calculados en el servidor |
 | Ficha | una iniciativa | lo de esa iniciativa, por pestaña |
+
+## `apih_lista_riesgos`
+Filtros: globales `area`, `tipo`, `persona`; de la tabla `q`, `ini`, `estado`, `cat`, `dueno`, `nivel`, `prob`, `imp`, `ocultarCerrados` (sí por defecto). Orden: mayor exposición primero. Devuelve `totales` (abiertos, cerrados, por nivel, exposición, en mitigación), `matriz` 5×5 de abiertos, `porCategoria`, `porIniciativa` (6 mayores) y `duenos`. El nivel crítico respeta el umbral propio de quien lidera. Medido a 1.000.000: lecturas 57–932 ms; guardar 28 ms (primero en frío, 2,4 s).
 
 ## `apih_lista_hitos`
 Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden: pendientes por fecha, luego completados. Devuelve además `semanas` (pendientes en las próximas 10).
