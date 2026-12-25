@@ -52,7 +52,7 @@ h1,h2,h3,h4{margin:0;font-weight:600}button{font:inherit;color:inherit;cursor:po
 
 /* ---------- toolbar / formularios ---------- */
 .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}.toolbar.flat{margin-bottom:10px}
-.toolbar select,.fld input,.fld select,.fld textarea,.composer input,.composer select{height:32px;border:1px solid var(--bd3);border-radius:8px;background:var(--card);padding:0 8px;max-width:100%}.toolbar select{max-width:200px}
+.toolbar select,.fld input,.fld select,.fld textarea,.composer input,.composer select{height:32px;border:1px solid var(--bd3);border-radius:8px;background:var(--card);padding:0 8px;max-width:100%}.toolbar select{max-width:200px}.toolbar input.ini-q{height:32px;width:230px;max-width:100%;border:1px solid var(--bd3);border-radius:8px;background:var(--card);padding:0 8px}
 .search{position:relative;min-width:220px}.search span{position:absolute;left:9px;top:8px;color:var(--tx3)}.search input{width:100%;height:32px;border:1px solid var(--bd3);border-radius:8px;padding:0 10px 0 30px;background:var(--card)}
 .tb-l{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--tx2)}.tb-c{height:32px}
 .chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer}.chk input{width:15px;height:15px;accent-color:var(--pri)}
@@ -722,7 +722,7 @@ body{font:13px/1.45 var(--font)}
 .simple:not(.sx) .ph-act [data-act=pxlsx],.simple:not(.sx) .ph-act [data-act=pjson],.simple:not(.sx) .ph-act [data-act=pcsv],.simple:not(.sx) .ph-act [data-v=ia]{display:none}
 .simple:not(.sx) .dgrid.dfill{grid-template-rows:minmax(0,1fr);min-height:0}
 .simple:not(.sx) .dgrid.dfill>.dc:nth-child(1),.simple:not(.sx) .dgrid.dfill>.dc.dsal,.simple:not(.sx) .dgrid.dfill>.dc:nth-child(6){display:none}
-.simple:not(.sx) .toolbar select:not([aria-label=Estado]):not([aria-label=RAG]),.simple:not(.sx) .toolbar .tb-l,.simple:not(.sx) .toolbar .tb-c,.simple:not(.sx) .toolbar .popw{display:none}
+.simple:not(.sx) .toolbar select:not([aria-label=Estado]):not([aria-label=RAG]),.simple:not(.sx) .toolbar input.ini-q,.simple:not(.sx) .toolbar .tb-l,.simple:not(.sx) .toolbar .tb-c,.simple:not(.sx) .toolbar .popw{display:none}
 .simple:not(.sx) .kpi .k-sub small,.simple:not(.sx) .kpi .est{display:none}
 
 .sx-h{display:none!important}

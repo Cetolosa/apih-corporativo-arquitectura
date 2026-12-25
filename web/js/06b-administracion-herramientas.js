@@ -5,7 +5,7 @@ import { Acts, Chg, F, Modal, UI, Views, avFase, btn, closePops, confirmBox, dow
 import { downloadBlob, iniOpts, iniOptsF, people } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor } from './04-flujos.js';
 import { hitosSub, subfasesDe, ventanaDe } from './05-vistas.js';
-import { pagina, piePagina, porPagina } from './05c-vistas-seguimiento.js';
+import { filtroIni, pagina, piePagina, porPagina } from './05c-vistas-seguimiento.js';
 import { archFecha, bellPop } from './06-administracion.js';
 
 
@@ -276,7 +276,7 @@ Views.compromisos = {
     <div class="toolbar"><div class="seg">${[['debo', 'Debo', vistas.debo || 0], ['deben', 'Me deben', vistas.deben || 0], ['todos', 'Todos', vistas.todos || 0]].map(([k, l, c]) => `<button class="${f.vista === k ? 'on' : ''}" data-act="acuv" data-k="${k}">${l} <small style="display:inline;color:inherit;opacity:.75">${c}</small></button>`).join('')}</div>
       <div class="seg">${[['Abierto', 'Abiertos'], ['Cerrado', 'Cerrados'], ['', 'Todos']].map(([k, l]) => `<button class="${f.est === k ? 'on' : ''}" data-act="acue" data-k="${k}">${l}</button>`).join('')}</div>
       <div class="search"><span>${icon('search', 14)}</span><input data-key="acu-q" data-chg="flt" data-v="acu" data-f="q" type="search" placeholder="Buscar compromiso…" value="${esc(f.q)}"></div>
-      <select data-chg="flt" data-v="acu" data-f="ini" aria-label="Iniciativa">${selOpts([{ v: '__gen', t: 'Solo generales' }, ...iniOptsF()], f.ini, 'Todas las iniciativas')}</select></div>
+      ${pag ? filtroIni('acu', f.ini, 'Todas las iniciativas', 'Solo generales') : `<select data-chg="flt" data-v="acu" data-f="ini" aria-label="Iniciativa">${selOpts([{ v: '__gen', t: 'Solo generales' }, ...iniOptsF()], f.ini, 'Todas las iniciativas')}</select>`}</div>
     ${rows.length ? `<div class="tbl-w"><table class="tbl cards-m"><thead><tr><th></th><th>Compromiso</th><th>Responsable</th><th>Solicitado por</th><th>Iniciativa</th><th>Fecha</th><th class="edit-only"></th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>` : empty(pag && !pag.d && !pag.error ? 'Cargando…' : f.vista === 'debo' ? 'Sin compromisos tuyos con estos filtros' : 'Sin compromisos con estos filtros', 'check')}${pie}`;
   }
 };

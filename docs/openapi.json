@@ -4390,6 +4390,98 @@
         }
       }
     },
+    "/api/v1/comandos/apih_lista_iniciativas": {
+      "post": {
+        "summary": "Comando apih_lista_iniciativas",
+        "description": "Solo lectura.",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {
+                  "p_filtros": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "p_cursor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200
+                  },
+                  "p_limite": {
+                    "type": [
+                      "number",
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 30
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comandos/apih_lista_riesgos": {
       "post": {
         "summary": "Comando apih_lista_riesgos",

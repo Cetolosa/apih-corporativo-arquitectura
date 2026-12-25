@@ -73,7 +73,7 @@ Views.riesgos = {
       cnt = (p, i) => ({ n: (d.matriz.find(m => m.prob === p && m.imp === i) || {}).n || 0, t: '' });
       byIni = d.porIniciativa.map(x => ({ l: x.titulo || nameOf(x.ini), v: x.v }));
       porCat = c => (d.porCategoria.find(x => x.cat === c) || {}).n || 0;
-      opIni = iniOptsF().slice().sort(by('t')); duenos = d.duenos; pie = piePagina(pag);
+      duenos = d.duenos; pie = piePagina(pag);
     } else {
       const all = RIESGOS().filter(r => (!byId(r.ini) || inArea(byId(r.ini))) && porTipo(byId(r.ini)) && respItem(r, 'dueno')); const open = all.filter(riesgoAbierto);
       rows = all.slice();
@@ -101,7 +101,7 @@ Views.riesgos = {
     <div class="grid12"><section class="card c6"><header><h2>Matriz de calor 5×5</h2><small>${f.cell ? '<a class="lnk" data-act="hcell" data-c="' + f.cell + '">Quitar filtro de celda</a>' : 'Clic en una celda para filtrar'}</small></header>${heat}</section>
       <section class="card c6"><header><h2>Exposición por proyecto</h2><small>Suma de exposición de riesgos abiertos</small></header>${hbars(byIni, 0, v => v)}<div style="margin-top:14px"><h3 class="sub">Por categoría</h3>${hbars(RISK_CATS.map(c => ({ l: c, v: porCat(c), c: '#2a78d6' })).filter(x => x.v), 0)}</div></section></div>
     <div class="toolbar" style="margin-top:14px">${planSeg()}<div class="search"><span>${icon('search', 14)}</span><input data-key="rk-q" data-chg="flt" data-v="risk" data-f="q" type="search" placeholder="Buscar riesgo…" value="${esc(f.q)}"></div>
-      <select data-chg="flt" data-v="risk" data-f="ini" aria-label="Iniciativa">${selOpts(opIni, f.ini, 'Todas las iniciativas')}</select><select data-chg="flt" data-v="risk" data-f="estado">${selOpts(RISK_ESTADOS, f.estado, 'Todos los estados')}</select><select data-chg="flt" data-v="risk" data-f="cat">${selOpts(RISK_CATS, f.cat, 'Todas las categorías')}</select>
+      ${pag ? filtroIni('risk', f.ini, 'Todas las iniciativas') : `<select data-chg="flt" data-v="risk" data-f="ini" aria-label="Iniciativa">${selOpts(opIni, f.ini, 'Todas las iniciativas')}</select>`}<select data-chg="flt" data-v="risk" data-f="estado">${selOpts(RISK_ESTADOS, f.estado, 'Todos los estados')}</select><select data-chg="flt" data-v="risk" data-f="cat">${selOpts(RISK_CATS, f.cat, 'Todas las categorías')}</select>
       <select data-chg="flt" data-v="risk" data-f="nivel">${selOpts(['Crítico', 'Alto', 'Medio', 'Bajo'], f.nivel, 'Todos los niveles')}</select><select data-chg="flt" data-v="risk" data-f="dueno">${selOpts(duenos, f.dueno, 'Todos los dueños')}</select>
       <label class="chk tb-c"><input type="checkbox" ${f.hideClosed ? 'checked' : ''} data-chg="flt" data-v="risk" data-f="hideClosed" data-bool="1"> <span>Ocultar cerrados</span></label></div>
     <div class="tbl-w"><table class="tbl"><thead><tr><th>ID</th><th>Proyecto</th><th style="min-width:220px">Descripción</th><th class="n" title="Impacto">Imp.</th><th class="n" title="Probabilidad">Prob.</th><th class="n" title="Exposición">Exp.</th><th style="min-width:200px">Mitigación</th><th>Dueño</th><th>Estado</th></tr></thead><tbody>
@@ -148,6 +148,21 @@ export function piePagina(p) {
   return `<div style="text-align:center;margin:14px" aria-live="polite"><small>${p.pidiendo ? 'Actualizando…' : `${p.d.filas.length} de ${total}`}</small> ${p.d.cursor ? `<button class="btn" data-act="pagmas" data-v="${p.vista}">Cargar más</button>` : ''}</div>`;
 }
 /* filtros globales tal como los espera el servidor */
+/* Filtro «iniciativa» con lectura por página: se escribe y el servidor sugiere; no necesita la cartera completa */
+export function filtroIni(v, valor, todas, general) {
+  const txt = valor === '__gen' ? general : valor ? valor + ' · ' + nameOf(valor) : '';
+  return `<input type="search" class="ini-q" list="dl-${v}" data-key="iniq-${v}" data-chg="iniq" data-v="${v}" data-gen="${esc(general || '')}" placeholder="${todas}" aria-label="Iniciativa" autocomplete="off" value="${esc(txt)}"><datalist id="dl-${v}">${general ? `<option value="${esc(general)}">` : ''}</datalist>`;
+}
+Chg.iniq = async el => {
+  const t = el.value.trim(), v = el.dataset.v, gen = el.dataset.gen, poner = x => { F(v, {}).ini = x; render(); };
+  if (!t) return F(v, {}).ini ? poner('') : null;
+  if (gen && t === gen) return poner('__gen');
+  const dl = $('#dl-' + v), op = dl && [...dl.options].find(o => o.value === t);
+  if (op && op.dataset.id) return poner(op.dataset.id);
+  const r = await DataService.svc.rpc('apih_lista_iniciativas', { p_filtros: Object.assign(filtrosGlobales(), { q: t }), p_limite: 20 });
+  if (el.value.trim() !== t || !dl || !dl.isConnected) return;   // ya siguió escribiendo o cambió de pantalla
+  dl.replaceChildren(...r.filas.map(x => { const o = document.createElement('option'); o.value = x.id + ' · ' + (x.titulo || ''); o.dataset.id = x.id; return o; }));
+};
 export const filtrosGlobales = () => ({ area: St.cfg.areaGlobal, tipo: planTipo() === 'all' ? '' : planTipo(), persona: respSel() || '' });
 
 
@@ -161,7 +176,7 @@ Views.hitos = {
       const d = pag.d || { filas: [], totales: {}, semanas: [] };
       rows = d.filas; n = { over: d.totales.over || 0, soon: d.totales.soon || 0, ok: d.totales.ok || 0, done: d.totales.done || 0 };
       wk = d.semanas.map(w => ({ l: fmtD(w.desde), v: w.n }));
-      opIni = iniOptsF().slice().sort(by('t')); pie = piePagina(pag);
+      pie = piePagina(pag);
     } else {
       const all = St.hitos.filter(h => byId(h.ini) && !esSB(byId(h.ini)) && inArea(byId(h.ini)) && porTipo(byId(h.ini)) && respItem(h, 'resp') && byId(h.ini).estado !== 'Cancelado'); rows = all.slice();
       if (f.cat) rows = rows.filter(h => (h.cat || '') === (f.cat === '—' ? '' : f.cat));
@@ -183,7 +198,7 @@ Views.hitos = {
     <div class="chips-row">${chip('over', 'Vencidos', n.over, 'bad')}${chip('soon', 'Vencen en ≤ 7 d', n.soon, 'warn')}${chip('ok', 'En plazo', n.ok, '')}${chip('done', 'Completados', n.done, 'good')}
       <div class="card wk"><header><h2>Hitos pendientes por semana</h2></header><div class="wkb">${wk.map(w => `<div title="${w.v} hitos · semana del ${w.l}"><b style="height:${w.v / mxw * 56}px"></b><small>${w.l.split(' ')[0]}</small></div>`).join('')}</div></div></div>
     <div class="toolbar">${planSeg()}<div class="search"><span>${icon('search', 14)}</span><input data-key="h-q" data-chg="flt" data-v="hitos" data-f="q" type="search" placeholder="Buscar hito…" value="${esc(f.q)}"></div>
-      <select data-chg="flt" data-v="hitos" data-f="ini" aria-label="Iniciativa">${selOpts(opIni, f.ini, 'Todas las iniciativas')}</select><select data-chg="flt" data-v="hitos" data-f="cat" aria-label="Categoría">${selOpts([...hitoCats(), '—'].map(c => ({ v: c, t: c === '—' ? 'Sin categoría' : c })), f.cat, 'Todas las categorías')}</select>
+      ${pag ? filtroIni('hitos', f.ini, 'Todas las iniciativas') : `<select data-chg="flt" data-v="hitos" data-f="ini" aria-label="Iniciativa">${selOpts(opIni, f.ini, 'Todas las iniciativas')}</select>`}<select data-chg="flt" data-v="hitos" data-f="cat" aria-label="Categoría">${selOpts([...hitoCats(), '—'].map(c => ({ v: c, t: c === '—' ? 'Sin categoría' : c })), f.cat, 'Todas las categorías')}</select>
       
       ${f.est || f.ini || f.resp || f.q ? btn('Limpiar', 'hclear', { ic: 'x' }) : ''}</div>
     <div class="tbl-w"><table class="tbl"><thead><tr><th style="width:40px"></th><th>Iniciativa</th><th style="min-width:240px">Hito</th><th>Fecha plan</th><th>Fecha real</th><th>Responsable</th><th>Estado</th></tr></thead><tbody>
@@ -396,7 +411,7 @@ Views.bitacora = {
     <div class="composer big edit-only"><select id="bt-ini">${selOpts(iniOpts(), '', 'General (sin proyecto)')}</select><input id="bt-tema" list="bt-temas" data-key="bt-tema" placeholder="Tema o persona" data-chg="noop" data-live="no" style="max-width:190px"><datalist id="bt-temas">${temas.map(t => `<option value="${esc(t)}">`).join('')}</datalist><input id="bt-txt" data-key="bt-txt" placeholder="Escribe un comentario o nota para la bitácora…" data-chg="noop" data-live="no"><label class="chk" title="Solo aplica a notas ligadas a un proyecto o propuesta"><input type="checkbox" id="bt-pres" checked> <span>En presentación</span></label><button class="btn pri" data-act="bitadd">${icon('send', 14)}<span>Publicar</span></button></div>
     <div class="toolbar"><div class="search"><span>${icon('search', 14)}</span><input data-key="b-q" data-chg="flt" data-v="bit" data-f="q" type="search" placeholder="Buscar en la bitácora…" value="${esc(f.q)}"></div>
       <div class="chips">${BIT_TIPOS.map(t => `<button class="chip ${f.tipos.includes(t) ? 'on' : ''}" style="--c:${BIT_C[t]}" data-act="btipo" data-t="${t}"><i></i>${t}</button>`).join('')}</div>
-      <select data-chg="flt" data-v="bit" data-f="ini">${selOpts([{ v: '__gen', t: 'Solo generales (sin proyecto)' }, ...iniOptsF()], f.ini, 'Todos los proyectos y propuestas')}</select>${temas.length ? `<select data-chg="flt" data-v="bit" data-f="tema">${selOpts(temas, f.tema, 'Todos los temas')}</select>` : ''}<span class="mut" style="margin-left:auto;font-size:12px">${total} ${total === 1 ? 'entrada' : 'entradas'}</span></div>
+      ${pag ? filtroIni('bit', f.ini, 'Todos los proyectos y propuestas', 'Solo generales (sin proyecto)') : `<select data-chg="flt" data-v="bit" data-f="ini">${selOpts([{ v: '__gen', t: 'Solo generales (sin proyecto)' }, ...iniOptsF()], f.ini, 'Todos los proyectos y propuestas')}</select>`}${temas.length ? `<select data-chg="flt" data-v="bit" data-f="tema">${selOpts(temas, f.tema, 'Todos los temas')}</select>` : ''}<span class="mut" style="margin-left:auto;font-size:12px">${total} ${total === 1 ? 'entrada' : 'entradas'}</span></div>
     <div class="feed">${days.map(g => `<div class="f-day"><h3>${dl(g.d)}</h3>${g.items.map(b => `<div class="f-i"><span class="f-dot" style="background:${BIT_C[b.tipo]}">${icon({ 'Cambio': 'edit', 'Actualización': 'refresh', 'Riesgo': 'shield', 'Comentario': 'users', 'Decisión': 'gavel' }[b.tipo] || 'edit', 12)}</span><div class="f-c"><div class="f-m"><b>${esc(b.autor)}</b><span class="pill" style="--c:${BIT_C[b.tipo]}">${b.tipo}</span>${b.ini ? iniLink(b.ini) : ''}${b.tema ? `<span class="pill soft">${esc(b.tema)}</span>` : ''}${b.tipo === 'Comentario' && b.ini ? `<label class="chk edit-only" title="Incluir esta nota en las presentaciones" style="margin-left:auto"><input type="checkbox" data-chg="bitpres" data-id="${esc(b.id)}" ${b.inPres === false ? '' : 'checked'}> <span>En presentación</span></label>` : ''}<small>${b.ts.length > 10 ? b.ts.slice(11, 16) : ''}</small></div><p>${esc(b.texto)}</p>${b.meta ? `<small class="meta">${esc(b.meta)}</small>` : ''}</div></div>`).join('')}</div>`).join('') || empty(pag && !pag.d && !pag.error ? 'Cargando…' : 'Sin entradas para estos filtros', 'book')}
     ${pie}</div>`;
   }

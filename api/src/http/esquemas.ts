@@ -60,6 +60,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_guardar_ajuste: C('p_clave p_valor', 'p_clave p_valor'), apih_ajustar_paso: C('p_k p_aj', 'p_k p_aj'), apih_guardar_tarea: C('p_tarea', 'p_tarea'), apih_tarea_estado: C('p_id p_accion', 'p_id p_accion'),
   apih_actualizacion_semanal: C('p_id p_datos p_sin_novedades', 'p_id'),
   apih_lista_hitos: C('p_filtros p_cursor p_limite'),
+  apih_lista_iniciativas: C('p_filtros p_cursor p_limite'),
   apih_lista_bitacora: C('p_filtros p_cursor p_limite'),
   apih_lista_riesgos: C('p_filtros p_cursor p_limite'),
   apih_lista_decisiones: C('p_filtros p_cursor p_limite'),

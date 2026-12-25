@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -99,6 +99,23 @@ export class AzureSqlBackend implements Backend {
     return Number(r.recordset[0]?.num ?? 0);
   }
   /** Página y totales de hitos desde las tablas indexadas (V010). Los permisos se resuelven dentro de la consulta. */
+  async iniciativasPagina(c: ConsultaIniciativas): Promise<PaginaIniciativas> {
+    const w = ["i.estado <> N'Stand By'"], busca = terminos(c.q);
+    if (!c.alcance.todo) w.push(c.alcance.proyectos
+      ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
+      : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    if (c.area) w.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)');
+    if (c.tipo) w.push(`i.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
+    if (c.persona) w.push('i.lider = @persona');
+    for (const k of busca.keys()) w.push(`i.id IN (SELECT w.id FROM apih.iniciativas_palabras w WHERE w.palabra LIKE @q${k})`);
+    const pedir = async (): Promise<sql.Request> => busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
+      .input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+      .input('area', sql.NVarChar(200), c.area).input('persona', sql.NVarChar(200), c.persona).input('cur', sql.NVarChar(100), c.cursor).input('n', sql.Int, c.limite + 1);
+    const filas = (await (await pedir()).query(`SELECT TOP (@n) i.id, i.titulo, i.es_prop AS prop FROM apih.iniciativas i WHERE ${[...w, 'i.id > @cur'].join(' AND ')} ORDER BY i.id OPTION (RECOMPILE)`)).recordset;
+    const total = (await (await pedir()).query(`SELECT COUNT_BIG(*) AS n FROM (SELECT TOP (${TOPE_BUSQUEDA + 1}) 1 AS x FROM apih.iniciativas i WHERE ${w.join(' AND ')}) y OPTION (RECOMPILE)`)).recordset[0].n;
+    return { filas: filas.map((x: any) => ({ id: x.id, titulo: x.titulo, prop: !!x.prop })), total: Number(total) };
+  }
+
   async hitosPagina(c: ConsultaHitos): Promise<PaginaHitos> {
     const hasta7 = masDias(c.hoy, 7), fin = masDias(c.hoy, 69);
     const fechaOk = `(h.fecha LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]%')`;

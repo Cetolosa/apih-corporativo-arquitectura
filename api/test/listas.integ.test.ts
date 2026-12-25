@@ -5,7 +5,7 @@ import { AzureSqlBackend } from '../src/store/azuresql.js';
 import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
-import { listaHitos, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
+import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
@@ -59,6 +59,21 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
     expect(distintas).toBeGreaterThan(20);   // la comparación no puede pasar porque todo venga vacío
   }, 300_000);
+
+  it('buscador de iniciativas: mismas filas, total y permisos que el cálculo de referencia', async () => {
+    const todas = async (email: string, f: any, referencia: boolean) => {
+      const out: any[] = []; let cursor: string | null = null, total = 0;
+      do { const r: any = await como(email, c => listaIniciativas(c, { p_filtros: f, p_limite: 2, p_cursor: cursor }, referencia)); total = r.total; out.push(...r.filas); cursor = r.cursor; } while (cursor);
+      return { filas: out.filter(x => x.id.startsWith('V10-')), total: f.q ? total : 0 };   // sin texto puede haber iniciativas de otras pruebas
+    };
+    let conFilas = 0;
+    for (const email of [ADM, ED, RES, TODO]) for (const f of [{ q: 'título v10' }, { q: 'v10 2' }, { q: 'ítulo' }, {}, { area: 'V10A' }, { area: 'Transversal' }, { tipo: 'prj' }, { tipo: 'prop' }, { persona: 'Ada Admin' }]) {
+      const ref = await todas(email, f, true);
+      expect(await todas(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(ref);
+      if (ref.filas.length) conFilas++;
+    }
+    expect(conFilas).toBeGreaterThan(10);
+  }, 120_000);
 
   it('la copia indexada sigue a los cambios y borrados', async () => {
     await poner('APIH_Hitos', 'v10-h02', { ini: 'V10-1', nombre: 'Renombrado', fecha: dia(3) });

@@ -203,4 +203,28 @@ async function riesgosDeReferencia(ctx: Ctx, c: ConsultaRiesgos): Promise<Pagina
   };
 }
 
-export const listas = { apih_lista_riesgos: cmdLectura(listaRiesgos), apih_lista_hitos: cmdLectura(listaHitos), apih_lista_bitacora: cmdLectura(listaBitacora) };
+/** Buscador de iniciativas para los filtros: por código. El total se cuenta hasta 10.000. */
+export async function listaIniciativas(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+  const limite = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? 20) || 20)));
+  const c = { ...(await alcance(ctx)), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '', persona: s('persona'), q: s('q'),
+    cursor: typeof a.p_cursor === 'string' ? a.p_cursor : '', limite };
+  if ((await ctx.rol()) === null) return { filas: [], cursor: null, total: 0 };
+  const indexada = referencia ? undefined : ctx.uow.backend.iniciativasPagina?.bind(ctx.uow.backend);
+  let filas: { id: string; titulo: string | null; prop: boolean }[], total: number;
+  if (indexada) ({ filas, total } = await indexada(c));
+  else {
+    const busca = terminos(c.q), todas = (await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')).filter(r => {
+      const prop = r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta', hay = palabras(`${r.id} ${T(r.j, 'titulo') ?? ''}`);
+      return T(r.j, 'estado') !== 'Stand By' && !(c.area && !(T(r.j, 'area') ?? '').split(',').map(x => x.trim()).includes(c.area)) && !(c.tipo && (c.tipo === 'prop') !== prop)
+        && !(c.persona && T(r.j, 'lider') !== c.persona) && busca.every(t => hay.some(p => p.startsWith(t)));
+    }).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+    total = todas.length;
+    filas = todas.filter(r => r.id > c.cursor).slice(0, limite + 1).map(r => ({ id: r.id, titulo: T(r.j, 'titulo'), prop: r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta' }));
+  }
+  const vistas = filas.slice(0, limite);
+  return { filas: vistas, cursor: filas.length > limite ? vistas[vistas.length - 1].id : null, ...totalBit(total, c.q) };
+}
+
+export const listas = { apih_lista_iniciativas: cmdLectura(listaIniciativas), apih_lista_riesgos: cmdLectura(listaRiesgos), apih_lista_hitos: cmdLectura(listaHitos), apih_lista_bitacora: cmdLectura(listaBitacora) };
