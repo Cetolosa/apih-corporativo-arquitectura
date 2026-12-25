@@ -122,7 +122,7 @@ const PAG = {}, VERSION = new WeakMap(); let nVersion = 0;
 const version = () => { if (!VERSION.has(St)) VERSION.set(St, ++nVersion); return VERSION.get(St); };
 export const porPagina = () => !!(DataService.svc && DataService.svc.paginas);
 const leerPagina = (p, cursor) => DataService.svc.rpc(p.cmd, { p_filtros: p.filtros, p_cursor: cursor, p_limite: 100 });
-const repintar = p => { if (PAG[p.vista] === p && UI.view === p.vista) render(); };
+const repintar = p => { if (PAG[p.vista] === p && UI.view === p.vista.split(':')[0]) render(); };   // «vista:sección» cuando una pantalla pide varias listas
 export function pagina(vista, cmd, filtros) {
   const clave = JSON.stringify(filtros), v = version(); let p = PAG[vista];
   if (!p || p.clave !== clave || p.v !== v) {
@@ -374,11 +374,16 @@ function temasSec(c, titulo, fn, kind) {
 }
 function sugeridos(c) {
   const usados = new Set(c.temas.map(t => t.ini));
-  const P = scopeP().filter(i => isLive(i) && i.fase === 'Aprobación' && !usados.has(i.id));
-  const J = scope().filter(i => isLive(i) && (i.rag === 'Rojo' || (i.fin && i.fin < hoy())) && !usados.has(i.id));
-  if (!P.length && !J.length) return '';
+  // con lectura por página las sugerencias salen de la tabla de iniciativas del servidor, de a 100
+  const lee = (k, filtros) => pagina('comite:' + k, 'apih_lista_portafolio', Object.assign({ area: St.cfg.areaGlobal, hideDone: true }, filtros));
+  const srv = porPagina() ? [lee('prop', { tipo: 'prop', fase: 'Aprobación' }), lee('prj', { tipo: 'prj', rag: 'Rojo' })] : null;
+  const de = p => (p.d ? p.d.filas : []).map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)).filter(i => !esSB(i) && !usados.has(i.id));
+  const P = srv ? de(srv[0]) : scopeP().filter(i => isLive(i) && i.fase === 'Aprobación' && !usados.has(i.id));
+  const J = srv ? de(srv[1]) : scope().filter(i => isLive(i) && (i.rag === 'Rojo' || (i.fin && i.fin < hoy())) && !usados.has(i.id));
+  const pie = k => (srv && (srv[k].error || (srv[k].d && srv[k].d.cursor)) ? piePagina(srv[k]) : '');
+  if (!P.length && !J.length && !pie(0) && !pie(1)) return '';
   const row = i => `<div class="trow"><div class="r-m"><b>${iniLink(i.id)}</b><small>${esc(i.titulo)}</small></div><span class="edit-only"><button class="lnk" data-act="csug" data-id="${c.id}" data-ini="${i.id}">+ Agenda</button></span></div>`;
-  return `<section class="card c6"><header><h2>Sugeridas · propuestas en Aprobación</h2></header>${P.map(row).join('') || '<p class="mut">Ninguna.</p>'}</section><section class="card c6"><header><h2>Sugeridos · proyectos en rojo / atrasados</h2></header>${J.map(row).join('') || '<p class="mut">Ninguno.</p>'}</section>`;
+  return `<section class="card c6"><header><h2>Sugeridas · propuestas en Aprobación</h2></header>${P.map(row).join('') || '<p class="mut">Ninguna.</p>'}${pie(0)}</section><section class="card c6"><header><h2>Sugeridos · proyectos en rojo / atrasados</h2></header>${J.map(row).join('') || '<p class="mut">Ninguno.</p>'}${pie(1)}</section>`;
 }
 Acts.csug = d => { (0, ENLACES.cmdServidor)('apih_comite_sugerido', { p_id: d.id, p_ini: d.ini }); };
 Acts.csel = d => { F('comite', {}).sel = d.id; render(); };
