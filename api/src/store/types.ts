@@ -79,6 +79,11 @@ export interface PaginaPortafolio {
 /** Pie de la tabla: montos por moneda, avance promedio de proyectos y cuántos están atrasados */
 export interface TotalesPortafolio { presupuesto: Record<string, number>; gastado: Record<string, number>; beneficio: Record<string, number>; avance: number; atrasados: number }
 
+/** Tablero por fase: `limites` son las tarjetas pedidas por fase, en el orden del catálogo */
+export interface ConsultaTablero { alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; resp: string; hideDone: boolean; limites: number[] }
+export interface GrupoTablero { fase_n: number; total: number; propuestas: number; afase: number }
+export interface PaginaTablero { grupos: GrupoTablero[]; filas: { id: string; datos: string }[] }
+
 /** Buscador de iniciativas de los filtros; filas trae hasta limite + 1 */
 export interface ConsultaIniciativas { alcance: ConsultaHitos['alcance']; area: string; tipo: string; persona: string; q: string; cursor: string; limite: number }
 export interface PaginaIniciativas { filas: { id: string; titulo: string | null; prop: boolean }[]; total: number }
@@ -141,6 +146,7 @@ export interface Backend {
   resumenPendiente?(n: number, fases: string): Promise<string[]>;
   /** null = quedan resúmenes pendientes: usar el cálculo completo */
   portafolioPagina?(c: ConsultaPortafolio): Promise<PaginaPortafolio | null>;
+  tableroPagina?(c: ConsultaTablero): Promise<PaginaTablero | null>;
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
   iniciativasPagina?(q: ConsultaIniciativas): Promise<PaginaIniciativas>;
   tramitesPagina?(c: ConsultaTramites): Promise<PaginaTramites>;

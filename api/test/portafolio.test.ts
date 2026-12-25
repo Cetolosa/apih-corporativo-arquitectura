@@ -1,7 +1,7 @@
 /* Tabla de Iniciativas por página: mismas cifras que apih_calculos, filtros, orden por cifras calculadas, cursor y permisos */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Mundo, ADMIN, ED_TI, RESTR } from './helpers.js';
-import { listaPortafolio } from '../src/commands/listaPortafolio.js';
+import { listaPortafolio, listaTablero } from '../src/commands/listaPortafolio.js';
 import { calculosBase } from '../src/commands/calculos.js';
 
 const m = new Mundo();   // hoy = 2026-10-28
@@ -65,5 +65,23 @@ describe('apih_lista_portafolio', () => {
       const base: any = await m.como(who, ctx => calculosBase(ctx)), r = await pedir(who);
       expect(ids(r)).toEqual(Object.keys(base.ini).sort());
     }
+  });
+});
+
+describe('apih_lista_tablero', () => {
+  const tablero = (who: string, f: any = {}) => m.como(who, ctx => listaTablero(ctx, { p_filtros: f })) as Promise<any>;
+  it('cuenta por fase y entrega solo las primeras tarjetas de cada columna', async () => {
+    const r = await tablero(ADMIN);
+    expect(r.columnas).toEqual({ 'Ejecución': expect.objectContaining({ total: 2, propuestas: 0 }), 'Cierre': expect.objectContaining({ total: 1 }), 'Evaluación': expect.objectContaining({ total: 1, propuestas: 1 }) });
+    expect(r.total).toBe(4);
+    const uno = await tablero(ADMIN, { limites: { 'Ejecución': 1 } });
+    expect(ids(uno).sort()).toEqual(['PRJ-001', 'PRJ-003', 'PRO-001']);
+    expect(uno.columnas['Ejecución'].total).toBe(2);
+    expect((await tablero(ADMIN, { hideDone: true })).columnas.Cierre).toBeUndefined();
+  });
+  it('respeta áreas y no muestra Stand By', async () => {
+    expect(ids(await tablero(ED_TI))).not.toContain('PRJ-002');
+    await m.sembrar([ini('PRJ-009', 'TI', { estado: 'Stand By' })]);
+    expect(ids(await tablero(ADMIN))).not.toContain('PRJ-009');
   });
 });
