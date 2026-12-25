@@ -27,6 +27,14 @@ export async function porCodigo(ctx: Ctx, lista: string, ids: string[]): Promise
   for (const r of await ctx.uow.porIds(lista, ids)) if (await ctx.ve(r)) out.push(await vista(ctx, r, claves, ve));
   return out;
 }
+/** registros_v de filas ya leídas (las que cuelgan de una iniciativa) */
+export async function visibles(ctx: Ctx, rows: Row[]): Promise<FilaVista[]> {
+  if ((await ctx.rol()) === null || !rows.length) return [];
+  const claves = (await ctx.uow.meta()).claves_monto, ve = await ctx.veMontos();
+  const out: FilaVista[] = [];
+  for (const r of rows) if (await ctx.ve(r)) out.push(await vista(ctx, r, claves, ve));
+  return out;
+}
 /** apih_datos_sin_montos: además de las claves de monto, la línea base anidada y el texto de la bitácora */
 export function sinMontos(lista: string, j: Obj, claves: string[] = []): Obj {
   const o: Obj = { ...omit(j, claves) }, sinPres = (b: any) => (isObj(b) ? omit(b, ['pres']) : b);

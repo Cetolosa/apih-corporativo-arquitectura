@@ -66,3 +66,7 @@ Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden:
 ## `apih_lista_registros` (registros por código)
 
 Lo que una pantalla cita sin tener la lista completa. `p_filtros`: `listas` (Proyectos, Propuestas, Hitos, Riesgos, Decisiones, Cambios, Compromisos) e `ids` (hasta 200). Devuelve `filas` `{ id, lista, registro, puedeEditar }` solo de lo visible para quien llama, sin montos para quien no los ve; lo inexistente u oculto simplemente no viene. Sin cursor. Primer uso: decisiones del acta en Comité.
+
+## `apih_lista_ficha` (panel y ficha de una iniciativa)
+
+`p_filtros.ini`. Devuelve en `filas` la iniciativa, todos sus hitos, riesgos, decisiones, cambios y compromisos, sus 25 entradas de bitácora más recientes y las iniciativas de las que depende, con los permisos y montos de las listas. Si la iniciativa no es visible, no devuelve nada. Pendiente: «Habilita a» (dependencia inversa) usa lo que el navegador tenga.

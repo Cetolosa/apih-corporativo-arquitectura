@@ -1,5 +1,5 @@
 /* V010: la lista de hitos resuelta en Azure SQL debe dar lo mismo que el cálculo sobre las filas, por perfil y filtro; y sostener volumen. */
-import { listaRegistros } from '../src/commands/listaRegistros.js';
+import { listaRegistros, listaFicha } from '../src/commands/listaRegistros.js';
 import { listar } from '../src/domain/registros.js';
 import { listaCalendario } from '../src/commands/listaCalendario.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -230,6 +230,14 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await como(null, c => borrarFila(c, 'APIH_Config', 'cfgU:' + ADM), true);
   }, 600_000);
 
+  it('ficha: en SQL trae lo mismo que filtrar las listas completas', async () => {
+    for (const email of [ADM, ED, RES, TODO]) for (const id of ['V10-1', 'V10-2', 'V10-3']) {
+      const r: any = await como(email, c => listaFicha(c, { p_filtros: { ini: id } }));
+      const ref: string[] = [];
+      for (const l of ['APIH_Proyectos', 'APIH_Hitos']) for (const x of await como(email, c => listar(c, l, 0, 1_000_000))) if (l === 'APIH_Proyectos' ? x.id === id : JSON.parse(x.datos.slice(3)).ini === id) ref.push(x.id);
+      expect(r.filas.filter((x: any) => x.lista === 'APIH_Proyectos' || x.lista === 'APIH_Hitos').map((x: any) => x.id).sort()).toEqual(ref.sort());
+    }
+  });
   it('registros por código: mismas filas, permisos y montos que la lista completa', async () => {
     const listas = ['APIH_Proyectos', 'APIH_Hitos'], ids = ['V10-1', 'V10-2', 'V10-3', 'V10-4', 'V10-5', 'v10-h01', 'v10-h05', 'no-existe'];
     for (const email of [ADM, ED, RES, TODO]) {

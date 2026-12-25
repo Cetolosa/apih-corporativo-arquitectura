@@ -1,7 +1,7 @@
 /* Registros por código: mismas filas, permisos y montos ocultos que la lista completa */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Mundo, ADMIN, ED_TI, LECTOR, RESTR } from './helpers.js';
-import { listaRegistros } from '../src/commands/listaRegistros.js';
+import { listaRegistros, listaFicha } from '../src/commands/listaRegistros.js';
 import { listar } from '../src/domain/registros.js';
 
 const m = new Mundo();
@@ -25,5 +25,28 @@ describe('apih_lista_registros', () => {
   it('rechaza listas ajenas y más de 200 códigos', async () => {
     await expect(pedir(ADMIN, { listas: ['APIH_Config'], ids: ['x'] })).rejects.toThrow('lista no admitida');
     await expect(pedir(ADMIN, { listas: LISTAS, ids: Array.from({ length: 201 }, (_, i) => 'x' + i) })).rejects.toThrow('200');
+  });
+});
+
+describe('apih_lista_ficha', () => {
+  const ficha = (who: string, ref: string) => m.como(who, ctx => listaFicha(ctx, { p_filtros: { ini: ref } })) as Promise<any>;
+  it('entrega la iniciativa, lo que cuelga de ella y sus dependencias, según el perfil', async () => {
+    await m.sembrar([
+      { lista: 'APIH_Proyectos', id: 'PRJ-010', j: { titulo: 'F', area: 'TI', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin', deps: ['PRJ-002'], presupuesto: 5 } },
+      { lista: 'APIH_Hitos', id: 'h10', j: { ini: 'PRJ-010', nombre: 'h' } }, { lista: 'APIH_Hitos', id: 'h11', j: { ini: 'PRJ-001', nombre: 'ajeno' } },
+      dec('DEC-10', 'PRJ-010'),
+      ...Array.from({ length: 30 }, (_, i) => ({ lista: 'APIH_Bitacora', id: 'b' + String(i).padStart(2, '0'), j: { ini: 'PRJ-010', tipo: 'Comentario', ts: '2026-10-01T10:' + String(i).padStart(2, '0'), texto: 't' + i } })),
+    ]);
+    const ids = (r: any, l: string) => r.filas.filter((x: any) => x.lista === l).map((x: any) => x.id);
+    const a = await ficha(ADMIN, 'PRJ-010');
+    expect(ids(a, 'APIH_Proyectos')).toEqual(['PRJ-010', 'PRJ-002']);
+    expect(ids(a, 'APIH_Hitos')).toEqual(['h10']);
+    expect(ids(a, 'APIH_Decisiones')).toEqual(['DEC-10']);
+    expect(ids(a, 'APIH_Bitacora')).toEqual(Array.from({ length: 25 }, (_, i) => 'b' + String(29 - i).padStart(2, '0')));
+    const t = await ficha(ED_TI, 'PRJ-010');   // no ve Operaciones ni montos
+    expect(ids(t, 'APIH_Proyectos')).toEqual(['PRJ-010']);
+    expect(t.filas[0].registro).not.toHaveProperty('presupuesto');
+    expect((await ficha(ED_TI, 'PRJ-002')).filas).toEqual([]);
+    expect((await ficha(ADMIN, 'no-existe')).filas).toEqual([]);
   });
 });

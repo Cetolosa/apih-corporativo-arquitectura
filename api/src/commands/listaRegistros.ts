@@ -2,7 +2,7 @@
  * sin cargar las listas completas. Acotado a 200 códigos por llamada. */
 import { ApihError, isArr, isObj, type Obj } from '../lib/j.js';
 import type { Ctx } from '../domain/ctx.js';
-import { porCodigo } from '../domain/registros.js';
+import { porCodigo, visibles, type FilaVista } from '../domain/registros.js';
 import { cmdLectura } from './tipos.js';
 
 export const MAX_CODIGOS = 200;
@@ -24,4 +24,33 @@ export async function listaRegistros(ctx: Ctx, a: Obj): Promise<Obj> {
   return { filas, cursor: null };
 }
 
-export const registrosCmd = { apih_lista_registros: cmdLectura(listaRegistros) };
+const HIJAS = ['APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos', 'APIH_Bitacora'];
+export const BITACORA_FICHA = 25;   // las que muestra el panel
+
+const objeto = (r: FilaVista): Obj | null => { try { const j: unknown = JSON.parse(r.datos.slice(3)); return isObj(j) ? j : null; } catch { return null; } };
+const fila = (lista: string, r: FilaVista, registro: Obj): Obj => ({ id: r.id, lista, registro, puedeEditar: r.puede_editar });
+
+/** Lo que panel y ficha muestran de UNA iniciativa: ella, lo que cuelga de ella y aquellas de las que depende. Si no es visible, nada. */
+export async function listaFicha(ctx: Ctx, a: Obj): Promise<Obj> {
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const id = textos([f.ini])[0];
+  if (!id) throw new ApihError('falta la iniciativa', '22023');
+  const filas: Obj[] = [], deps: string[] = [];
+  for (const l of ['APIH_Proyectos', 'APIH_Propuestas']) for (const r of await porCodigo(ctx, l, [id])) {
+    const j = objeto(r); if (!j) continue;
+    filas.push(fila(l, r, j)); deps.push(...textos(j.deps).filter(d => d !== id));
+  }
+  if (!filas.length) return { filas, cursor: null };
+  for (const l of HIJAS) {
+    const hijas = await visibles(ctx, await ctx.uow.rowsDe1(l, id));
+    let conDatos = hijas.map(r => ({ r, j: objeto(r) })).filter((x): x is { r: FilaVista; j: Obj } => x.j !== null);
+    if (l === 'APIH_Bitacora') conDatos = conDatos.sort((x, y) => (String(x.j.ts) < String(y.j.ts) ? 1 : -1)).slice(0, BITACORA_FICHA);
+    for (const x of conDatos) filas.push(fila(l, x.r, x.j));
+  }
+  for (const l of ['APIH_Proyectos', 'APIH_Propuestas']) for (const r of await porCodigo(ctx, l, deps.slice(0, MAX_CODIGOS))) {
+    const j = objeto(r); if (j) filas.push(fila(l, r, j));
+  }
+  return { filas, cursor: null };
+}
+
+export const registrosCmd = { apih_lista_registros: cmdLectura(listaRegistros), apih_lista_ficha: cmdLectura(listaFicha) };

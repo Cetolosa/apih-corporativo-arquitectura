@@ -2,7 +2,7 @@
 import { ENLACES } from './00-registro.js';
 import { $, CALC, APIH_CONFIG, FL, MESES, MONEDAS, St, _audSt, audSnap, byId, desv, diasSinUpd, diffD, esAdmin, esProp, esc, fmtD, fmtMon, forecast, hoy, icon, miUsuario, monOf, pD, pad, ppInval } from './01-nucleo.js';
 import { AuthService } from './02-datos.js';
-import { Acts, F, UI, Views, banner, btn, closePops, confirmBox, fasePill, fitMain, go, navBadge, openForm, render, renderChrome, syncPop } from './03-interfaz.js';
+import { pedirFicha, Acts, F, UI, Views, banner, btn, closePops, confirmBox, fasePill, fitMain, go, navBadge, openForm, render, renderChrome, syncPop } from './03-interfaz.js';
 import { faseTag, pasosDe, planFichaHTML } from './05b-vistas-portafolio-fases.js';
 import { ADM_TABS } from './06-administracion.js';
 import { cut } from './06b-administracion-herramientas.js';
@@ -66,6 +66,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
   Views.ficha = {
     render() {
       const i = UI.fichaId && byId(UI.fichaId);
+      if (!i && pedirFicha(UI.fichaId)) return '<div class="empty" aria-live="polite">Cargando…</div>';
       if (!i) return V.emptyRich({ ic: 'list', title: 'Elige una iniciativa para ver su ficha', line: 'La ficha reúne todo de un proyecto o propuesta en una sola página.', p: ['Ir a Proyectos', 'go', { v: 'proyectos' }, 'list'], s: ['Ir a Propuestas', 'go', { v: 'propuestas' }, 'bulb'] }).replace('em-a edit-only', 'em-a');
       if (!areaVisible(i.area)) return V.emptyRich({ ic: 'lock', title: 'Esta iniciativa es de otra área', line: 'Tu rol no tiene acceso al área ' + areasDe(i.area).join(', ') + '.', p: ['Volver', 'flback', {}, 'chevl'] }).replace('em-a edit-only', 'em-a');
       return fichaHTML(i);
