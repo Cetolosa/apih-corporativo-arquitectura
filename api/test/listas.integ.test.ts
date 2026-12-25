@@ -94,7 +94,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       do { const r: any = await como(email, c => listaPortafolio(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor && ++vueltas < 100);
       return { filas: out, total: primera.total, universo: primera.universo, totales: primera.totales };
     };
-    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, hoy: dia(0), cursor: null, limite: 1 }));
+    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, hoy: dia(0), cursor: null, limite: 1, tolerancia: { org: 7, lideres: {} } }));
     expect(await indexada(), 'no quedan pendientes: se usa el resumen').not.toBeNull();
     const filtros: any[] = [{}, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { q: 'acme' }, { q: 'menús integr' }, { q: 'v10-p1' }, { fase: 'Ejecución' }, { estado: 'En curso' }, { rag: 'Rojo' }, { tini: 'Mejora' }, { prio: 'Alta' }, { resp: 'Omar Op' }, { hideDone: true }, { area: 'V10A' },
       ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
