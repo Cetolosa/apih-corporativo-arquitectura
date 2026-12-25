@@ -61,7 +61,7 @@ export interface Resumen {
   lista: string; titulo_orden: string; lider: string; tini: string; fase: string; estado: string; rag: string; prioridad: string; fase_n: number; estado_n: number; rag_n: number; prio_n: number;
   es_prop: boolean; hecho: boolean; avance: number; afase: number; listos: number; total_hitos: number; hitos_r: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null;
   fc: string | null; sube: boolean; fin_plan: string | null; inicio: string; fin: string; presupuesto: number; gastado: number; moneda: string; texto: string;
-  beneficio: number; cuenta_atraso: boolean;
+  beneficio: number; cuenta_atraso: boolean; area: string;
 }
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
@@ -83,6 +83,10 @@ export interface TotalesPortafolio { presupuesto: Record<string, number>; gastad
 export interface ConsultaTablero { alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; resp: string; hideDone: boolean; limites: number[] }
 export interface GrupoTablero { fase_n: number; total: number; propuestas: number; afase: number }
 export interface PaginaTablero { grupos: GrupoTablero[]; filas: { id: string; datos: string }[] }
+
+/** Cronograma (Gantt y Fases): iniciativas con fechas, por grupo e inicio; filas trae hasta limite + 1 */
+export interface ConsultaCronograma { alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; fases: string; grupo: string; cursor: [string | number, string, string] | null; limite: number }
+export interface PaginaCronograma { filas: { id: string; datos: string; grupo: string | number; inicio: string }[]; total: number }
 
 /** Buscador de iniciativas de los filtros; filas trae hasta limite + 1 */
 export interface ConsultaIniciativas { alcance: ConsultaHitos['alcance']; area: string; tipo: string; persona: string; q: string; cursor: string; limite: number }
@@ -146,6 +150,7 @@ export interface Backend {
   resumenPendiente?(n: number, fases: string): Promise<string[]>;
   /** null = quedan resúmenes pendientes: usar el cálculo completo */
   portafolioPagina?(c: ConsultaPortafolio): Promise<PaginaPortafolio | null>;
+  cronogramaPagina?(c: ConsultaCronograma): Promise<PaginaCronograma | null>;
   tableroPagina?(c: ConsultaTablero): Promise<PaginaTablero | null>;
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
   iniciativasPagina?(q: ConsultaIniciativas): Promise<PaginaIniciativas>;

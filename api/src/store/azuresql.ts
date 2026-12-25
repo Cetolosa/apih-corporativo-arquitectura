@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -28,7 +28,7 @@ const COLS_RESUMEN: Record<keyof Resumen, string> = {
   lista: 'nvarchar(40)', titulo_orden: 'nvarchar(400)', lider: 'nvarchar(200)', tini: 'nvarchar(200)', fase: 'nvarchar(100)', estado: 'nvarchar(40)', rag: 'nvarchar(40)', prioridad: 'nvarchar(40)',
   fase_n: 'int', estado_n: 'int', rag_n: 'int', prio_n: 'int', es_prop: 'bit', hecho: 'bit', avance: 'float', afase: 'float', listos: 'int', total_hitos: 'int', hitos_r: 'float',
   prox_id: 'nvarchar(100)', prox_nombre: 'nvarchar(400)', prox_fecha: 'nvarchar(40)', fc: 'date', sube: 'bit', fin_plan: 'date', inicio: 'nvarchar(40)', fin: 'nvarchar(40)',
-  presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit',
+  presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit', area: 'nvarchar(400)',
 };
 
 /** Todos los resúmenes del guardado en una sola ida: escritos de a uno, cada pedido ocupa dos paquetes y la red suma unos 40 ms por fila. */
@@ -209,6 +209,40 @@ export class AzureSqlBackend implements Backend {
       JOIN apih.registros x ON x.lista = e.lista COLLATE DATABASE_DEFAULT AND x.id = e.id COLLATE DATABASE_DEFAULT
       ORDER BY e.fase_n, e.id OPTION (RECOMPILE)`)).recordset;
     return { grupos, filas };
+  }
+
+  /** Cronograma desde el resumen: cursor por (grupo, inicio, id) */
+  async cronogramaPagina(c: ConsultaCronograma): Promise<PaginaCronograma | null> {
+    if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
+    const w = ["r.estado <> N'Stand By'", "r.estado <> N'Cancelado'", "r.inicio <> N''", "r.fin <> N''"], busca = terminos(c.q);
+    if (!c.alcance.todo) w.push(c.alcance.proyectos
+      ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
+      : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    if (c.area) w.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)');
+    if (c.tipo) w.push(`r.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
+    // fase_n 0–3: propuestas (pipeline); 4–6: en ejecución
+    if (c.fases === 'act') w.push('r.fase_n BETWEEN 4 AND 6', 'r.hecho = 0');
+    else if (c.fases === 'pipe') w.push('r.fase_n BETWEEN 0 AND 3');
+    else if (c.fases === 'live') w.push('r.hecho = 0');
+    for (const k of busca.keys()) w.push(`r.id IN (SELECT w.id FROM apih.resumen_palabras w WHERE w.palabra LIKE @q${k})`);
+    const g = c.grupo === 'area' ? 'r.area' : c.grupo === 'fase' ? 'r.fase_n' : '';
+    const desde = `FROM apih.iniciativa_resumen r ${c.alcance.todo ? '' : 'JOIN apih.iniciativas i ON i.id = r.id '}WHERE ${w.join(' AND ')}`;
+    const pedir = async (): Promise<sql.Request> => {
+      const q = busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
+        .input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+        .input('area', sql.NVarChar(200), c.area).input('n', sql.Int, c.limite + 1);
+      if (c.cursor) q.input('cg', typeof c.cursor[0] === 'number' ? sql.Int : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(40), c.cursor[1]).input('cid', sql.NVarChar(100), c.cursor[2]);
+      return q;
+    };
+    const tras = '(r.inicio > @ci OR (r.inicio = @ci AND r.id > @cid))';
+    const despues = !c.cursor ? '' : g ? ` AND (${g} > @cg OR (${g} = @cg AND ${tras}))` : ` AND ${tras}`;
+    const orden = `${g ? g + ', ' : ''}r.inicio, r.id`;
+    const filas = (await (await pedir()).query(`SELECT e.id, e.grupo, e.inicio, x.datos FROM (
+        SELECT TOP (@n) r.id, r.lista, ${g || "N''"} AS grupo, r.inicio ${desde}${despues} ORDER BY ${orden}) e
+      JOIN apih.registros x ON x.lista = e.lista COLLATE DATABASE_DEFAULT AND x.id = e.id COLLATE DATABASE_DEFAULT
+      ORDER BY e.grupo, e.inicio, e.id OPTION (RECOMPILE)`)).recordset;
+    const total = (await (await pedir()).query(`SELECT COUNT_BIG(*) AS n ${desde} OPTION (RECOMPILE)`)).recordset[0].n;
+    return { filas, total: Number(total) };
   }
 
   async iniciativasPagina(c: ConsultaIniciativas): Promise<PaginaIniciativas> {

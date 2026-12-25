@@ -37,6 +37,9 @@ Cada fila trae `calc` con `avance` y `desv` solamente. **Estado (V019):** Azure 
 ## `apih_lista_tablero` (Tablero por fase)
 Filtros: global `area`; `tipo`, `q`, `resp`, `hideDone` y `limites` (tarjetas pedidas por fase; 50 por defecto, máximo 500). Devuelve `columnas` (por fase: `total`, `propuestas`, `afase` promedio), `filas` (las primeras tarjetas de cada columna, por código), `total` y `propuestas`. Nunca incluye Stand By. La vista «Tarjetas», el filtro global por persona y `PRES_MIO` siguen con carga completa. V021 agrega el índice de los conteos.
 
+## `apih_lista_cronograma` (Gantt y Fases)
+Filtros: global `area`; `tipo`, `q`, `fases` (`all`, `live`, `act`, `pipe`), `group` (`area`, `fase` o vacío). Iniciativas con inicio y fin, sin canceladas ni Stand By, ordenadas por grupo, inicio y código; cursor y 100 por página; `total`. La escala de tiempo y las flechas de dependencia se calculan sobre las filas cargadas. El enfoque de una iniciativa en el Gantt y el filtro por persona usan la carga completa (V022).
+
 ## `apih_lista_hitos`
 Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden: pendientes por fecha, luego completados. Devuelve además `semanas` (pendientes en las próximas 10).
 

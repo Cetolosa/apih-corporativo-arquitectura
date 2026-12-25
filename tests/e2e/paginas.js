@@ -56,6 +56,18 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.evaluate(() => { delete DataService.svc.paginas; render(); });
   r.tableroIgual = JSON.stringify(tsrv) === JSON.stringify(tlocal);
   if (!r.tableroIgual) console.log(JSON.stringify({ tsrv, tlocal }));
+  // Gantt y Fases: mismas iniciativas y en el mismo orden que con la carga completa
+  for (const [vista, fila] of [['gantt', '.g-lr'], ['fases', '.fz-tg']]) {
+    const lee = () => p.evaluate(s => [...document.querySelectorAll(s)].map(x => x.dataset.id), fila);
+    await p.evaluate(v => go(v), vista);
+    await p.waitForFunction(s => document.querySelector(s), fila, { timeout: 10000 });
+    const desdeServidor = await lee();
+    await p.evaluate(() => { Object.defineProperty(DataService.svc, 'paginas', { get: () => false, configurable: true }); render(); });
+    const completa = await lee();
+    await p.evaluate(() => { delete DataService.svc.paginas; render(); });
+    r[vista] = pide.some(x => x.c === 'apih_lista_cronograma') && JSON.stringify(desdeServidor) === JSON.stringify(completa);
+    if (!r[vista]) console.log(vista, JSON.stringify({ desdeServidor, completa }));
+  }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
   await p.evaluate(() => go('hitos')); await p.fill('input[data-key="iniq-hitos"]', 'Pagin');
   await p.waitForFunction(() => document.querySelector('#dl-hitos option[data-id]'), null, { timeout: 10000 });
