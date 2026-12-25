@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -22,6 +22,25 @@ export function esTransitorio(e: any): boolean {
 const masDias = (f: string, n: number): string => new Date(Date.parse(f + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 const textoPublico = (datos: string): string | null => { try { const t = JSON.parse(datos.slice(3))?.texto; return typeof t === 'string' ? textoSinMontos(t) : null; } catch { return null; } };
 const dormir = (ms: number) => new Promise(r => setTimeout(r, ms));
+
+/* Columnas de apih.iniciativa_resumen además del id */
+const COLS_RESUMEN: Record<keyof Resumen, string> = {
+  lista: 'nvarchar(40)', titulo_orden: 'nvarchar(400)', lider: 'nvarchar(200)', tini: 'nvarchar(200)', fase: 'nvarchar(100)', estado: 'nvarchar(40)', rag: 'nvarchar(40)', prioridad: 'nvarchar(40)',
+  fase_n: 'int', estado_n: 'int', rag_n: 'int', prio_n: 'int', es_prop: 'bit', hecho: 'bit', avance: 'float', afase: 'float', listos: 'int', total_hitos: 'int', hitos_r: 'float',
+  prox_id: 'nvarchar(100)', prox_nombre: 'nvarchar(400)', prox_fecha: 'nvarchar(40)', fc: 'date', sube: 'bit', fin_plan: 'date', inicio: 'nvarchar(40)', fin: 'nvarchar(40)',
+  presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit',
+};
+
+/** Todos los resúmenes del guardado en una sola ida: escritos de a uno, cada pedido ocupa dos paquetes y la red suma unos 40 ms por fila. */
+async function escribirResumenes(q: sql.Request, resumenes: Map<string, Resumen | null>): Promise<void> {
+  const cols = Object.keys(COLS_RESUMEN) as (keyof Resumen)[];
+  const filas = [...resumenes].filter(([, r]) => r).map(([id, r]) => ({ id, ...r }));
+  await q.input('ids', sql.NVarChar(sql.MAX), JSON.stringify([...resumenes.keys()])).input('filas', sql.NVarChar(sql.MAX), JSON.stringify(filas)).query(`
+    DELETE r FROM apih.iniciativa_resumen r WHERE r.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@ids));
+    INSERT INTO apih.iniciativa_resumen (id, ${cols.join(', ')})
+    SELECT id, ${cols.join(', ')} FROM OPENJSON(@filas) WITH (id nvarchar(100), ${cols.map(c => `${c} ${COLS_RESUMEN[c]}`).join(', ')});
+    DELETE FROM apih.resumen_pendiente WHERE id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@ids));`);
+}
 
 export class AzureSqlBackend implements Backend {
   private pool: sql.ConnectionPool;
@@ -448,6 +467,7 @@ export class AzureSqlBackend implements Backend {
     if (propia) await t.begin(sql.ISOLATION_LEVEL.SERIALIZABLE);
     try {
       const rq = () => new sql.Request(t);
+      const resumenes = new Map<string, Resumen | null>();
       for (const c of cs) {
         switch (c.t) {
           case 'put': {
@@ -486,15 +506,9 @@ export class AzureSqlBackend implements Backend {
             await rq().input('l', sql.NVarChar(40), c.lista).input('i', sql.NVarChar(100), c.id).input('cm', sql.NVarChar(sql.MAX), JSON.stringify(c.campos))
               .query(`UPDATE apih.auditoria SET campos=@cm WHERE n = (SELECT MAX(n) FROM apih.auditoria WHERE lista=@l AND id_registro=@i AND accion='update')`);
             break;
-          case 'resumen': {
-            const q = rq().input('i', sql.NVarChar(100), c.id), x = c.r;
-            if (!x) { await q.query('DELETE FROM apih.iniciativa_resumen WHERE id=@i; DELETE FROM apih.resumen_pendiente WHERE id=@i'); break; }
-            const campos = Object.entries(x);
-            for (const [k, v] of campos) q.input(k, typeof v === 'boolean' ? sql.Bit : typeof v === 'number' ? (/_n$|listos|total_hitos/.test(k) ? sql.Int : sql.Float) : sql.NVarChar(sql.MAX), v);
-            await q.query(`DELETE FROM apih.iniciativa_resumen WHERE id=@i; INSERT INTO apih.iniciativa_resumen (id, ${campos.map(([k]) => k).join(', ')}) VALUES (@i, ${campos.map(([k]) => '@' + k).join(', ')});
-              DELETE FROM apih.resumen_pendiente WHERE id=@i`);
+          case 'resumen':
+            resumenes.set(c.id, c.r);   // se escriben juntos al final
             break;
-          }
           case 'meta_claves':
             await rq().query('DELETE FROM apih.claves_monto');
             for (const k of c.claves) await rq().input('k', sql.NVarChar(80), k).query('INSERT INTO apih.claves_monto(clave) VALUES(@k)');
@@ -509,6 +523,7 @@ export class AzureSqlBackend implements Backend {
             break;
         }
       }
+      if (resumenes.size) await escribirResumenes(rq(), resumenes);
       if (propia) await t.commit();
     } catch (e) { if (propia) await t.rollback().catch(() => undefined); throw e; }
   }
