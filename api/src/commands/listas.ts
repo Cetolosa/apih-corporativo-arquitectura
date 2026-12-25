@@ -2,12 +2,12 @@
  * Azure SQL la resuelve con tablas indexadas (V010); el almacén en memoria calcula sobre las filas y sirve de referencia. */
 import { T, err, isObj, type Obj } from '../lib/j.js';
 import { add } from '../lib/fecha.js';
-import { Ctx, restringido } from '../domain/ctx.js';
-import type { ConsultaHitos, PaginaHitos } from '../store/types.js';
+import { Ctx, restringido, objOf, jd } from '../domain/ctx.js';
+import type { ConsultaHitos, ConsultaRiesgos, GrupoRiesgos, PaginaHitos, PaginaRiesgos } from '../store/types.js';
 import { vis } from '../domain/lectura.js';
 import { palabras, terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import { estadoHito } from './calculos.js';
+import { estadoHito, nivelRiesgo } from './calculos.js';
 import { cmdLectura } from './tipos.js';
 
 export const LIMITE_DEF = 100, LIMITE_MAX = 200, LIMITE_BIT = 60;
@@ -111,4 +111,96 @@ export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promi
   };
 }
 
-export const listas = { apih_lista_hitos: cmdLectura(listaHitos), apih_lista_bitacora: cmdLectura(listaBitacora) };
+/** Umbral crítico de la organización y los propios de quienes lideran (misma regla que Ctx.umbral, sin consultar una vez por persona) */
+async function umbrales(ctx: Ctx): Promise<{ umbral: number; propios: { lider: string; u: number }[] }> {
+  const umbral = await ctx.cfgNum('umbralCritico'), fijo = T(objOf((await ctx.cfg()).fijos), 'umbralCritico') ?? '';
+  if (!['', '0', 'false'].includes(fijo)) return { umbral, propios: [] };
+  const cfg = new Map((await ctx.uow.rows('APIH_Config')).map(r => [r.id, jd(r)]));
+  const propios = new Map<string, number>(), vistos = new Set<string>();
+  for (const p of await ctx.uow.perfiles()) {
+    const lider = (p.nombre ?? '').trim().toLowerCase();
+    if (!lider || vistos.has(lider)) continue;
+    vistos.add(lider);
+    const c = cfg.get('cfgU:' + p.email), v = c ? objOf(objOf(c.v).cfg).umbralCritico : undefined;
+    if (typeof v === 'number' && v !== umbral) propios.set(lider, v);
+  }
+  return { umbral, propios: [...propios].map(([lider, u]) => ({ lider, u })) };
+}
+
+const NIVELES = ['Crítico', 'Alto', 'Medio', 'Bajo'];
+const nivelDe = (e: number, u: number): string => nivelRiesgo(e, u).n as string;
+
+/** Totales, matriz, categorías y total de la tabla, desde los grupos */
+function contarRiesgos(grupos: GrupoRiesgos[], f: ConsultaRiesgos) {
+  const totales = { abiertos: 0, cerrados: 0, criticos: 0, altos: 0, medios: 0, bajos: 0, exposicion: 0, mitigacion: 0 };
+  const matriz = new Map<string, number>(), cats = new Map<string, number>();
+  let total = 0;
+  for (const g of grupos) {
+    const e = g.prob * g.imp, nivel = nivelDe(e, g.u), cerrado = g.estado === 'Cerrado';
+    if (!(f.abiertos && cerrado) && (!f.estado || g.estado === f.estado) && (!f.cat || g.cat === f.cat) && (!f.nivel || nivel === f.nivel) && (!(f.prob || f.imp) || (g.prob === f.prob && g.imp === f.imp))) total += g.n;
+    if (cerrado) { totales.cerrados += g.n; continue; }
+    totales.abiertos += g.n; totales.exposicion += e * g.n;
+    if (g.estado === 'En mitigación') totales.mitigacion += g.n;
+    totales[(['criticos', 'altos', 'medios', 'bajos'] as const)[NIVELES.indexOf(nivel)]] += g.n;
+    matriz.set(`${g.prob},${g.imp}`, (matriz.get(`${g.prob},${g.imp}`) ?? 0) + g.n);
+    if (g.cat) cats.set(g.cat, (cats.get(g.cat) ?? 0) + g.n);
+  }
+  return {
+    total, totales,
+    matriz: [...matriz].filter(([, n]) => n).map(([k, n]) => { const [prob, imp] = k.split(',').map(Number); return { prob, imp, n }; }).sort((a, b) => a.prob - b.prob || a.imp - b.imp),
+    porCategoria: [...cats].filter(([, n]) => n).map(([cat, n]) => ({ cat, n })).sort((a, b) => (a.cat < b.cat ? -1 : 1)),
+  };
+}
+
+/** Riesgos: de mayor a menor exposición, por página, con la matriz y los totales */
+export async function listaRiesgos(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+  const c: ConsultaRiesgos = {
+    alcance: (await alcance(ctx)).alcance, area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
+    persona: s('persona'), q: s('q'), ini: s('ini'), estado: s('estado'), cat: s('cat'), dueno: s('dueno'), nivel: s('nivel'), prob: Math.trunc(Number(f.prob) || 0), imp: Math.trunc(Number(f.imp) || 0),
+    abiertos: f.ocultarCerrados !== false, ...(await umbrales(ctx)), cursor: typeof a.p_cursor === 'string' ? a.p_cursor : '',
+    limite: Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE_DEF) || LIMITE_DEF))),
+  };
+  const nada = (await ctx.rol()) === null;
+  const indexada = referencia || nada ? undefined : ctx.uow.backend.riesgosPagina?.bind(ctx.uow.backend);
+  const r = nada ? { filas: [], grupos: [], total: null, porIni: [], duenos: [] } : indexada ? await indexada(c) : await riesgosDeReferencia(ctx, c);
+  const { total, ...cuentas } = contarRiesgos(r.grupos, c);
+  const n = r.total ?? total, vistas = r.filas.slice(0, c.limite);
+  return {
+    filas: vistas.map(({ clave: _, u, iniTitulo, ...x }) => ({ ...x, iniTitulo: iniTitulo ?? null, expo: x.prob * x.imp, nivel: nivelDe(x.prob * x.imp, u), critico: x.estado !== 'Cerrado' && x.prob * x.imp >= u })),
+    cursor: r.filas.length > c.limite ? vistas[vistas.length - 1].clave : null,
+    ...(terminos(c.q).length && n > TOPE_BUSQUEDA ? { total: TOPE_BUSQUEDA, totalMinimo: true } : { total: n }),
+    ...cuentas, porIniciativa: r.porIni, duenos: r.duenos,
+  };
+}
+
+/** El mismo resultado calculado sobre las filas: almacén en memoria y comparación */
+async function riesgosDeReferencia(ctx: Ctx, c: ConsultaRiesgos): Promise<PaginaRiesgos> {
+  const inis: Record<string, Obj> = {};
+  for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis[r.id] = { ...r.j, esProp: r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta' };
+  const todos = await vis(ctx, 'APIH_Riesgos'), universo: PaginaRiesgos['filas'] = [];
+  for (const r of todos) {
+    const x = r.j, ini = T(x, 'ini') ?? '', i = inis[ini], dueno = T(x, 'dueno') ?? '';
+    if (i && (T(i, 'estado') === 'Stand By' || (c.area && !(T(i, 'area') ?? '').split(',').map(v => v.trim()).includes(c.area)) || (c.tipo && (c.tipo === 'prop') !== i.esProp))) continue;
+    if (c.persona && (dueno || (i ? T(i, 'lider') : '') || '') !== c.persona) continue;
+    const prob = Number(T(x, 'prob')) || 0, imp = Number(T(x, 'imp')) || 0;
+    universo.push({ id: r.id, ini, iniTitulo: i ? T(i, 'titulo') : null, desc: T(x, 'desc') ?? '', cat: T(x, 'cat') ?? '', prob, imp, u: i ? await ctx.umbral(i, 'umbralCritico') : c.umbral,
+      mit: T(x, 'mit') ?? '', dueno, estado: T(x, 'estado') ?? '', clave: `${200000 - prob * imp}|${r.id}` });
+  }
+  const busca = terminos(c.q);
+  const tabla = universo.filter(x => !(c.abiertos && x.estado === 'Cerrado') && (!c.ini || x.ini === c.ini) && (!c.estado || x.estado === c.estado) && (!c.cat || x.cat === c.cat) && (!c.dueno || x.dueno === c.dueno) &&
+    (!c.nivel || nivelDe(x.prob * x.imp, x.u) === c.nivel) && (!(c.prob || c.imp) || (x.prob === c.prob && x.imp === c.imp)) &&
+    (!busca.length || (hay => busca.every(t => hay.some(p => p.startsWith(t))))(palabras([x.desc, x.id, x.dueno, x.iniTitulo ?? ''].join(' ')))))
+    .sort((a, b) => (a.clave < b.clave ? -1 : a.clave > b.clave ? 1 : 0));
+  const porIni = new Map<string, number>();
+  for (const x of universo) if (x.estado !== 'Cerrado' && x.ini) porIni.set(x.ini, (porIni.get(x.ini) ?? 0) + x.prob * x.imp);
+  return {
+    filas: (c.cursor ? tabla.filter(x => x.clave > c.cursor) : tabla).slice(0, c.limite + 1), total: tabla.length,
+    grupos: universo.map(x => ({ estado: x.estado, cat: x.cat, prob: x.prob, imp: x.imp, u: x.u, n: 1 })),
+    porIni: [...porIni].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 6).map(([ini, v]) => ({ ini, titulo: inis[ini] ? T(inis[ini], 'titulo') : null, v })),
+    duenos: [...new Set(todos.map(r => T(r.j, 'dueno') ?? '').filter(Boolean))].sort(),
+  };
+}
+
+export const listas = { apih_lista_riesgos: cmdLectura(listaRiesgos), apih_lista_hitos: cmdLectura(listaHitos), apih_lista_bitacora: cmdLectura(listaBitacora) };

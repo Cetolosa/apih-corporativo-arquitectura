@@ -1,7 +1,7 @@
 /* Lecturas por pantalla: página, totales, filtros y permisos de la lista de hitos */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Mundo, ADMIN, RESTR } from './helpers.js';
-import { listaHitos, listaBitacora } from '../src/commands/listas.js';
+import { listaHitos, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 
 const m = new Mundo();   // hoy = 2026-10-28
 const ini = (id: string, area: string, extra = {}) => ({ lista: 'APIH_Proyectos', id, j: { titulo: 'T ' + id, area, tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin', ...extra } });
@@ -53,5 +53,32 @@ describe('apih_lista_bitacora', () => {
     const v = await leer(RESTR);
     expect(v.total).toBe(2); expect(v.filas[0].texto).toBe('Presupuesto: (reservado)');
     expect((await leer(RESTR, { p_filtros: { q: '2000' } })).total).toBe(0);
+  });
+});
+
+describe('apih_lista_riesgos', () => {
+  const r = new Mundo();
+  const leer = (who: string, a: any = {}) => r.como(who, ctx => listaRiesgos(ctx, a)) as Promise<any>;
+  const rsk = (id: string, i: string, prob: number, imp: number, extra = {}) => ({ lista: 'APIH_Riesgos', id, j: { ini: i, desc: 'Riesgo ' + id, cat: 'Técnico', prob, imp, estado: 'Abierto', ...extra } });
+  beforeAll(async () => {
+    await r.sembrar([ini('PRJ-001', 'TI'), ini('PRJ-002', 'Operaciones'), ini('PRJ-003', 'TI', { estado: 'Stand By' }),
+      rsk('r1', 'PRJ-001', 5, 5), rsk('r2', 'PRJ-001', 3, 4, { dueno: 'Omar Op', estado: 'En mitigación' }), rsk('r3', 'PRJ-002', 1, 2), rsk('r4', 'PRJ-002', 4, 4, { estado: 'Cerrado' }), rsk('r5', 'PRJ-003', 5, 5)]);
+  });
+  it('ordena por exposición y entrega matriz y totales de los abiertos', async () => {
+    const x = await leer(ADMIN);
+    expect(x.filas.map((f: any) => [f.id, f.expo, f.nivel, f.critico])).toEqual([['r1', 25, 'Crítico', true], ['r2', 12, 'Alto', false], ['r3', 2, 'Bajo', false]]);
+    expect(x.total).toBe(3);
+    expect(x.totales).toEqual({ abiertos: 3, cerrados: 1, criticos: 1, altos: 1, medios: 0, bajos: 1, exposicion: 39, mitigacion: 1 });
+    expect(x.matriz).toEqual([{ prob: 1, imp: 2, n: 1 }, { prob: 3, imp: 4, n: 1 }, { prob: 5, imp: 5, n: 1 }]);
+    expect(x.porIniciativa.map((i: any) => [i.ini, i.v])).toEqual([['PRJ-001', 37], ['PRJ-002', 2]]);
+    expect(x.duenos).toEqual(['Omar Op']);
+  });
+  it('filtra la tabla sin cambiar los totales y respeta los permisos', async () => {
+    const x = await leer(ADMIN, { p_filtros: { nivel: 'Alto' } });
+    expect(x.total).toBe(1); expect(x.totales.abiertos).toBe(3);
+    expect((await leer(ADMIN, { p_filtros: { prob: 4, imp: 4, ocultarCerrados: false } })).filas.map((f: any) => f.id)).toEqual(['r4']);
+    expect((await leer(ADMIN, { p_filtros: { q: 'ries r3' } })).total).toBe(1);
+    expect(new Set((await leer(RESTR)).filas.map((f: any) => f.ini))).toEqual(new Set(['PRJ-001']));
+    expect((await leer('sin@perfil.cl')).total).toBe(0);
   });
 });

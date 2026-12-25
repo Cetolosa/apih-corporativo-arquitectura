@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, ConsultaBitacora, PaginaBitacora, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -186,6 +186,82 @@ export class AzureSqlBackend implements Backend {
       : `SELECT COUNT_BIG(*) AS n FROM ${origen} ${donde(filtros)} OPTION (RECOMPILE)`)).recordset[0].n;
     const temas = (await (await pedir()).query(`SELECT DISTINCT h.tema FROM ${porFicha ? origen : 'apih.v_bitacora_resumen h WITH (NOEXPAND)'} ${donde([...alcance, "h.tema <> N''"])} OPTION (RECOMPILE)`)).recordset;
     return { filas: filas.map((x: any) => ({ ...x, inPres: !!x.inPres })), total: Number(total), temas: temas.map((x: any) => x.tema).sort() };
+  }
+  async riesgosPagina(c: ConsultaRiesgos): Promise<PaginaRiesgos> {
+    const bin = 'COLLATE Latin1_General_BIN2';
+    const porFicha = !!c.alcance.proyectos;
+    const enAlcance = (sel: string) => `EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE ${sel})`;
+    const alcance = c.alcance.todo || porFicha ? [] : [`(h.comun = 1 OR ${enAlcance(`s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))`)})`];
+    // filtros de la iniciativa: una sin iniciativa pasa los de área y tipo
+    const universo = [...alcance, 'h.sb = 0'];
+    if (c.area) universo.push(`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`);
+    if (c.tipo) universo.push(`(h.libre = 1 OR h.es_prop = ${c.tipo === 'prop' ? 1 : 0})`);
+    const delUniverso = [...universo];
+    if (c.persona) universo.push("h.id IN (SELECT id FROM apih.riesgos WHERE dueno = @persona UNION ALL SELECT x.id FROM apih.iniciativas y JOIN apih.riesgos x ON x.ini = y.id AND x.dueno = N'' WHERE y.lider = @persona)");
+
+    // umbral propio de quien lidera: solo para las iniciativas afectadas
+    const um: { ini: string; u: number }[] = c.propios.length ? (await (await this.req()).input('l', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
+      .query(`SELECT i.id AS ini, o.u FROM apih.iniciativas i JOIN OPENJSON(@l) WITH (lider nvarchar(200), u int) o ON LOWER(TRIM(i.lider)) ${bin} = o.lider ${bin}`)).recordset : [];
+    const unir = um.length ? `LEFT JOIN OPENJSON(@um) WITH (ini nvarchar(100), u int) o ON o.ini ${bin} = h.ini` : '';
+    const u = um.length ? 'ISNULL(o.u, @org)' : '@org';
+    const e = '(h.prob * h.imp)';
+    const NIVEL: Record<string, string> = { 'Crítico': `${e} >= ${u}`, Alto: `${e} < ${u} AND ${e} >= 10`, Medio: `${e} < ${u} AND ${e} < 10 AND ${e} >= 5`, Bajo: `${e} < ${u} AND ${e} < 5` };
+
+    const tabla = [...universo];
+    if (c.abiertos) tabla.push('h.cerrado = 0');
+    if (c.ini) tabla.push('h.ini = @ini');
+    if (c.estado) tabla.push('h.estado = @estado');
+    if (c.cat) tabla.push('h.cat = @cat');
+    if (c.dueno) tabla.push('h.dueno = @dueno');
+    if (c.nivel) tabla.push(NIVEL[c.nivel] ?? '1 = 0');
+    if (c.prob || c.imp) tabla.push('h.prob = @prob AND h.imp = @imp', 'h.clave >= @k1 AND h.clave < @k2');   // el tramo de la clave permite ir directo a la celda
+    const busca = terminos(c.q), deTitulo: string[] = [];
+    for (const [k, t] of busca.entries()) {
+      const inis = (await (await this.req()).input('p', sql.NVarChar(61), t + '%').query('SELECT i.id FROM apih.iniciativas i WHERE EXISTS (SELECT 1 FROM apih.palabras(i.titulo) t WHERE t.palabra LIKE @p)')).recordset.map((x: any) => x.id);
+      deTitulo.push(JSON.stringify(inis));
+      const propias = `SELECT w.id FROM apih.riesgos_palabras w WHERE w.palabra LIKE @q${k}`;
+      tabla.push(inis.length ? `h.id IN (${propias} UNION ALL SELECT b.id FROM apih.riesgos b WHERE b.ini IN (SELECT value ${bin} FROM OPENJSON(@i${k})))` : `h.id IN (${propias})`);
+    }
+    const donde = (l: string[]) => (l.length ? 'WHERE ' + l.join(' AND ') : '');
+    const kc = 200000 - c.prob * c.imp;
+    const pedir = async (): Promise<sql.Request> => busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%').input(`i${k}`, sql.NVarChar(sql.MAX), deTitulo[k]), await this.req())
+      .input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('um', sql.NVarChar(sql.MAX), JSON.stringify(um)).input('org', sql.Int, c.umbral)
+      .input('area', sql.NVarChar(200), c.area).input('persona', sql.NVarChar(200), c.persona).input('ini', sql.NVarChar(100), c.ini).input('estado', sql.NVarChar(40), c.estado).input('cat', sql.NVarChar(100), c.cat).input('dueno', sql.NVarChar(200), c.dueno)
+      .input('prob', sql.Int, c.prob).input('imp', sql.Int, c.imp).input('k1', sql.NVarChar(20), `${kc}|`).input('k2', sql.NVarChar(20), `${kc}}`)
+      .input('cur', sql.NVarChar(120), c.cursor).input('n', sql.Int, c.limite + 1);
+    const fichas = `(SELECT N'' COLLATE Latin1_General_BIN2 AS f UNION SELECT value ${bin} FROM OPENJSON(@proy)) p`;
+    const unaFicha = 'apih.riesgos h WITH (FORCESEEK, INDEX(ix_riesgos_ficha))';
+    const origen = porFicha ? `${fichas} JOIN ${unaFicha} ON h.ficha = p.f` : 'apih.riesgos h';
+    const q = async (s: string): Promise<any[]> => (await (await pedir()).query(s)).recordset;
+
+    const cols = `h.id, h.ini, h.descripcion AS [desc], h.cat, h.prob, h.imp, ${u} AS u, h.mit, h.dueno, h.estado, h.clave, (SELECT i.titulo FROM apih.iniciativas i WHERE i.id = h.ini) AS iniTitulo`;
+    const pag = c.cursor ? [...tabla, 'h.clave > @cur'] : tabla;
+    const filas = await q(porFicha
+      ? `SELECT TOP (@n) x.* FROM ${fichas} CROSS APPLY (SELECT TOP (@n) ${cols} FROM ${unaFicha} ${unir} ${donde(['h.ficha = p.f', ...pag])} ORDER BY h.clave) x ORDER BY x.clave OPTION (RECOMPILE)`
+      : `SELECT TOP (@n) ${cols} FROM apih.riesgos h ${unir} ${donde(pag)} ORDER BY h.clave OPTION (RECOMPILE)`);
+
+    // grupos para matriz y totales: desde los conteos mantenidos, corrigiendo las iniciativas con umbral propio
+    const g = 'h.estado, h.cat, h.prob, h.imp';
+    const resumen = !porFicha && !c.persona;
+    let grupos: any[];
+    if (resumen) {
+      grupos = await q(`SELECT ${g}, @org AS u, SUM(h.n) AS n FROM apih.v_riesgos_resumen h WITH (NOEXPAND) ${donde(universo)} GROUP BY ${g} OPTION (RECOMPILE)`);
+      if (um.length) {
+        const aparte = await q(`SELECT ${g}, o.u, COUNT_BIG(*) AS n FROM OPENJSON(@um) WITH (ini nvarchar(100), u int) o JOIN apih.riesgos h ON h.ini = o.ini ${bin} ${donde(universo)} GROUP BY ${g}, o.u OPTION (RECOMPILE)`);
+        grupos = [...grupos, ...aparte, ...aparte.map(x => ({ ...x, u: c.umbral, n: -Number(x.n) }))];
+      }
+    } else grupos = await q(`SELECT ${g}, ${u} AS u, COUNT_BIG(*) AS n FROM ${origen} ${unir} ${donde(universo)} GROUP BY ${g}${um.length ? ', o.u' : ''} OPTION (RECOMPILE)`);
+
+    // el total de la tabla sale de los grupos salvo que haya filtros que no están en ellos
+    let total: number | null = null;
+    if (busca.length) total = Number((await q(`SELECT COUNT_BIG(*) AS n FROM (SELECT TOP (${TOPE_BUSQUEDA + 1}) 1 AS x FROM ${origen} ${unir} ${donde(tabla)}) y OPTION (RECOMPILE)`))[0].n);
+    else if (c.ini || c.dueno) total = Number((await q(`SELECT COUNT_BIG(*) AS n FROM ${origen} ${unir} ${donde(tabla)} OPTION (RECOMPILE)`))[0].n);
+
+    const porIni = await q(`SELECT TOP (6) h.ini, (SELECT i.titulo FROM apih.iniciativas i WHERE i.id = h.ini) AS titulo, SUM(h.v) AS v FROM ${resumen
+      ? `apih.v_riesgos_ini h WITH (NOEXPAND) ${donde([...universo, "h.ini <> N''"])}`
+      : `(SELECT h.ini, h.prob * h.imp AS v FROM ${origen} ${donde([...universo, 'h.cerrado = 0', "h.ini <> N''"])}) h`} GROUP BY h.ini ORDER BY SUM(h.v) DESC, h.ini OPTION (RECOMPILE)`);
+    const duenos = await q(`SELECT DISTINCT h.dueno FROM ${porFicha ? origen : 'apih.v_riesgos_duenos h WITH (NOEXPAND)'} ${donde([...alcance, "h.dueno <> N''"])} OPTION (RECOMPILE)`);
+    return { filas, total, grupos: grupos.map(x => ({ estado: x.estado, cat: x.cat, prob: x.prob, imp: x.imp, u: x.u, n: Number(x.n) })), porIni: porIni.map(x => ({ ini: x.ini, titulo: x.titulo, v: Number(x.v) })), duenos: duenos.map(x => x.dueno).sort() };
   }
   async ping(): Promise<boolean> { try { await (await this.conectar()).request().query('SELECT 1 AS ok'); return true; } catch { return false; } }
 
