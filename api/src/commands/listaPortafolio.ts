@@ -8,11 +8,11 @@ import { LIMITE_DEF, LIMITE_MAX } from './listas.js';
 import { CATALOGO, MONEDAS, esPropuesta, estaHecha } from '../domain/resumen.js';
 import { sinMontos } from '../domain/registros.js';
 import { alcance } from './listas.js';
-import type { PaginaPortafolio } from '../store/types.js';
+import type { PaginaPortafolio, Tolerancia } from '../store/types.js';
 import type { Ctx } from '../domain/ctx.js';
 import { cmdLectura } from './tipos.js';
 
-type Fila = { id: string; registro: Obj; calc: { avance: number; desv: number }; hitos: { listos: number; total: number; proximo: Obj | null }; prop: boolean; afase: number };
+type Fila = { id: string; registro: Obj; calc: { avance: number; desv: number }; atrasado: boolean; hitos: { listos: number; total: number; proximo: Obj | null }; prop: boolean; afase: number };
 type Valor = string | number;
 /** Órdenes de la tabla. Los de catálogo (fase, estado, RAG, prioridad) usan el orden del catálogo, no el alfabético. */
 const ORDEN: Record<string, (x: Fila, cat: (k: string, v: string | null) => number) => Valor> = {
@@ -33,14 +33,14 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const limite = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE_DEF) || LIMITE_DEF)));
-  const nada: Obj = { filas: [], cursor: null, total: 0, universo: { proyectos: 0, propuestas: 0, responsables: [] }, totales: { presupuesto: {}, gastado: {} } };
+  const nada: Obj = { filas: [], cursor: null, total: 0, universo: { proyectos: 0, propuestas: 0, responsables: [] }, totales: { presupuesto: {}, gastado: {}, beneficio: {}, avance: 0, atrasados: 0 } };
   if ((await ctx.rol()) === null) return nada;
   const clave = Object.hasOwn(ORDEN, s('orden')) ? s('orden') : 'id', dir = Number(f.dir) === -1 ? -1 : 1;
   const cur = typeof a.p_cursor === 'string' && a.p_cursor ? lee(a.p_cursor) : null;
   const indexada = referencia ? undefined : ctx.uow.backend.portafolioPagina?.bind(ctx.uow.backend);
   if (indexada) {
     const r = await indexada({ ...(await alcance(ctx)), veMontos: await ctx.veMontos(), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
-      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, orden: clave, dir, hoy: await ctx.hoy(), cursor: cur, limite });
+      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, orden: clave, dir, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
     if (r) return respuesta(ctx, r, limite);
   }
   const calc = (await calculosBase(ctx)).ini as Record<string, Obj>;
@@ -51,7 +51,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
     const pendientes = hs.filter(h => T(h, 'completado') !== 'true' && T(h, 'fecha')).sort((x, y) => (String(x.fecha) < String(y.fecha) ? -1 : String(x.fecha) > String(y.fecha) ? 1 : String(x.id) < String(y.id) ? -1 : 1));
     const actual = (isArr(c.ventanas) ? (c.ventanas as Obj[]) : []).find(v => v.fase === T(r.j, 'fase'));
     const p = pendientes[0];
-    return { id: r.id, registro: r.j, calc: { avance: Number(c.avance) || 0, desv: Number(c.desv) || 0 }, prop: esPropuesta(r.lista, r.j),
+    return { id: r.id, registro: r.j, calc: { avance: Number(c.avance) || 0, desv: Number(c.desv) || 0 }, atrasado: c.atrasado === true, prop: esPropuesta(r.lista, r.j),
       afase: actual?.unidades ? Number(actual.avance) : Math.round(Number(c.avance) || 0),
       hitos: { listos: hs.filter(h => T(h, 'completado') === 'true').length, total: hs.length, proximo: p ? { id: p.id, nombre: p.nombre ?? '', fecha: p.fecha } : null } };
   });
@@ -79,8 +79,24 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
     total: filtradas.length,
     universo: { proyectos: universo.filter(x => !x.prop).length, propuestas: universo.filter(x => x.prop).length,
       responsables: [...new Set(universo.map(x => T(x.registro, 'lider') ?? ''))].filter(Boolean).sort() },
-    totales: { presupuesto: suma(filtradas, 'presupuesto'), gastado: suma(filtradas.filter(x => !x.prop), 'gastado') },
+    totales: {
+      presupuesto: suma(filtradas, 'presupuesto'), gastado: suma(filtradas.filter(x => !x.prop), 'gastado'), beneficio: suma(filtradas, 'beneficio'),
+      avance: promedio(filtradas.filter(x => !x.prop).map(x => x.calc.avance)), atrasados: filtradas.filter(x => !x.prop && x.atrasado).length,
+    },
   };
+}
+
+const promedio = (v: number[]): number => (v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 100) / 100 : 0);
+
+/** La tolerancia de atraso rige por quien lidera, salvo que la organización la haya fijado (misma regla que ctx.umbral) */
+async function tolerancias(ctx: Ctx): Promise<Tolerancia> {
+  const org = await ctx.cfgNum('tolDesv'), lideres: Record<string, number> = {};
+  for (const p of await ctx.uow.perfiles()) {
+    const nombre = p.nombre?.trim().toLowerCase();
+    if (!nombre || Object.hasOwn(lideres, nombre)) continue;
+    lideres[nombre] = await ctx.umbral({ lider: p.nombre }, 'tolDesv');
+  }
+  return { org, lideres };
 }
 
 /** La misma forma de respuesta desde la lectura indexada */

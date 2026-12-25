@@ -29,6 +29,15 @@ describe('apih_lista_portafolio', () => {
     expect(r.totales.presupuesto).toEqual({ CLP: 100, USD: 50 });
     expect(r.universo).toEqual({ proyectos: 3, propuestas: 1, responsables: ['Ada Admin', 'Omar Op'] });
   });
+  it('entrega el pie de la tabla: beneficio, avance promedio de proyectos y atrasados según la tolerancia', async () => {
+    const r = await pedir(ADMIN), base: any = await m.como(ADMIN, ctx => calculosBase(ctx));
+    const prj = ['PRJ-001', 'PRJ-002', 'PRJ-003'];
+    expect(r.totales.atrasados).toBe(prj.filter(i => base.ini[i].atrasado).length);
+    expect(r.totales.atrasados).toBe(1);
+    expect(r.totales.avance).toBeCloseTo(prj.reduce((s, i) => s + base.ini[i].avance, 0) / 3, 2);
+    expect(r.totales.beneficio).toEqual({});
+    expect((await pedir(ADMIN, { tipo: 'prop' })).totales).toMatchObject({ avance: 0, atrasados: 0 });
+  });
   it('ordena por cifras calculadas y pagina sin repetir ni saltar, en ambos sentidos', async () => {
     for (const orden of ['desv', 'avance', 'afase', 'hitosn', 'fase', 'rag', 'titulo']) for (const dir of [1, -1]) {
       const entero = ids(await pedir(ADMIN, { orden, dir })), por1: string[] = [];

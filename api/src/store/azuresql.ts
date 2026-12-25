@@ -150,12 +150,20 @@ export class AzureSqlBackend implements Backend {
       ORDER BY e.v ${sentido}, e.id OPTION (RECOMPILE)`)).recordset;
     const tipos = (await (await pedir()).query(`SELECT r.es_prop AS p, COUNT_BIG(*) AS n ${desde}${universo.join(' AND ')} GROUP BY r.es_prop OPTION (RECOMPILE)`)).recordset;
     const responsables = (await (await pedir()).query(`SELECT DISTINCT r.lider AS l ${desde}${[...universo, "r.lider <> N''"].join(' AND ')} ORDER BY r.lider OPTION (RECOMPILE)`)).recordset.map((x: any) => x.l as string);
-    const sumas = (await (await pedir()).query(`SELECT r.moneda, COUNT_BIG(*) AS n, SUM(r.presupuesto) AS p, SUM(CASE WHEN r.es_prop = 0 THEN r.gastado ELSE 0 END) AS g ${desde}${tabla.join(' AND ')} GROUP BY r.moneda OPTION (RECOMPILE)`)).recordset;
-    const por = (k: 'p' | 'g'): Record<string, number> => Object.fromEntries(c.veMontos ? sumas.filter((x: any) => x[k]).map((x: any) => [x.moneda, Number(x[k])]) : []);
+    const sumas = (await (await pedir()).query(`SELECT r.moneda, COUNT_BIG(*) AS n, SUM(r.presupuesto) AS p, SUM(CASE WHEN r.es_prop = 0 THEN r.gastado ELSE 0 END) AS g,
+      SUM(r.beneficio) AS b, SUM(CASE WHEN r.es_prop = 0 THEN 1 ELSE 0 END) AS np, SUM(CASE WHEN r.es_prop = 0 THEN r.avance ELSE 0 END) AS av ${desde}${tabla.join(' AND ')} GROUP BY r.moneda OPTION (RECOMPILE)`)).recordset;
+    // atrasados: la desviación depende del día y la tolerancia de quien lidera
+    const atrasados = (await (await pedir()).input('org', sql.Float, c.tolerancia.org).input('tol', sql.NVarChar(sql.MAX), JSON.stringify(c.tolerancia.lideres)).query(
+      `SELECT COUNT_BIG(*) AS n ${desde.replace(/WHERE $/, "LEFT JOIN OPENJSON(@tol) t ON t.[key] COLLATE DATABASE_DEFAULT = LOWER(LTRIM(RTRIM(r.lider))) COLLATE DATABASE_DEFAULT WHERE ")}${[...tabla, 'r.es_prop = 0', 'r.cuenta_atraso = 1', `${desv} > ISNULL(CAST(t.value AS float), @org)`].join(' AND ')} OPTION (RECOMPILE)`)).recordset[0].n;
+    const n = (k: 'np' | 'av'): number => sumas.reduce((s: number, x: any) => s + Number(x[k]), 0);
+    const por = (k: 'p' | 'g' | 'b'): Record<string, number> => Object.fromEntries(c.veMontos ? sumas.filter((x: any) => x[k]).map((x: any) => [x.moneda, Number(x[k])]) : []);
     const deTipo = (p: boolean): number => Number(tipos.find((x: any) => !!x.p === p)?.n ?? 0);
     return {
       filas, total: sumas.reduce((s: number, x: any) => s + Number(x.n), 0),
-      universo: { proyectos: deTipo(false), propuestas: deTipo(true), responsables }, totales: { presupuesto: por('p'), gastado: por('g') },
+      universo: { proyectos: deTipo(false), propuestas: deTipo(true), responsables }, totales: {
+        presupuesto: por('p'), gastado: por('g'), beneficio: por('b'),
+        avance: n('np') ? Math.round(n('av') / n('np') * 100) / 100 : 0, atrasados: Number(atrasados),
+      },
     };
   }
 
