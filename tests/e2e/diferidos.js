@@ -14,7 +14,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     await sembrarSt(); await cmdServidor('apih_comentar', { p_ini: 'PRJ-950', p_tema: null, p_texto: 'nota para la bitácora' });
   });
   // hitos por tramos
-  r.tramo = await p.evaluate(() => { UI.view = 'hitos'; render(); const n = () => document.querySelectorAll('#main tbody tr[data-t="hito"]').length, a = n(); Acts.hmore(); return a === 100 && n() === 130; });
+  r.tramo = await p.evaluate(() => { if (DataService.svc.paginas) return true;   // con lectura por página, los tramos los prueba paginas.js
+    UI.view = 'hitos'; render(); const n = () => document.querySelectorAll('#main tbody tr[data-t="hito"]').length, a = n(); Acts.hmore(); return a === 100 && n() === 130; });
   // sin el puente de pruebas, el generador se pide aparte y la pantalla de presentaciones espera a que llegue
   const q = await c.newPage(); q.on('pageerror', e => errs.push(e.message));
   let soltar; const freno = new Promise(ok => soltar = ok);
