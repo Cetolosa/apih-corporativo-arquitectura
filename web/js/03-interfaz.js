@@ -266,7 +266,7 @@ function pedirSuelto(sel) {
   const k = sel.t + ':' + sel.id, datos = St, p = pedidos.get(k);
   if (p && p.datos === datos) return p.pidiendo;   // ya pedido sobre estos datos (si no vino, no existe o no es visible)
   const estado = { datos, pidiendo: true }; pedidos.set(k, estado);
-  svc.rpc('apih_lista_registros', { p_filtros: { listas: [c[0]], ids: [sel.id] }, p_cursor: null, p_limite: 1 }).then(r => {
+  svc.porCodigo([c[0]], [sel.id]).then(r => {
     const x = r.filas[0]; estado.pidiendo = false;
     if (x && St === datos && !St[c[1]].some(y => y.id === x.id)) { St[c[1]].push(Object.assign({ id: x.id }, x.registro)); PERM.edit.set(x.id, x.puedeEditar); }
   }).catch(e => { estado.pidiendo = false; pedidos.delete(k); toast(e.detalle || e.message, 'err'); }).finally(() => render());
