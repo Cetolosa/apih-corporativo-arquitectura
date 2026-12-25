@@ -51,11 +51,15 @@ BEGIN
   INSERT INTO apih.resumen_palabras (palabra, id) SELECT w.palabra, i.id FROM inserted i CROSS APPLY apih.palabras(i.texto) w;
 END
 GO
-CREATE OR ALTER TRIGGER apih.tr_iniciativas_resumen ON apih.iniciativas AFTER INSERT, DELETE AS
+-- se marca desde el registro, no desde apih.iniciativas: esa copia solo cambia si cambian sus columnas, y el resumen depende de más campos
+CREATE OR ALTER TRIGGER apih.tr_registros_resumen ON apih.registros AFTER INSERT, UPDATE, DELETE AS
 BEGIN
   SET NOCOUNT ON;
   INSERT INTO apih.resumen_pendiente (id)
-  SELECT x.id FROM (SELECT id FROM inserted UNION SELECT id FROM deleted) x WHERE NOT EXISTS (SELECT 1 FROM apih.resumen_pendiente p WHERE p.id = x.id);
+  SELECT x.id FROM (
+    SELECT id COLLATE Latin1_General_BIN2 AS id FROM inserted WHERE lista IN (N'APIH_Proyectos', N'APIH_Propuestas')
+    UNION SELECT id COLLATE Latin1_General_BIN2 FROM deleted WHERE lista IN (N'APIH_Proyectos', N'APIH_Propuestas')) x
+  WHERE NOT EXISTS (SELECT 1 FROM apih.resumen_pendiente p WHERE p.id = x.id);
 END
 GO
 CREATE OR ALTER TRIGGER apih.tr_hitos_resumen_ini ON apih.hitos AFTER INSERT, DELETE AS

@@ -105,6 +105,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await como(null, c => borrarFila(c, 'APIH_Hitos', 'v10-p1'), true);
     await poner('APIH_Proyectos', 'V10-P2', { titulo: 'Zeta', area: 'V10A', tipo: 'Proyecto', estado: 'Pausado', lider: 'Ada Admin' });
     await comparar([ADM, ED], [{}, { orden: 'desv', dir: -1 }, { orden: 'hitosn' }, { orden: 'afase', dir: -1 }, { q: 'zeta' }]);
+    // cambia solo campos que no están en apih.iniciativas
+    await poner('APIH_Proyectos', 'V10-P2', { titulo: 'Zeta', area: 'V10A', tipo: 'Proyecto', estado: 'Pausado', lider: 'Ada Admin', presupuesto: 900, avanceManual: 30, rag: 'Rojo' });
+    await comparar([ADM], [{}, { orden: 'presupuesto', dir: -1 }, { orden: 'avance' }]);
     expect(await indexada()).not.toBeNull();
   }, 600_000);
 
