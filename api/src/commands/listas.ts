@@ -112,7 +112,7 @@ export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promi
 }
 
 /** Umbral crítico de la organización y los propios de quienes lideran (misma regla que Ctx.umbral, sin consultar una vez por persona) */
-async function umbrales(ctx: Ctx): Promise<{ umbral: number; propios: { lider: string; u: number }[] }> {
+export async function umbrales(ctx: Ctx): Promise<{ umbral: number; propios: { lider: string; u: number }[] }> {
   const umbral = await ctx.cfgNum('umbralCritico'), fijo = T(objOf((await ctx.cfg()).fijos), 'umbralCritico') ?? '';
   if (!['', '0', 'false'].includes(fijo)) return { umbral, propios: [] };
   const cfg = new Map((await ctx.uow.rows('APIH_Config')).map(r => [r.id, jd(r)]));

@@ -78,3 +78,7 @@ La barra superior la responde el servidor con las lecturas de portafolio, riesgo
 ## Presentaciones
 
 Una presentación admite hasta 200 iniciativas; sobre ese tope no se arma ni se exporta y pide filtrar por área o elegir proyectos. Las copias guardadas no cambian.
+
+## `apih_contadores` (contadores del menú)
+
+`p_filtros {area, persona}` → `{propuestas, riesgos, hitos, compromisos, cambios, decisiones}` sobre lo que la persona ve, con las reglas que hoy aplica la pantalla (igualdad probada de extremo a extremo). Cálculo de referencia que recorre las listas: falta la consulta indexada y que el menú lo use.

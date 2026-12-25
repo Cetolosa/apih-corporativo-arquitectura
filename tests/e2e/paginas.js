@@ -2,7 +2,7 @@
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
 (async () => {
-  const b = await chromium.launch(launchOpts), p = await b.newPage({ viewport: { width: 1280, height: 900 } }); const errs = []; p.on('pageerror', e => errs.push(e.message));
+  const b = await chromium.launch(launchOpts), p = await b.newPage({ viewport: { width: 1280, height: 900 } }); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (/:(propuestas|riesgos|hitos|compromisos|cambios|decisiones):/.test(m.text())) errs.push(m.text()); });
   await p.addInitScript(() => localStorage.setItem('apih_tour22', '1'));
   const pide = []; p.on('request', r => { const m = r.url().match(/comandos\/(apih_lista_\w+)/); if (m) pide.push({ c: m[1], f: (r.postDataJSON() || {}).p_filtros || {} }); });
   await p.goto(URL); await p.waitForTimeout(1500);
@@ -149,6 +149,27 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     r.topeNoExporta = await p.waitForFunction(() => document.body.textContent.includes('hasta 200 iniciativas'), null, { timeout: 5000 }).then(() => true, () => false);
     await p.evaluate(() => { St.ini = St.ini.filter(x => !x.id.startsWith('PRJ-T')); go('presentaciones'); });
     r.topeBajoArma = await p.waitForSelector('#deckstage', { timeout: 20000 }).then(() => true, () => false);
+    // contadores del menú: el servidor entrega lo mismo que hoy calcula la pantalla, sin filtro, por área y por persona
+    await p.evaluate(async () => {
+      await DataService.svc.rpc('apih_guardar_compromiso', { p_datos: { texto: 'Vencido', resp: miUsuario(), de: miUsuario(), limite: addD(hoy(), -3) } });
+      const ini = St.ini.find(x => x.titulo === 'Paginada').id;
+      await DataService.svc.rpc('apih_guardar_riesgo', { p_datos: { ini, desc: 'Crítico', cat: 'Proveedor', prob: 5, imp: 5, dueno: miUsuario(), estado: 'Abierto', mit: 'Plan de prueba' } });
+      await DataService.svc.rpc('apih_guardar_hito', { p_datos: { ini, nombre: 'Atrasado', fecha: addD(hoy(), -10) } });
+      await DataService.svc.rpc('apih_guardar_decision', { p_datos: { ini, titulo: 'Pendiente de contar', tipo: 'Acelerar', solicita: miUsuario(), limite: addD(hoy(), 5) } });
+      await DataService.refresh(false, true);
+    });
+    await p.waitForTimeout(1500);
+    r.contadores = await p.evaluate(async () => {
+      const malos = [], antes = [St.cfg.areaGlobal, FL.resp];
+      for (const [area, persona] of [['Todas', ''], ['BISE', ''], ['Todas', miUsuario()], ['Todas', 'Nadie']]) {
+        St.cfg.areaGlobal = area; FL.resp = persona; ppInval();
+        const s = await DataService.svc.rpc('apih_contadores', { p_filtros: { area, persona } });
+        for (const k of Object.keys(s)) if (s[k] !== navBadge(k)) malos.push([area, persona, k, s[k], navBadge(k)].join(':'));
+      }
+      St.cfg.areaGlobal = antes[0]; FL.resp = antes[1]; ppInval();
+      const base = await DataService.svc.rpc('apih_contadores', { p_filtros: {} });
+      return malos.length ? malos.join(' ') : [base.riesgos, base.compromisos, base.hitos, base.decisiones].every(n => n > 0) || JSON.stringify(base);
+    });
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
@@ -157,6 +178,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   const v = await p.evaluate(() => document.querySelector('#dl-hitos option[data-id]').value);
   await p.fill('input[data-key="iniq-hitos"]', v); await p.waitForTimeout(600);
   r.filtroIni = pide.some(x => x.c === 'apih_lista_iniciativas') && pide.filter(x => x.c === 'apih_lista_hitos').at(-1).f.ini === ini;
+  if (r.contadores !== true) errs.push('contadores ' + r.contadores), r.contadores = false;
   const ok = !errs.length && Object.values(r).every(Boolean);
-  console.log(ok ? 'OK paginas' : 'FALLA paginas ' + JSON.stringify(r) + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
+  console.log(ok ? 'OK paginas' : 'FALLA paginas ' + Object.keys(r).filter(k => !r[k]).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA paginas ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });
