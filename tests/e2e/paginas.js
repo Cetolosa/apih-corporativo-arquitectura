@@ -142,6 +142,13 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     r.busquedaTitulo = r.busquedaTitulo && await busca('pagin', `[data-t="ini"][data-id="${g.ini}"]`);
     await p.click(`#gsres [data-t="ini"][data-id="${g.ini}"]`);
     r.busquedaAbre = await p.waitForFunction(() => document.querySelector('#panel h3')?.textContent.includes('Paginada'), null, { timeout: 10000 }).then(() => true, () => false);
+    // presentaciones: sobre 200 iniciativas no se arma y se avisa
+    await p.evaluate(() => { const b = St.ini.find(x => x.tipo === 'Proyecto'); for (let k = 0; k < 201; k++) St.ini.push({ ...b, id: 'PRJ-T' + k, inPres: true, estado: 'En curso' }); go('presentaciones'); });
+    r.topeAvisa = await p.waitForSelector('[data-tope]', { timeout: 20000 }).then(() => true, () => false);
+    await p.evaluate(() => Acts.presdl());
+    r.topeNoExporta = await p.waitForFunction(() => document.body.textContent.includes('hasta 200 iniciativas'), null, { timeout: 5000 }).then(() => true, () => false);
+    await p.evaluate(() => { St.ini = St.ini.filter(x => !x.id.startsWith('PRJ-T')); go('presentaciones'); });
+    r.topeBajoArma = await p.waitForSelector('#deckstage', { timeout: 20000 }).then(() => true, () => false);
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
