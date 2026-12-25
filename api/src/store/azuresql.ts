@@ -3,6 +3,7 @@
    a lo más 2 reintentos cortos (250 ms y 750 ms) de la transacción completa; los errores de negocio nunca se reintentan. */
 import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
 import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, ConsultaBitacora, PaginaBitacora, Meta, Perfil, Row, SesionComo } from './types.js';
 
@@ -153,12 +154,19 @@ export class AzureSqlBackend implements Backend {
     if (c.area) filtros.push(`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`);
     if (c.ini) filtros.push(c.ini === '__gen' ? "h.ini = N''" : 'h.ini = @ini');
     if (c.tema) filtros.push('h.tema = @tema');
-    // quien no ve montos solo busca en el texto sin ellos
-    if (c.q) filtros.push(`CHARINDEX(@q, LOWER(CONCAT(${c.veMontos ? 'h.texto' : 'h.texto_pub'}, h.autor, h.tema COLLATE DATABASE_DEFAULT, ISNULL((SELECT i.titulo FROM apih.iniciativas i WHERE i.id = h.ini), N'—'))) ${bin}) > 0`);
+    // cada palabra escrita debe iniciar alguna palabra de la entrada o del título de su iniciativa
+    const busca = terminos(c.q), deTitulo: string[] = [];
+    for (const [k, t] of busca.entries()) {
+      const inis = (await (await this.req()).input('p', sql.NVarChar(61), t + '%').query('SELECT i.id FROM apih.iniciativas i WHERE EXISTS (SELECT 1 FROM apih.palabras(i.titulo) t WHERE t.palabra LIKE @p)')).recordset.map((x: any) => x.id);
+      deTitulo.push(JSON.stringify(inis));
+      // quien no ve montos no encuentra las palabras que solo están en un monto
+      const enEntrada = `SELECT w.clave FROM apih.bitacora_palabras w WHERE w.palabra LIKE @q${k}${c.veMontos ? '' : ' AND w.solo_montos = 0'}`;
+      filtros.push(inis.length ? `h.clave IN (${enEntrada} UNION ALL SELECT b.clave FROM apih.bitacora b WHERE b.ini IN (SELECT value ${bin} FROM OPENJSON(@i${k})))` : `h.clave IN (${enEntrada})`);
+    }
     const donde = (l: string[]) => (l.length ? 'WHERE ' + l.join(' AND ') : '');
-    const pedir = async (): Promise<sql.Request> => (await this.req())
+    const pedir = async (): Promise<sql.Request> => busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%').input(`i${k}`, sql.NVarChar(sql.MAX), deTitulo[k]), await this.req())
       .input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('tipos', sql.NVarChar(sql.MAX), JSON.stringify(c.tipos))
-      .input('area', sql.NVarChar(200), c.area).input('ini', sql.NVarChar(100), c.ini).input('tema', sql.NVarChar(120), c.tema).input('q', sql.NVarChar(400), c.q)
+      .input('area', sql.NVarChar(200), c.area).input('ini', sql.NVarChar(100), c.ini).input('tema', sql.NVarChar(120), c.tema)
       .input('cur', sql.NVarChar(150), c.cursor).input('n', sql.Int, c.limite + 1);
     const cols = 'h.id, h.ini, h.tipo, h.tema, h.autor, h.ts, h.texto, h.meta, h.en_pres AS inPres, h.clave';
     const pag = c.cursor ? [...filtros, 'h.clave < @cur'] : filtros;
@@ -168,10 +176,13 @@ export class AzureSqlBackend implements Backend {
       ? `SELECT TOP (@n) x.* FROM ${fichas} CROSS APPLY (SELECT TOP (@n) ${cols} FROM ${unaFicha} ${donde(['h.ficha = p.f', ...pag])} ORDER BY h.clave DESC) x ORDER BY x.clave DESC OPTION (RECOMPILE)`
       : `SELECT TOP (@n) ${cols} FROM apih.bitacora h ${donde(pag)} ORDER BY h.clave DESC OPTION (RECOMPILE)`)).recordset;
     // totales y temas desde los conteos mantenidos cuando los filtros lo permiten
-    const resumen = !porFicha && !c.ini && !c.q;
+    const resumen = !porFicha && !c.ini && !busca.length;
     const deResumen = [...alcance, tipos, ...(c.tema ? ['h.tema = @tema'] : []), ...(c.area ? [`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`] : [])];
     const total = (await (await pedir()).query(resumen
       ? `SELECT ISNULL(SUM(h.n), 0) AS n FROM apih.v_bitacora_resumen h WITH (NOEXPAND) ${donde(deResumen)} OPTION (RECOMPILE)`
+      : busca.length
+      // al buscar no se cuenta más allá del tope: una palabra común no obliga a recorrer todas las coincidencias
+      ? `SELECT COUNT_BIG(*) AS n FROM (SELECT TOP (${TOPE_BUSQUEDA + 1}) 1 AS x FROM ${origen} ${donde(filtros)}) y OPTION (RECOMPILE)`
       : `SELECT COUNT_BIG(*) AS n FROM ${origen} ${donde(filtros)} OPTION (RECOMPILE)`)).recordset[0].n;
     const temas = (await (await pedir()).query(`SELECT DISTINCT h.tema FROM ${porFicha ? origen : 'apih.v_bitacora_resumen h WITH (NOEXPAND)'} ${donde([...alcance, "h.tema <> N''"])} OPTION (RECOMPILE)`)).recordset;
     return { filas: filas.map((x: any) => ({ ...x, inPres: !!x.inPres })), total: Number(total), temas: temas.map((x: any) => x.tema).sort() };
