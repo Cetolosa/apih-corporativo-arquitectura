@@ -344,10 +344,10 @@ Views.comite = {
     const c = comSel(); const list = St.comites.slice().sort(by('fecha', -1));
     const side = list.map(x => `<button class="com-i ${c && x.id === c.id ? 'on' : ''}" data-act="csel" data-id="${x.id}"><span class="dt"><b>${pD(x.fecha).getDate()}</b>${MES3[pD(x.fecha).getMonth()]}</span><span class="r-m"><b>${esc(x.nombre)}</b><small>${x.id} · ${x.estado}${x.estado === 'Programado' ? ' · ' + rel(x.fecha) : ''}</small></span><span class="sdot ${x.estado}"></span></button>`).join('');
     if (!c) return pageHead('Comité', 'Gobierno del portafolio') + empty('Aún no hay comités', 'users');
-    const dec = decisionesDe(c);
+    const dec = decisionesDe(c), ini = iniciativasDe(c, dec), nom = id => (ini(id) || {}).titulo || '—';
     const att = c.participantes.filter(p => p.asistio).length;
     const open = [...c.acciones, ...c.compromisos].filter(a => ['Abierta', 'Abierto'].includes(a.estado)).length;
-    const itemRow = (a, kind) => { const done = ['Cerrada', 'Cumplido'].includes(a.estado), over = !done && a.limite && a.limite < hoy(); return `<div class="trow ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} data-chg="ctoggle" data-c="${c.id}" data-k="${kind}" data-id="${a.id}" aria-label="Completar"><div class="r-m"><b class="${done ? 'strike' : ''}">${esc(a.texto)}</b><small>${esc(a.resp || 'Sin responsable')} · <span class="${over ? 'neg' : ''}">${fmtD(a.limite)}</span>${a.ini ? ' · ' + esc(nameOf(a.ini)) : ''}${a.cierre ? ' · ' + esc(a.cierre) : ''}</small></div><button class="icon-btn sm edit-only" data-act="cdel" data-c="${c.id}" data-k="${kind}" data-id="${a.id}" aria-label="Eliminar">${icon('trash', 13)}</button></div>`; };
+    const itemRow = (a, kind) => { const done = ['Cerrada', 'Cumplido'].includes(a.estado), over = !done && a.limite && a.limite < hoy(); return `<div class="trow ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} data-chg="ctoggle" data-c="${c.id}" data-k="${kind}" data-id="${a.id}" aria-label="Completar"><div class="r-m"><b class="${done ? 'strike' : ''}">${esc(a.texto)}</b><small>${esc(a.resp || 'Sin responsable')} · <span class="${over ? 'neg' : ''}">${fmtD(a.limite)}</span>${a.ini ? ' · ' + esc(nom(a.ini)) : ''}${a.cierre ? ' · ' + esc(a.cierre) : ''}</small></div><button class="icon-btn sm edit-only" data-act="cdel" data-c="${c.id}" data-k="${kind}" data-id="${a.id}" aria-label="Eliminar">${icon('trash', 13)}</button></div>`; };
     return pageHead('Comité de portafolio', 'Agenda, participantes, decisiones, acciones y compromisos de cada sesión.', `<span class="edit-only">${btn('Nuevo comité', 'new', { d: { t: 'com' }, ic: 'plus', cls: 'pri' })}</span>`) + `
     <div class="com-w"><aside class="com-l card"><header><h2>Sesiones</h2><small>${list.length}</small></header>${side}</aside>
     <section class="com-d"><div class="card com-h"><div><span class="pill soft e-${c.estado}">${c.estado}</span><h2>${esc(c.nombre)}</h2><p>${fmtDL(c.fecha)} · ${esc(c.hora)} · ${esc(c.lugar)}</p></div>
@@ -356,11 +356,11 @@ Views.comite = {
       ${c.resumen ? `<div class="card"><header><h2>Mensaje principal del ciclo</h2></header><p class="desc">${esc(c.resumen)}</p>${c.narrativa ? `<p class="desc mut" style="margin-top:6px">${esc(c.narrativa)}</p>` : ''}</div>` : ''}
       <div class="grid12">
       <section class="card c12"><header><h2>Participantes</h2><span class="edit-only"><button class="lnk" data-act="cpart" data-id="${c.id}">+ Agregar</button></span></header>${c.participantes.map((p, k) => `<label class="prt"><input type="checkbox" ${p.asistio ? 'checked' : ''} data-chg="catt" data-c="${c.id}" data-k="${k}" aria-label="Asistió">${avatar(p.n, 24)}<span class="r-m"><b>${esc(p.n)}</b><small>${esc(p.rol)}</small></span></label>`).join('')}</section>
-      ${temasSec(c, 'Propuestas a decidir', t => t.ini && esProp(byId(t.ini) || {}), 'prop')}
-      ${temasSec(c, 'Proyectos en seguimiento', t => t.ini && byId(t.ini) && !esProp(byId(t.ini)), 'prj')}
-      ${(() => { const o = c.temas.map((t, k) => [t, k]).filter(([t]) => !t.ini || !byId(t.ini)); return o.length ? `<section class="card c12"><header><h2>Otros temas</h2></header>${o.map(([t, k]) => temaRow(c, t, k)).join('')}</section>` : ''; })()}
+      ${temasSec(c, 'Propuestas a decidir', t => t.ini && esProp(ini(t.ini) || {}), 'prop', ini)}
+      ${temasSec(c, 'Proyectos en seguimiento', t => t.ini && ini(t.ini) && !esProp(ini(t.ini)), 'prj', ini)}
+      ${(() => { const o = c.temas.map((t, k) => [t, k]).filter(([t]) => !t.ini || !ini(t.ini)); return o.length ? `<section class="card c12"><header><h2>Otros temas</h2></header>${o.map(([t, k]) => temaRow(c, t, k, ini)).join('')}</section>` : ''; })()}
       ${c.estado === 'Programado' ? sugeridos(c) : ''}
-      <section class="card c12"><header><h2>Decisiones</h2><span class="edit-only"><button class="lnk" data-act="cdec" data-id="${c.id}">+ Registrar decisión</button></span></header>${dec.map(d => `<button class="row" data-act="sel" data-t="dec" data-id="${d.id}"><span class="dtype" style="background:${DEC_C[d.tipo]}">${icon(DEC_ICON[d.tipo], 14)}</span><span class="r-m"><b>${esc(d.titulo)}</b><small>${d.tipo} · ${d.ini ? esc(nameOf(d.ini)) : '—'}${d.resolucion ? ' · ' + esc(d.resolucion) : ''}</small></span><span class="pill soft">${d.estado}</span></button>`).join('') || '<p class="mut">Sin decisiones asociadas a esta sesión.</p>'}</section>
+      <section class="card c12"><header><h2>Decisiones</h2><span class="edit-only"><button class="lnk" data-act="cdec" data-id="${c.id}">+ Registrar decisión</button></span></header>${dec.map(d => `<button class="row" data-act="sel" data-t="dec" data-id="${d.id}"><span class="dtype" style="background:${DEC_C[d.tipo]}">${icon(DEC_ICON[d.tipo], 14)}</span><span class="r-m"><b>${esc(d.titulo)}</b><small>${d.tipo} · ${d.ini ? esc(nom(d.ini)) : '—'}${d.resolucion ? ' · ' + esc(d.resolucion) : ''}</small></span><span class="pill soft">${d.estado}</span></button>`).join('') || '<p class="mut">Sin decisiones asociadas a esta sesión.</p>'}</section>
       <section class="card c6"><header><h2>Acciones</h2><span class="edit-only"><button class="lnk" data-act="cacc" data-id="${c.id}" data-k="acciones">+ Agregar</button></span></header>${c.acciones.map(a => itemRow(a, 'acciones')).join('') || '<p class="mut">Sin acciones.</p>'}</section>
       <section class="card c6"><header><h2>Compromisos</h2><span class="edit-only"><button class="lnk" data-act="cacc" data-id="${c.id}" data-k="compromisos">+ Agregar</button></span></header>${c.compromisos.map(a => itemRow(a, 'compromisos')).join('') || '<p class="mut">Sin compromisos.</p>'}</section>
       </div></section></div>`;
@@ -376,10 +376,19 @@ function decisionesDe(c) {
   }
   return c.decisiones.map(id => local.get(id)).filter(Boolean);
 }
-const temaRow = (c, t, k) => `<div class="trow"><span class="rk">${k + 1}</span><div class="r-m"><b>${esc(t.t)}</b><small>${t.ini ? iniLink(t.ini) : ''}${t.notas ? ' · ' + esc(t.notas) : ''}</small></div><button class="icon-btn sm edit-only" data-act="cdel" data-c="${c.id}" data-k="tema" data-id="${k}" aria-label="Quitar">${icon('x', 13)}</button></div>`;
-function temasSec(c, titulo, fn, kind) {
+/* Iniciativas que cita la sesión (agenda, acciones, compromisos, decisiones): las que falten en el navegador se piden por código */
+function iniciativasDe(c, dec) {
+  const faltan = uniq([...c.temas, ...c.acciones, ...c.compromisos, ...dec].map(x => x.ini).filter(id => id && !byId(id))).sort().slice(0, 200), otras = new Map();
+  if (faltan.length && porPagina()) {
+    const p = pagina('comite:ini', 'apih_lista_registros', { listas: ['APIH_Proyectos', 'APIH_Propuestas'], ids: faltan });
+    for (const x of p.d ? p.d.filas : []) otras.set(x.id, Object.assign({ id: x.id }, x.registro));
+  }
+  return id => byId(id) || otras.get(id);
+}
+const temaRow = (c, t, k, ini) => `<div class="trow"><span class="rk">${k + 1}</span><div class="r-m"><b>${esc(t.t)}</b><small>${t.ini ? iniLink(t.ini, (ini(t.ini) || {}).titulo || '—') : ''}${t.notas ? ' · ' + esc(t.notas) : ''}</small></div><button class="icon-btn sm edit-only" data-act="cdel" data-c="${c.id}" data-k="tema" data-id="${k}" aria-label="Quitar">${icon('x', 13)}</button></div>`;
+function temasSec(c, titulo, fn, kind, ini) {
   const r = c.temas.map((t, k) => [t, k]).filter(([t]) => fn(t));
-  return `<section class="card c6"><header><h2>${titulo}</h2><span class="edit-only"><button class="lnk" data-act="carmar" data-id="${c.id}" data-kind="${kind}" title="Agrega como temas las decisiones pendientes y las propuestas o proyectos en evaluación">Armar agenda</button> · <button class="lnk" data-act="ctema" data-id="${c.id}" data-kind="${kind}">+ Agregar tema</button></span></header>${r.map(([t, k]) => temaRow(c, t, k)).join('') || '<p class="mut">Sin temas.</p>'}</section>`;
+  return `<section class="card c6"><header><h2>${titulo}</h2><span class="edit-only"><button class="lnk" data-act="carmar" data-id="${c.id}" data-kind="${kind}" title="Agrega como temas las decisiones pendientes y las propuestas o proyectos en evaluación">Armar agenda</button> · <button class="lnk" data-act="ctema" data-id="${c.id}" data-kind="${kind}">+ Agregar tema</button></span></header>${r.map(([t, k]) => temaRow(c, t, k, ini)).join('') || '<p class="mut">Sin temas.</p>'}</section>`;
 }
 function sugeridos(c) {
   const usados = new Set(c.temas.map(t => t.ini));
@@ -408,8 +417,8 @@ Acts.cacc = d => { const c = St.comites.find(x => x.id === d.id), k = d.k; openF
 Acts.cdec = d => { const c = St.comites.find(x => x.id === d.id); decForm(null); setTimeout(() => { const s = $('#f_comite'); if (s) s.value = c.id; }, 20); };
 Acts.cclose = d => { const c = St.comites.find(x => x.id === d.id); confirmBox(`¿Cerrar la sesión del <b>${fmtDL(c.fecha)}</b>? Quedará como <b>Realizada</b> y se registrará en la bitácora.`, () => (0, ENLACES.cmdServidor)('apih_comite_cerrar', { p_id: c.id }, 'Sesión cerrada'), 'Cerrar sesión'); };
 function actaTexto(c) {
-  const dec = c.decisiones.map(id => St.decisiones.find(d => d.id === id)).filter(Boolean);
-  return [`ACTA · ${c.nombre}`, `${fmtDL(c.fecha)} · ${c.hora} · ${c.lugar} · ${c.estado}`, '', 'PARTICIPANTES', ...c.participantes.map(p => `- ${p.n} (${p.rol})${c.estado === 'Realizado' ? (p.asistio ? ' ✔' : ' ✘') : ''}`), '', 'TEMAS', ...c.temas.map((t, k) => `${k + 1}. ${t.t}${t.ini ? ' [' + nameOf(t.ini) + ']' : ''}${t.notas ? ' — ' + t.notas : ''}`), '', 'DECISIONES', ...dec.map(d => `- [${d.tipo}] ${d.titulo} → ${d.estado}${d.resolucion ? ': ' + d.resolucion : ''}`), '', 'ACCIONES', ...c.acciones.map(a => `- ${a.texto} · ${a.resp} · ${fmtD(a.limite)} · ${a.estado}`), '', 'COMPROMISOS', ...c.compromisos.map(a => `- ${a.texto} · ${a.resp} · ${fmtD(a.limite)} · ${a.estado}`)].join('\n');
+  const dec = decisionesDe(c), ini = iniciativasDe(c, dec), nom = id => (ini(id) || {}).titulo || '—';
+  return [`ACTA · ${c.nombre}`, `${fmtDL(c.fecha)} · ${c.hora} · ${c.lugar} · ${c.estado}`, '', 'PARTICIPANTES', ...c.participantes.map(p => `- ${p.n} (${p.rol})${c.estado === 'Realizado' ? (p.asistio ? ' ✔' : ' ✘') : ''}`), '', 'TEMAS', ...c.temas.map((t, k) => `${k + 1}. ${t.t}${t.ini ? ' [' + nom(t.ini) + ']' : ''}${t.notas ? ' — ' + t.notas : ''}`), '', 'DECISIONES', ...dec.map(d => `- [${d.tipo}] ${d.titulo} → ${d.estado}${d.resolucion ? ': ' + d.resolucion : ''}`), '', 'ACCIONES', ...c.acciones.map(a => `- ${a.texto} · ${a.resp} · ${fmtD(a.limite)} · ${a.estado}`), '', 'COMPROMISOS', ...c.compromisos.map(a => `- ${a.texto} · ${a.resp} · ${fmtD(a.limite)} · ${a.estado}`)].join('\n');
 }
 Acts.cacta = d => { const c = St.comites.find(x => x.id === d.id); Modal.open({ title: 'Acta · ' + fmtD(c.fecha), wide: true, body: `<pre class="acta">${esc(actaTexto(c))}</pre>`, footer: `<button class="btn" data-act="mclose">Cerrar</button><button class="btn" data-act="actadl" data-id="${c.id}">${icon('down', 14)} Descargar .txt</button><button class="btn pri" data-act="actacp" data-id="${c.id}">${icon('copy', 14)} Copiar</button>` }); };
 Acts.actacp = d => copyText(actaTexto(St.comites.find(x => x.id === d.id)));

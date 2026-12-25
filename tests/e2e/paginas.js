@@ -106,8 +106,11 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     if (!r.comite) console.log('comite', JSON.stringify({ desdeServidor, completa }));
     console.log('sugerencias comité:', completa.length);
     // decisiones del acta que el navegador no tiene: llegan por código (se cita la creada más arriba en esta prueba)
-    const citada = await p.evaluate(() => { const d = St.decisiones.find(x => x.titulo === 'Decisión paginada'); St.comites.push({ id: 'COM-E2E2', nombre: 'Acta', fecha: hoy(), hora: '10:00', lugar: 'Sala', estado: 'Programado', participantes: [], temas: [], decisiones: [d.id], acciones: [], compromisos: [] }); F('comite', {}).sel = 'COM-E2E2'; St.decisiones = St.decisiones.filter(x => x !== d); go('comite'); render(); return d.id; });
+    const citada = await p.evaluate(() => { const d = St.decisiones.find(x => x.titulo === 'Decisión paginada'); St.comites.push({ id: 'COM-E2E2', nombre: 'Acta', fecha: hoy(), hora: '10:00', lugar: 'Sala', estado: 'Programado', participantes: [], temas: [], decisiones: [d.id], acciones: [], compromisos: [] }); F('comite', {}).sel = 'COM-E2E2'; St.decisiones = St.decisiones.filter(x => x !== d); St.comites.at(-1).temas = [{ t: 'Tema citado', ini: d.ini }]; St.ini = St.ini.filter(i => i.id !== d.ini); go('comite'); render(); return d.id; });
     r.actaPorCodigo = await p.waitForFunction(id => document.querySelector('[data-t="dec"][data-id="' + id + '"]')?.textContent.includes('Decisión paginada'), citada, { timeout: 10000 }).then(() => true, () => false);
+    // y la iniciativa que la agenda cita, con su título y en la sección que corresponde
+    r.agendaPorCodigo = await p.waitForFunction(() => [...document.querySelectorAll('.com-d .card')].some(x => /Proyectos en seguimiento/.test(x.textContent) && /Tema citado/.test(x.textContent) && x.querySelector('[data-t="ini"]')?.textContent === 'Paginada'), null, { timeout: 10000 }).then(() => true, () => false);
+    r.agendaPorCodigo = r.agendaPorCodigo && pide.some(x => x.c === 'apih_lista_registros' && x.f.listas.includes('APIH_Proyectos'));
     r.actaPorCodigo = r.actaPorCodigo && pide.some(x => x.c === 'apih_lista_registros' && x.f.ids.includes(citada));
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
