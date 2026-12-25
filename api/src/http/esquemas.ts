@@ -65,6 +65,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_lista_tablero: C('p_filtros p_cursor p_limite'),
   apih_lista_cronograma: C('p_filtros p_cursor p_limite'),
   apih_lista_roadmap: C('p_filtros p_cursor p_limite'),
+  apih_lista_calendario: C('p_filtros p_cursor p_limite'),
   apih_lista_bitacora: C('p_filtros p_cursor p_limite'),
   apih_lista_riesgos: C('p_filtros p_cursor p_limite'),
   apih_lista_decisiones: C('p_filtros p_cursor p_limite'),

@@ -43,6 +43,9 @@ Filtros: global `area`; `tipo`, `q`, `fases` (`all`, `live`, `act`, `pipe`), `gr
 ## `apih_lista_roadmap` (Roadmap)
 Filtros: global `area`; `tipo`, `q`, `hideDone`, `lane` (`area`, `lider`, `fase` o vacío), `desde` (primer día del primer trimestre visible). `filas`: entregas cuyo fin proyectado cae en los cuatro trimestres, por carril, fin y código; 100 por página. `carriles` (cantidad y presupuesto por moneda), `entregas` (por trimestre), `antes` y `despues` son de todo lo filtrado. El carril por categoría y el filtro por persona usan la carga completa (V023).
 
+## `apih_lista_calendario` (Calendario)
+Filtros: `desde`, `hasta` (la grilla, hasta 62 días), `listaDesde`, `listaHasta` (el detalle: el mes o un día), `tipos` (`Hito`, `Entrega`, `Vencimiento`), global `area`, `ini`. `dias`: por fecha, cantidad y los primeros 4 eventos; `filas`: el detalle por fecha, origen y código, 100 por página; `total` del detalle; `universo`: eventos de los tipos elegidos en cualquier fecha. Comités, ciclos y eventos propios los pone la pantalla. **Hoy es el cálculo de referencia (recorre todo lo visible) y ninguna pantalla lo usa.**
+
 ## `apih_lista_hitos`
 Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden: pendientes por fecha, luego completados. Devuelve además `semanas` (pendientes en las próximas 10).
 
