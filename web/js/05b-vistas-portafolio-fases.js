@@ -101,10 +101,19 @@ Views.portfolio = {
 };
 Chg.pcol = el => { const f = F('portfolio', {}); f.cols = PCOLS.map(c => c.k).filter(k => k === el.dataset.k ? el.checked : f.cols.includes(k)); render(); UI.pop = null; const p = $('#pop-cols'); if (p) { p.classList.add('open'); UI.pop = 'pop-cols'; } };
 Acts.pcsv = () => { const f = F('portfolio', {}); const rows = portfolioRows(); const cols = pcols(); download('APIH_portfolio_' + hoy() + '.csv', toCSV(rows, cols.map(c => ({ h: c.h, f: c.f }))), 'text/csv'); toast(rows.length + ' filas exportadas'); };
+/* Tablero por fase con lectura por página: el servidor entrega por columna el total, el avance y las primeras tarjetas. */
+function tableroPagina(f) {
+  if (!(0, ENLACES.porPagina)() || f.mode !== 'board' || respSel() || ENLACES.PRES_MIO) return null;
+  return (0, ENLACES.pagina)('proyectos', 'apih_lista_tablero', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), resp: f.resp, hideDone: !!f.hideDone, limites: f.limites || {} });
+}
+Acts.kmas = d => { const f = F('prj', {}); f.limites = Object.assign({}, f.limites, { [d.fase]: (f.limites && f.limites[d.fase] || 50) + 50 }); render(); };
 Views.proyectos = {
   render() {
     const f = F('prj', { q: '', mode: 'board', resp: '', hideDone: true });
-    let rows = scopeAll().filter(porTipo); if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(i => (i.titulo + i.lider + i.id).toLowerCase().includes(q)); } if (f.resp) rows = rows.filter(i => i.lider === f.resp); if (f.hideDone) rows = rows.filter(isLive);
+    const p = tableroPagina(f), d = p && p.d;
+    let rows;
+    if (p) rows = d ? d.filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)) : [];
+    else { rows = scopeAll().filter(porTipo); if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(i => (i.titulo + i.lider + i.id).toLowerCase().includes(q)); } if (f.resp) rows = rows.filter(i => i.lider === f.resp); if (f.hideDone) rows = rows.filter(isLive); }
     const KF = planTipo() === 'prj' ? FASES_PRJ : planTipo() === 'prop' ? FASES_PROP : [...FASES_PROP.filter(fs => rows.some(i => i.fase === fs)), ...FASES_PRJ];   // N-U-09: sin columnas de propuestas vacías
     const card = i => { if (!esProp(i)) return cardProyecto(i, UI.sel && UI.sel.id === i.id); const hs = hitosDe(i.id), hd = hs.filter(h => h.completado).length, nh = nextHito(i); return `<article tabindex="0" role="button" class="icard ${UI.sel && UI.sel.id === i.id ? 'sel' : ''}" draggable="true" data-id="${i.id}" data-act="sel" data-t="ini">
       <div class="ic-t"><span class="mono">${i.id}</span>${esProp(i) ? tipoPill(i) : ''}${!['En curso', 'Vigente'].includes(i.estado) ? estPill(i.estado) : ''}${esProp(i) ? '' : ragPill(i.rag)}</div><h3>${esc(i.titulo)}</h3>
@@ -114,13 +123,14 @@ Views.proyectos = {
       <div class="ic-f"><span class="pp">${avatar(i.lider, 20)}<small>${esc(i.lider.split(' ')[0])}</small></span>${prioPill(i.prioridad)}${desv(i) > (0, ENLACES.cfgI)(i,'tolDesv') ? `<span class="pill bad">+${desv(i)} d</span>` : ''}${starsCnt(i) ? `<span class="xtra">${starsCnt(i)}</span>` : ''}</div>
       ${f.mode === 'cards' ? `<div class="ic-x"><span>${icon('flag', 13)} ${hd}/${hs.length} hitos</span><span>${icon('shield', 13)} ${riesgosDe(i.id).filter(riesgoAbierto).length}</span><span>${icon('money', 13)} ${fmtMon(i.presupuesto, monOf(i))}</span><span>${icon('cal', 13)} ${fmtD(forecast(i))}</span></div>${nh ? `<small class="mut">Próx. hito: ${esc(nh.nombre)} · ${fmtD(nh.fecha)}</small>` : ''}` : ''}</article>`; };
     const body = f.mode === 'board'
-      ? `<div class="kanban k4c" data-keep="kb" style="grid-template-columns:repeat(${KF.length},minmax(272px,1fr));overflow-x:auto">${KF.map(fs => { const it = rows.filter(i => i.fase === fs); return `<div class="kcol" data-fase="${fs}"><div class="k-h"><i style="background:${FASE_COLOR[fs]}"></i><b>${fs}</b><em>${it.length}</em>${it.length ? `<small class="mut" style="margin-left:auto" title="Promedio de avance de la fase activa">fase ${Math.round(it.reduce((s, x) => s + avFase(x).v, 0) / it.length)}%</small>` : ''}</div><div class="k-b">${it.map(card).join('')}</div></div>`; }).join('')}</div>`
+      ? `<div class="kanban k4c" data-keep="kb" style="grid-template-columns:repeat(${KF.length},minmax(272px,1fr));overflow-x:auto">${KF.map(fs => { const it = rows.filter(i => i.fase === fs), col = d && d.columnas[fs], n = col ? col.total : it.length; return `<div class="kcol" data-fase="${fs}"><div class="k-h"><i style="background:${FASE_COLOR[fs]}"></i><b>${fs}</b><em>${n}</em>${n ? `<small class="mut" style="margin-left:auto" title="Promedio de avance de la fase activa">fase ${col ? col.afase : Math.round(it.reduce((s, x) => s + avFase(x).v, 0) / it.length)}%</small>` : ''}</div><div class="k-b">${it.map(card).join('')}${col && col.total > it.length && it.length < 500 ? `<button class="btn" data-act="kmas" data-fase="${fs}">Ver más (${col.total - it.length})</button>` : ''}</div></div>`; }).join('')}</div>`
       : `<div class="cards">${rows.sort(by(i => -critScore(i))).map(card).join('') || empty('Sin proyectos')}</div>`;
-    return iniHead(rows) + `
+    const cuenta = d ? { total: d.total, todo: true, propuestas: d.propuestas, proyectos: d.total - d.propuestas } : null;
+    return iniHead(rows, undefined, cuenta) + `
     <div class="toolbar">${planSeg()}<div class="search" style="flex:0 1 170px;min-width:120px"><span>${icon('search', 14)}</span><input data-key="in-q" data-chg="flt" data-v="prj" data-f="q" type="search" placeholder="Buscar…" value="${esc(f.q)}"></div>
       
       <label class="chk tb-c"><input type="checkbox" ${f.hideDone ? 'checked' : ''} data-chg="flt" data-v="prj" data-f="hideDone" data-bool="1"> <span>Ocultar cerrados</span></label>
-      <div class="seg" style="margin-left:auto"><button class="${f.mode === 'board' ? 'on' : ''}" data-act="imode" data-m="board" title="Columnas por fase" aria-label="Tablero por fase">Por fase</button><button class="${f.mode === 'cards' ? 'on' : ''}" data-act="imode" data-m="cards" title="Tarjetas" aria-label="Tarjetas">Tarjetas</button></div></div>${body}`;
+      <div class="seg" style="margin-left:auto"><button class="${f.mode === 'board' ? 'on' : ''}" data-act="imode" data-m="board" title="Columnas por fase" aria-label="Tablero por fase">Por fase</button><button class="${f.mode === 'cards' ? 'on' : ''}" data-act="imode" data-m="cards" title="Tarjetas" aria-label="Tarjetas">Tarjetas</button></div></div>${p && !d ? `<p class="mut">${p.error ? 'Sin datos' : 'Cargando…'}</p>` : ''}${p && p.error ? (0, ENLACES.piePagina)(p) : ''}${body}`;
   },
   after() { bindDnD(); }
 };

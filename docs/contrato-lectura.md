@@ -34,6 +34,9 @@ Filtros: global `area`; de la tabla `tipo` (`prj`, `prop`), `q` (inicio de palab
 
 Cada fila trae `calc` con `avance` y `desv` solamente. **Estado (V019):** Azure SQL lee del resumen guardado por iniciativa (`apih.iniciativa_resumen`), que se recalcula en la misma transacción de cada guardado; la desviación se completa al consultar. Disparadores anotan en `apih.resumen_pendiente` todo lo que cambia; **mientras quede algo pendiente, la lectura usa el cálculo completo** (tras aplicar V019 sobre datos existentes, se calculan 200 por cada guardado de iniciativa, hito o configuración; la carga completa se hace con `npm run resumir`, que se puede cortar y repetir). Cambiar las fases de la metodología marca todas como pendientes. Faltan en la respuesta: puntaje, días en fase y agrupación. V020 agrega beneficio y atrasados (deja todos los resúmenes pendientes de recálculo).
 
+## `apih_lista_tablero` (Tablero por fase)
+Filtros: global `area`; `tipo`, `q`, `resp`, `hideDone` y `limites` (tarjetas pedidas por fase; 50 por defecto, máximo 500). Devuelve `columnas` (por fase: `total`, `propuestas`, `afase` promedio), `filas` (las primeras tarjetas de cada columna, por código), `total` y `propuestas`. Nunca incluye Stand By. La vista «Tarjetas», el filtro global por persona y `PRES_MIO` siguen con carga completa. V021 agrega el índice de los conteos.
+
 ## `apih_lista_hitos`
 Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden: pendientes por fecha, luego completados. Devuelve además `semanas` (pendientes en las próximas 10).
 

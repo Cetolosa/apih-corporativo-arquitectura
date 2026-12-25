@@ -8,7 +8,7 @@ import { LIMITE_DEF, LIMITE_MAX } from './listas.js';
 import { CATALOGO, MONEDAS, esPropuesta, estaHecha } from '../domain/resumen.js';
 import { sinMontos } from '../domain/registros.js';
 import { alcance } from './listas.js';
-import type { PaginaPortafolio, Tolerancia } from '../store/types.js';
+import type { GrupoTablero, PaginaPortafolio, Tolerancia } from '../store/types.js';
 import type { Ctx } from '../domain/ctx.js';
 import { cmdLectura } from './tipos.js';
 
@@ -29,6 +29,23 @@ const lee = (cursor: string): [Valor, string] | null => {
   try { const c = JSON.parse(cursor); return isArr(c) && c.length === 2 ? [c[0] as Valor, String(c[1])] : null; } catch { return null; }
 };
 
+/** Toda la cartera visible con sus cifras (cálculo de referencia) */
+async function filasCartera(ctx: Ctx): Promise<Fila[]> {
+  const calc = (await calculosBase(ctx)).ini as Record<string, Obj>;
+  const hitos: Record<string, Obj[]> = {};
+  for (const r of await vis(ctx, 'APIH_Hitos')) (hitos[T(r.j, 'ini') ?? ''] ??= []).push({ ...r.j, id: r.id });
+  const todas: Fila[] = (await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')).map(r => {
+    const hs = hitos[r.id] ?? [], c = calc[r.id] ?? {};
+    const pendientes = hs.filter(h => T(h, 'completado') !== 'true' && T(h, 'fecha')).sort((x, y) => (String(x.fecha) < String(y.fecha) ? -1 : String(x.fecha) > String(y.fecha) ? 1 : String(x.id) < String(y.id) ? -1 : 1));
+    const actual = (isArr(c.ventanas) ? (c.ventanas as Obj[]) : []).find(v => v.fase === T(r.j, 'fase'));
+    const p = pendientes[0];
+    return { id: r.id, registro: r.j, calc: { avance: Number(c.avance) || 0, desv: Number(c.desv) || 0 }, atrasado: c.atrasado === true, prop: esPropuesta(r.lista, r.j),
+      afase: actual?.unidades ? Number(actual.avance) : Math.round(Number(c.avance) || 0),
+      hitos: { listos: hs.filter(h => T(h, 'completado') === 'true').length, total: hs.length, proximo: p ? { id: p.id, nombre: p.nombre ?? '', fecha: p.fecha } : null } };
+  });
+  return todas;
+}
+
 export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
@@ -43,18 +60,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
       q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, orden: clave, dir, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
     if (r) return respuesta(ctx, r, limite);
   }
-  const calc = (await calculosBase(ctx)).ini as Record<string, Obj>;
-  const hitos: Record<string, Obj[]> = {};
-  for (const r of await vis(ctx, 'APIH_Hitos')) (hitos[T(r.j, 'ini') ?? ''] ??= []).push({ ...r.j, id: r.id });
-  const todas: Fila[] = (await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')).map(r => {
-    const hs = hitos[r.id] ?? [], c = calc[r.id] ?? {};
-    const pendientes = hs.filter(h => T(h, 'completado') !== 'true' && T(h, 'fecha')).sort((x, y) => (String(x.fecha) < String(y.fecha) ? -1 : String(x.fecha) > String(y.fecha) ? 1 : String(x.id) < String(y.id) ? -1 : 1));
-    const actual = (isArr(c.ventanas) ? (c.ventanas as Obj[]) : []).find(v => v.fase === T(r.j, 'fase'));
-    const p = pendientes[0];
-    return { id: r.id, registro: r.j, calc: { avance: Number(c.avance) || 0, desv: Number(c.desv) || 0 }, atrasado: c.atrasado === true, prop: esPropuesta(r.lista, r.j),
-      afase: actual?.unidades ? Number(actual.avance) : Math.round(Number(c.avance) || 0),
-      hitos: { listos: hs.filter(h => T(h, 'completado') === 'true').length, total: hs.length, proximo: p ? { id: p.id, nombre: p.nombre ?? '', fecha: p.fecha } : null } };
-  });
+  const todas = await filasCartera(ctx);
   // universo de la pantalla: filtro global de área; el selector de tipo solo acota la tabla
   const universo = todas.filter(x => !(s('area') && s('area') !== 'Todas' && !(T(x.registro, 'area') ?? '').split(',').map(v => v.trim()).includes(s('area'))));
   const busca = terminos(s('q')), tipo = s('tipo');
@@ -114,4 +120,51 @@ async function respuesta(ctx: Ctx, r: PaginaPortafolio, limite: number): Promise
   };
 }
 
-export const listasPortafolio = { apih_lista_portafolio: cmdLectura(listaPortafolio) };
+/* Tablero por fase: por cada fase, cuántas iniciativas, su avance de fase promedio y las primeras (por código). Stand By no aparece en el tablero. */
+const COLUMNA_DEF = 50, COLUMNA_MAX = 500;
+
+export async function listaTablero(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+  if ((await ctx.rol()) === null) return { filas: [], cursor: null, total: 0, propuestas: 0, columnas: {} };
+  const pedidos: Obj = isObj(f.limites) ? f.limites : {};
+  const limites = CATALOGO.fase.map(fase => Math.min(COLUMNA_MAX, Math.max(1, Math.trunc(Number(pedidos[fase]) || COLUMNA_DEF))));
+  const area = s('area') === 'Todas' ? '' : s('area'), tipo = s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '';
+  const indexada = referencia ? undefined : ctx.uow.backend.tableroPagina?.bind(ctx.uow.backend);
+  if (indexada) {
+    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), resp: s('resp'), hideDone: f.hideDone === true, limites });
+    if (r) {
+      const ve = await ctx.veMontos(), claves = (await ctx.uow.meta()).claves_monto;
+      return armarTablero(r.grupos, r.filas.map(x => {
+        let registro: Obj = {}; try { registro = JSON.parse(x.datos.slice(3)); } catch { /* fila ilegible */ }
+        return { id: x.id, registro: ve ? registro : sinMontos('APIH_Proyectos', registro, claves) };
+      }));
+    }
+  }
+  const busca = terminos(s('q'));
+  const filtradas = (await filasCartera(ctx)).filter(x => {
+    const t = (k: string) => T(x.registro, k) ?? '';
+    return t('estado') !== 'Stand By' && !(area && !t('area').split(',').map(v => v.trim()).includes(area)) && !(tipo === 'prj' && x.prop) && !(tipo === 'prop' && !x.prop) &&
+      !(s('resp') && t('lider') !== s('resp')) && !(f.hideDone === true && estaHecha(x.prop, t('estado'))) &&
+      (!busca.length || (hay => busca.every(b => hay.some(p => p.startsWith(b))))(palabras([x.id, ...['titulo', 'lider', 'sponsor', 'proveedor', 'desc'].map(t)].join(' '))));
+  }).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
+  const grupos: GrupoTablero[] = [], filas: Obj[] = [];
+  CATALOGO.fase.forEach((fase, n) => {
+    const col = filtradas.filter(x => T(x.registro, 'fase') === fase);
+    if (!col.length) return;
+    grupos.push({ fase_n: n, total: col.length, propuestas: col.filter(x => x.prop).length, afase: col.reduce((t, x) => t + x.afase, 0) / col.length });
+    filas.push(...col.slice(0, limites[n]).map(x => ({ id: x.id, registro: x.registro })));
+  });
+  const fuera = filtradas.filter(x => !CATALOGO.fase.includes(T(x.registro, 'fase') ?? ''));
+  if (fuera.length) grupos.push({ fase_n: -1, total: fuera.length, propuestas: fuera.filter(x => x.prop).length, afase: 0 });
+  return armarTablero(grupos, filas);
+}
+
+/** La misma forma de respuesta para la referencia y la lectura indexada. `filas` junta las tarjetas de todas las columnas. */
+function armarTablero(grupos: GrupoTablero[], filas: Obj[]): Obj {
+  const columnas: Obj = {};
+  for (const g of grupos) if (g.fase_n >= 0) columnas[CATALOGO.fase[g.fase_n]] = { total: g.total, propuestas: g.propuestas, afase: Math.round(g.afase) };
+  return { filas, cursor: null, total: grupos.reduce((t, g) => t + g.total, 0), propuestas: grupos.reduce((t, g) => t + g.propuestas, 0), columnas };
+}
+
+export const listasPortafolio = { apih_lista_portafolio: cmdLectura(listaPortafolio), apih_lista_tablero: cmdLectura(listaTablero) };

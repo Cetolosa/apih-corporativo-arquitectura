@@ -45,6 +45,17 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.evaluate(() => { delete DataService.svc.paginas; render(); });
   r.portfolioIgual = JSON.stringify(srv) === JSON.stringify(local);
   if (!r.portfolioIgual) console.log(JSON.stringify({ srv, local }));
+  // tablero por fase: mismas columnas, conteos y tarjetas que con la carga completa
+  const tablero = () => p.evaluate(() => [...document.querySelectorAll('.kcol')].map(c => [c.dataset.fase, c.querySelector('.k-h').textContent.replace(/\s+/g, ' ').trim(), [...c.querySelectorAll('.icard')].map(x => x.dataset.id).sort()]));
+  await p.evaluate(() => go('proyectos'));
+  await p.waitForFunction(() => document.querySelector('.kcol .icard'), null, { timeout: 10000 });
+  r.tablero = pide.some(x => x.c === 'apih_lista_tablero');
+  const tsrv = await tablero();
+  await p.evaluate(() => { Object.defineProperty(DataService.svc, 'paginas', { get: () => false, configurable: true }); render(); });
+  const tlocal = await tablero();
+  await p.evaluate(() => { delete DataService.svc.paginas; render(); });
+  r.tableroIgual = JSON.stringify(tsrv) === JSON.stringify(tlocal);
+  if (!r.tableroIgual) console.log(JSON.stringify({ tsrv, tlocal }));
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
   await p.evaluate(() => go('hitos')); await p.fill('input[data-key="iniq-hitos"]', 'Pagin');
   await p.waitForFunction(() => document.querySelector('#dl-hitos option[data-id]'), null, { timeout: 10000 });

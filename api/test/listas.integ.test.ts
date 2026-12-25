@@ -6,7 +6,7 @@ import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
-import { listaPortafolio } from '../src/commands/listaPortafolio.js';
+import { listaPortafolio, listaTablero } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
@@ -100,6 +100,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
     const comparar = async (emails: string[], fs: any[]) => { for (const email of emails) for (const f of fs) expect(await todo(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true)); };
     await comparar([ADM], filtros);
+    const tableros: any[] = [{}, { hideDone: true }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { resp: 'Omar Op' }, { area: 'V10A' }, { limites: { 'Ejecución': 1, 'Cierre': 1 } }];
+    for (const email of [ADM, ED, RES, TODO]) for (const f of tableros) {
+      const leer = (ref: boolean) => como(email, c => listaTablero(c, { p_filtros: f }, ref));
+      expect(await leer(false), `tablero ${email} ${JSON.stringify(f)}`).toEqual(await leer(true));
+    }
     await comparar([ED, RES, TODO], [{}, { orden: 'desv', dir: -1 }, { orden: 'presupuesto', dir: -1 }, { q: 'cartera' }, { area: 'V10A' }]);
     // quien lidera fija su propia tolerancia: cambia los atrasados sin recalcular resúmenes
     await poner('APIH_Config', 'cfgU:' + ADM, { v: { cfg: { tolDesv: 365 } } });
@@ -321,6 +326,10 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         expect(r.filas.length).toBeGreaterThan(0);
         expect(ms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
       }
+      const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
+      console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
+      expect(k.filas.length).toBeLessThanOrEqual(8 * 50);
+      expect(tms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
     } finally {
       await pool.request().query("DELETE FROM apih.registros WHERE lista = N'APIH_Bitacora_vol'; DELETE FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'; DELETE FROM apih.resumen_palabras WHERE id LIKE N'vol-r%'");
     }
