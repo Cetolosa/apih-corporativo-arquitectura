@@ -29,6 +29,11 @@ Filtros: globales `area`, `tipo`, `persona`; de la tabla `q`, `ini`, `estado`, `
 ## `apih_lista_decisiones`, `apih_lista_cambios`, `apih_lista_compromisos`
 Filtros: globales `area`, `persona`; de la tabla `q`, `ini` (`__gen` = sin iniciativa), `tipo`, `estado` (por defecto Pendiente, Solicitado o Abierto; vacío = todos). Compromisos acepta `vista` (`debo` por defecto, `deben`, `todos`) e incluye las acciones y compromisos de las actas (`src: com`, con comité y posición). Orden: abiertos primero, por fecha. Devuelve `filas`, `cursor`, `total` y los contadores (`porTipo`, `totales`, `vistas`). El título de una iniciativa que la persona no ve no se entrega ni sirve para buscar.
 
+## `apih_lista_portafolio` (tabla de Iniciativas)
+Filtros: global `area`; de la tabla `tipo` (`prj`, `prop`), `q` (inicio de palabra en código, nombre, líder, sponsor, proveedor y descripción), `fase`, `estado`, `rag`, `tini`, `prio`, `resp`, `hideDone`; `orden` (`id`, `titulo`, `lider`, `fase`, `estado`, `rag`, `prioridad`, `avance`, `afase`, `desv`, `hitosn`, `inicioPlan`, `finPlan`, `presupuesto`) y `dir` (1 o -1). Devuelve por fila el `registro`, sus cálculos (`calc`, como en `apih_calculos`), `afase` e `hitos` (listos, total, próximo); además `total`, `totales` por moneda y `universo` (proyectos, propuestas, responsables).
+
+**Estado: solo cálculo de referencia; recorre toda la cartera y ninguna pantalla lo usa.** Para escalar falta un resumen guardado por iniciativa (avance, avance de fase, hitos y próximo hito cambian solo al guardar; la desviación depende además del día y se calcula al consultar desde la fecha tope guardada). Faltan en la respuesta: puntaje, días en fase y agrupación.
+
 ## `apih_lista_hitos`
 Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden: pendientes por fecha, luego completados. Devuelve además `semanas` (pendientes en las próximas 10).
 
