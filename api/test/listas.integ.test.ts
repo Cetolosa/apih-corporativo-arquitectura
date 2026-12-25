@@ -216,6 +216,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       SELECT N'APIH_Riesgos', CONCAT(N'v10-rvol', k), CONCAT(N'p1.{"ini":"v10-ini', 1 + k % 2000, N'","desc":"Riesgo de volumen ', k, N'","cat":"', CASE k % 2 WHEN 0 THEN N'Técnico' ELSE N'Alcance' END, N'","prob":', 1 + k % 5, N',"imp":', 1 + (k / 5) % 5,
         N',"estado":"', CASE WHEN k % 4 = 0 THEN N'Cerrado' ELSE N'Abierto' END, N'","dueno":"Persona ', k % 150, N'"}'), CONCAT(CASE (1 + k % 2000) % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END, CASE WHEN (1 + k % 2000) % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', 1 + k % 2000) FROM n`);
     const lentas: string[] = [];
+    for (const i of [1, 2]) { const t0 = Date.now(); await como(ADM, c => COMANDOS.apih_guardar_riesgo.run(c, { p_id: null, p_datos: { ini: 'v10-ini6', desc: 'Diagnóstico ' + i, prob: 1, imp: 1 } })); console.log(`volumen diag guardar ${i}: ${Date.now() - t0} ms`); }
+    const d = await pool.request().query("SELECT TOP (8) q.last_elapsed_time / 1000 AS ms, q.last_logical_reads AS lecturas, REPLACE(REPLACE(SUBSTRING(t.text, q.statement_start_offset / 2 + 1, 150), CHAR(10), ' '), CHAR(13), ' ') AS s FROM sys.dm_exec_query_stats q CROSS APPLY sys.dm_exec_sql_text(q.sql_handle) t WHERE q.last_execution_time > DATEADD(second, -15, GETDATE()) ORDER BY q.last_elapsed_time DESC");
+    for (const x of d.recordset) console.log(`volumen diag ${x.ms} ms, ${x.lecturas} lecturas: ${x.s}`);
     const t = Date.now(); await como(ADM, c => COMANDOS.apih_guardar_riesgo.run(c, { p_id: null, p_datos: { ini: 'v10-ini6', desc: 'Riesgo nuevo de volumen', prob: 2, imp: 2 } })); const g = Date.now() - t;
     expect((await como(ADM, c => listaRiesgos(c, { p_filtros: { q: 'nuevo de volumen' } })) as any).total).toBe(1);
     console.log(`volumen ${VOL}: guardar un riesgo: ${g} ms`); if (g >= 1500) lentas.push('guardar ' + g);
