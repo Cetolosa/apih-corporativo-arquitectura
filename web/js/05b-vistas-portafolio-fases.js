@@ -1,6 +1,6 @@
 /* 05b-vistas-portafolio-fases — continuación de 05-vistas.js (se partió por tamaño; sin cambios de comportamiento). */
 import { ENLACES } from './00-registro.js';
-import { $, CALC, ESTADOS, ESTADOS_PRJ, ESTADOS_PROP, FASES, FASES_PRJ, FASES_PROP, FASE_COLOR, FL, PLAN_TIPOS, PRIOS, RAGS, St, _nrm, addD, atrasado, avatar, avg, by, byId, clone, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtD, fmtMon, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, iniHead, isDone, isLive, miUsuario, monKeys, monMain, monOf, nivelRiesgo, pct, pctMon, planSeg, planTipo, porTipo, riesgoAbierto, riesgosDe, scopeAll, scopeTT, sumM, tipoLbl, tipoPF, uniq } from './01-nucleo.js';
+import { $, CALC, ESTADOS, ESTADOS_PRJ, ESTADOS_PROP, FASES, FASES_PRJ, FASES_PROP, FASE_COLOR, FL, PLAN_TIPOS, PRIOS, RAGS, St, _nrm, addD, atrasado, avatar, avg, by, byId, clone, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtD, fmtMon, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, iniHead, respSel, isDone, isLive, miUsuario, monKeys, monMain, monOf, nivelRiesgo, pct, pctMon, planSeg, planTipo, porTipo, riesgoAbierto, riesgosDe, scopeAll, scopeTT, sumM, tipoLbl, tipoPF, uniq } from './01-nucleo.js';
 import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, kv, confirmBox, download, empty, estPill, estTag, fasePill, openForm, pageHead, prioPill, prog, ragPill, refresh, render, selOpts, tipoPill, toCSV, toast } from './03-interfaz.js';
 import { people } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor, diasEnFase, nextHito, priorScore, semFase } from './04-flujos.js';
@@ -46,10 +46,20 @@ export function portfolioRows() {
   const c = PCOLS.find(x => x.k === f.sort) || PCOLS[0]; rows = rows.slice().sort(by(c.s, f.dir || 1));
   return rows;
 }
+/* Lectura por página: el servidor filtra, ordena, pagina y totaliza. Lo que aún no sabe calcular (agrupar, puntaje, días en fase,
+   filtro por persona) usa la carga completa. */
+const ORDEN_SRV = ['id', 'titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'];
+function portfolioPagina(f) {
+  if (!(0, ENLACES.porPagina)() || f.group || f.area || respSel() || ENLACES.PRES_MIO || !ORDEN_SRV.includes(f.sort) || pcols().some(c => c.k === 'score' || c.k === 'dfase')) return null;
+  return (0, ENLACES.pagina)('portfolio', 'apih_lista_portafolio', {
+    area: St.cfg.areaGlobal, tipo: { Proyecto: 'prj', Propuesta: 'prop' }[f.tipo] || '', q: f.q.trim(), fase: f.fase, estado: f.estado, rag: f.rag, tini: f.tini, prio: f.prio, resp: f.resp,
+    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1 });
+}
 Views.portfolio = {
   render() {
     const f = F('portfolio', { tipo: tipoPF(), q: '', fase: '', estado: '', rag: '', prio: '', resp: '', area: '', group: '', sort: 'id', dir: 1, cols: ['tipo','id','titulo','fase','avance','afase','lider','prioridad','rag','desv','hitosn','estado'], hideDone: false, dens: 'n', col: {} });
-    const rows = portfolioRows(), cols = pcols().filter(c => !(['tini', 'sponsor'].includes(c.k) && rows.length && rows.every(i => !c.f(i)))), all = scopeTT(f.tipo), nPrj = scopeTT('Proyecto').length, nProp = scopeTT('Propuesta').length;
+    const p = portfolioPagina(f), d = p && p.d;
+    const rows = !p ? portfolioRows() : d ? d.filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)) : [], cols = pcols().filter(c => !(['tini', 'sponsor'].includes(c.k) && rows.length && rows.every(i => !c.f(i)))), all = scopeTT(f.tipo), nPrj = scopeTT('Proyecto').length, nProp = scopeTT('Propuesta').length;
     const grp = f.group; let body = '';
     const rowH = i => `<tr data-act="sel" data-t="ini" data-id="${i.id}" class="${UI.sel && UI.sel.id === i.id ? 'sel' : ''}">${cols.map(c => `<td class="${c.num ? 'n' : ''} c-${c.k}">${PCELL(c, i)}</td>`).join('')}</tr>`;
     if (!grp) body = rows.map(rowH).join('');
@@ -60,9 +70,12 @@ Views.portfolio = {
         if (!cl) body += gr.map(rowH).join('');
       });
     }
-    const resp = uniq(all.map(i => i.lider)).sort(); const nAdv = ['fase', 'estado', 'rag', 'prio', 'resp', 'tini'].filter(k => f[k]).length + (f.hideDone ? 1 : 0);
-    const tot = { p: sumM(rows, i => i.presupuesto), g: sumM(rows.filter(i => !esProp(i)), i => i.gastado) };
-    return iniHead(rows, `${btn('Excel', 'pxlsx', { ic: 'down', cls: 'pri' })}${btn('JSON', 'pjson', { ic: 'down' })}${btn('CSV', 'pcsv', { ic: 'down' })}`) + `
+    const resp = d ? d.universo.responsables : uniq(all.map(i => i.lider)).sort(); const nAdv = ['fase', 'estado', 'rag', 'prio', 'resp', 'tini'].filter(k => f[k]).length + (f.hideDone ? 1 : 0);
+    const T = d && d.totales, total = d ? d.total : rows.length;
+    const tot = T ? { p: T.presupuesto, g: T.gastado, b: T.beneficio, av: T.avance, atr: T.atrasados }
+      : { p: sumM(rows, i => i.presupuesto), g: sumM(rows.filter(i => !esProp(i)), i => i.gastado), b: sumM(rows, i => i.beneficio), av: avg(rows.filter(i => !esProp(i)), i => i.avance), atr: rows.filter(i => !esProp(i) && atrasado(i)).length };
+    const cuenta = d ? { total, todo: total === d.universo.proyectos + d.universo.propuestas, ...d.universo } : null;
+    return iniHead(rows, `${btn('Excel', 'pxlsx', { ic: 'down', cls: 'pri' })}${btn('JSON', 'pjson', { ic: 'down' })}${btn('CSV', 'pcsv', { ic: 'down' })}`, cuenta) + `
     <div class="toolbar">${planSeg()}
       <div class="search" style="flex:0 1 170px;min-width:120px"><span>${icon('search', 14)}</span><input data-key="pf-q" data-chg="flt" data-v="portfolio" data-f="q" type="search" placeholder="Buscar en el portfolio…" value="${esc(f.q)}"></div>
       <button class="btn pf-advb ${UI.pfAdv || nAdv ? 'on' : ''}" data-act="pfadv" aria-expanded="${!!(UI.pfAdv || nAdv)}">${icon('filter', 14)}<span>Más filtros${nAdv ? ' · ' + nAdv : ''}</span><span aria-hidden="true">▾</span></button>
@@ -80,8 +93,9 @@ Views.portfolio = {
       </div>
     </div>
     <div class="tbl-w" data-keep="pf"><table class="tbl ${f.dens === 'c' ? 'dense' : ''}"><thead><tr>${cols.map(c => `<th class="${c.num ? 'n' : ''} c-${c.k}" style="min-width:${c.w}px"><button data-act="psort" data-k="${c.k}" aria-label="Ordenar por ${c.h}">${c.h}${f.sort === c.k ? `<span class="sorti">${f.dir > 0 ? '▲' : '▼'}</span>` : ''}</button></th>`).join('')}</tr></thead>
-    <tbody>${body || `<tr><td colspan="${cols.length}">${empty('Sin resultados con los filtros actuales')}</td></tr>`}</tbody>
-    <tfoot><tr>${cols.map(c => `<td class="${c.num ? 'n' : ''} c-${c.k}">${c.k === 'titulo' ? `<b>Total (${rows.length})</b>` : c.k === 'presupuesto' ? `<b>${fmtTot(tot.p, '<br>')}</b>` : c.k === 'beneficio' ? `<b>${fmtTot(sumM(rows, i => i.beneficio), '<br>')}</b>` : c.k === 'avance' ? `<b>${pct(avg(rows.filter(i => !esProp(i)), i => i.avance))}</b>` : c.k === 'desv' ? `<b>${rows.filter(i => !esProp(i) && atrasado(i)).length} atras.</b>` : ''}</td>`).join('')}</tr></tfoot></table></div>
+    <tbody>${body || `<tr><td colspan="${cols.length}">${p && !d ? `<p class="mut">${p.error ? 'Sin datos' : 'Cargando…'}</p>` : empty('Sin resultados con los filtros actuales')}</td></tr>`}</tbody>
+    <tfoot><tr>${cols.map(c => `<td class="${c.num ? 'n' : ''} c-${c.k}">${c.k === 'titulo' ? `<b>Total (${total})</b>` : c.k === 'presupuesto' ? `<b>${fmtTot(tot.p, '<br>')}</b>` : c.k === 'beneficio' ? `<b>${fmtTot(tot.b, '<br>')}</b>` : c.k === 'avance' ? `<b>${pct(tot.av)}</b>` : c.k === 'desv' ? `<b>${tot.atr} atras.</b>` : ''}</td>`).join('')}</tr></tfoot></table></div>
+    ${p ? (0, ENLACES.piePagina)(p) : ''}
     <div class="tbl-note"><span class="mut">Consumido: ${fmtTot(tot.g)} (${pctMon(tot.g, tot.p)}%${monKeys(tot.p).length > 1 ? ' en ' + monMain(tot.p) : ''}). Clic en una fila abre el panel contextual. <button class="lnk" data-act="pdens">${f.dens === 'c' ? 'Densidad normal' : 'Densidad compacta'}</button></span></div>`;
   }
 };
