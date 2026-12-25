@@ -145,9 +145,12 @@ export class AzureSqlBackend implements Backend {
     const enAlcance = (sel: string) => `EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE ${sel})`;
     const deAreas = enAlcance(`s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))`);
     const tipos = `h.tipo IN (SELECT value ${bin} FROM OPENJSON(@tipos))`;
-    const alcance = c.alcance.todo ? [] : [c.alcance.proyectos ? `(h.ficha = N'' OR h.ficha IN (SELECT value ${bin} FROM OPENJSON(@proy)))` : `(h.comun = 1 OR ${deAreas})`];
+    // restringido a proyectos: se entra por el índice de cada ficha permitida (y las entradas sin ficha), no filtrando todo
+    const porFicha = !!c.alcance.proyectos;
+    const fichas = `(SELECT N'' COLLATE Latin1_General_BIN2 AS f UNION SELECT value ${bin} FROM OPENJSON(@proy)) p`;
+    const alcance = c.alcance.todo || porFicha ? [] : [`(h.comun = 1 OR ${deAreas})`];
     const filtros = [...alcance, tipos];
-    if (c.area) filtros.push(`(h.ini = N'' OR NOT EXISTS (SELECT 1 FROM apih.iniciativas i WHERE i.id = h.ini) OR EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = h.ini AND g.area = @area))`);
+    if (c.area) filtros.push(`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`);
     if (c.ini) filtros.push(c.ini === '__gen' ? "h.ini = N''" : 'h.ini = @ini');
     if (c.tema) filtros.push('h.tema = @tema');
     // quien no ve montos solo busca en el texto sin ellos
@@ -157,14 +160,20 @@ export class AzureSqlBackend implements Backend {
       .input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('tipos', sql.NVarChar(sql.MAX), JSON.stringify(c.tipos))
       .input('area', sql.NVarChar(200), c.area).input('ini', sql.NVarChar(100), c.ini).input('tema', sql.NVarChar(120), c.tema).input('q', sql.NVarChar(400), c.q)
       .input('cur', sql.NVarChar(150), c.cursor).input('n', sql.Int, c.limite + 1);
-    const filas = (await (await pedir()).query(`SELECT TOP (@n) h.id, h.ini, h.tipo, h.tema, h.autor, h.ts, h.texto, h.meta, h.en_pres AS inPres, h.clave FROM apih.bitacora h
-      ${donde(c.cursor ? [...filtros, 'h.clave < @cur'] : filtros)} ORDER BY h.clave DESC OPTION (RECOMPILE)`)).recordset;
+    const cols = 'h.id, h.ini, h.tipo, h.tema, h.autor, h.ts, h.texto, h.meta, h.en_pres AS inPres, h.clave';
+    const pag = c.cursor ? [...filtros, 'h.clave < @cur'] : filtros;
+    const unaFicha = 'apih.bitacora h WITH (FORCESEEK, INDEX(ix_bitacora_ficha))';
+    const origen = porFicha ? `${fichas} JOIN ${unaFicha} ON h.ficha = p.f` : 'apih.bitacora h';
+    const filas = (await (await pedir()).query(porFicha
+      ? `SELECT TOP (@n) x.* FROM ${fichas} CROSS APPLY (SELECT TOP (@n) ${cols} FROM ${unaFicha} ${donde(['h.ficha = p.f', ...pag])} ORDER BY h.clave DESC) x ORDER BY x.clave DESC OPTION (RECOMPILE)`
+      : `SELECT TOP (@n) ${cols} FROM apih.bitacora h ${donde(pag)} ORDER BY h.clave DESC OPTION (RECOMPILE)`)).recordset;
     // totales y temas desde los conteos mantenidos cuando los filtros lo permiten
-    const resumen = !c.alcance.proyectos && !c.area && !c.ini && !c.q;
+    const resumen = !porFicha && !c.ini && !c.q;
+    const deResumen = [...alcance, tipos, ...(c.tema ? ['h.tema = @tema'] : []), ...(c.area ? [`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`] : [])];
     const total = (await (await pedir()).query(resumen
-      ? `SELECT ISNULL(SUM(h.n), 0) AS n FROM apih.v_bitacora_resumen h WITH (NOEXPAND) ${donde(c.tema ? [...alcance, tipos, 'h.tema = @tema'] : [...alcance, tipos])} OPTION (RECOMPILE)`
-      : `SELECT COUNT_BIG(*) AS n FROM apih.bitacora h ${donde(filtros)} OPTION (RECOMPILE)`)).recordset[0].n;
-    const temas = (await (await pedir()).query(`SELECT DISTINCT h.tema FROM ${c.alcance.proyectos ? 'apih.bitacora h' : 'apih.v_bitacora_resumen h WITH (NOEXPAND)'} ${donde([...alcance, "h.tema <> N''"])} OPTION (RECOMPILE)`)).recordset;
+      ? `SELECT ISNULL(SUM(h.n), 0) AS n FROM apih.v_bitacora_resumen h WITH (NOEXPAND) ${donde(deResumen)} OPTION (RECOMPILE)`
+      : `SELECT COUNT_BIG(*) AS n FROM ${origen} ${donde(filtros)} OPTION (RECOMPILE)`)).recordset[0].n;
+    const temas = (await (await pedir()).query(`SELECT DISTINCT h.tema FROM ${porFicha ? origen : 'apih.v_bitacora_resumen h WITH (NOEXPAND)'} ${donde([...alcance, "h.tema <> N''"])} OPTION (RECOMPILE)`)).recordset;
     return { filas: filas.map((x: any) => ({ ...x, inPres: !!x.inPres })), total: Number(total), temas: temas.map((x: any) => x.tema).sort() };
   }
   async ping(): Promise<boolean> { try { await (await this.conectar()).request().query('SELECT 1 AS ok'); return true; } catch { return false; } }

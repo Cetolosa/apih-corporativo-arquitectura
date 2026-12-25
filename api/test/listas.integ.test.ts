@@ -97,17 +97,39 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     expect(distintas).toBeGreaterThan(20);
     expect((await todo(ED, { q: '8000' }, false)).total).toBe(0);   // sin permiso de montos no se encuentran buscando
     expect((await todo(ADM, { q: '8000' }, false)).total).toBeGreaterThan(0);
+    // la marca «sin iniciativa» sigue al alta y a la baja de la iniciativa, en cualquier orden
+    const porArea = async () => { for (const e of [ADM, ED, RES]) for (const f of [{ area: 'V10A' }, { area: 'V10B' }, {}]) expect(await todo(e, f, false), `${e} ${JSON.stringify(f)}`).toEqual(await todo(e, f, true)); };
+    await poner('APIH_Bitacora', 'v10-b90', { ini: 'V10-9', tipo: 'Cambio', autor: 'Ada', ts: dia(0) + 'T23:00', texto: 'antes de la iniciativa' });
+    await porArea();
+    await poner('APIH_Proyectos', 'V10-9', { titulo: 'Nueve', area: 'V10B', estado: 'En curso', lider: 'Ada Admin' });
+    await porArea();
+    await como(null, c => borrarFila(c, 'APIH_Proyectos', 'V10-9'), true);
+    await porArea();
   }, 300_000);
 
+  const areasCaso = "CASE k % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END";
+  const nums = (n: number, d = 0) => `WITH n AS (SELECT TOP (${n}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)`;
+  const INIS = 2000, TANDA = 100_000;
+  let conIniciativas = false;
+  const iniciativasDeVolumen = async () => {
+    if (conIniciativas) return;
+    conIniciativas = true;
+    await pool.request().query(`${nums(INIS)}
+      INSERT INTO apih.registros (lista, id, datos, area)
+      SELECT N'APIH_Proyectos', CONCAT(N'v10-ini', k), CONCAT(N'p1.{"id":"v10-ini', k, N'","titulo":"Iniciativa ', k, N'","tipo":"Proyecto","fase":"Planificación","avance":0,"area":"', ${areasCaso}, N'","estado":"En curso","lider":"Persona ', k % 150, N'"}'), CONCAT(${areasCaso}, CASE WHEN k % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', k) FROM n`);
+  };
+
   it(`bitácora con ${VOL.toLocaleString('es-CL')} entradas: una página en menos de 1 s`, async () => {
+    await iniciativasDeVolumen();
+    await como(null, async c => { await c.uow.putPerfil(perfil({ email: RES, proyectos: ['v10-ini1', 'v10-ini2', 'v10-ini3'] })); }, true);
     for (let d = 0; d < VOL; d += 100_000) await pool.request().query(`WITH n AS (SELECT TOP (${Math.min(100_000, VOL - d)}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)
       INSERT INTO apih.registros (lista, id, datos, area)
       SELECT N'APIH_Bitacora', CONCAT(N'v10-bvol', k), CONCAT(N'p1.{"ini":"v10-ini', 1 + k % 2000, N'","tipo":"', CASE k % 3 WHEN 0 THEN N'Cambio' WHEN 1 THEN N'Comentario' ELSE N'Edición' END, N'","tema":"', CASE WHEN k % 7 = 0 THEN CONCAT(N'Tema ', k % 40) ELSE N'' END,
-        N'","autor":"Ada","ts":"', CONVERT(nvarchar(19), DATEADD(second, -k * 30, SYSUTCDATETIME()), 126), N'","texto":"Entrada ', k, N'"}'), CONCAT(CASE k % 3 WHEN 0 THEN N'V10A,' WHEN 1 THEN N'V10B,' ELSE N'' END, N'@v10-ini', 1 + k % 2000) FROM n`);
+        N'","autor":"Ada","ts":"', CONVERT(nvarchar(19), DATEADD(second, -k * 30, SYSUTCDATETIME()), 126), N'","texto":"Entrada ', k, N'"}'), CONCAT(CASE (1 + k % 2000) % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END, CASE WHEN (1 + k % 2000) % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', 1 + k % 2000) FROM n`);
     const lentas: string[] = [];
     const guardado = Date.now(); await como(ADM, c => COMANDOS.apih_comentar.run(c, { p_ini: null, p_texto: 'Comentario de volumen' })); const g = Date.now() - guardado;
     console.log(`volumen ${VOL}: publicar un comentario: ${g} ms`); if (g >= 1500) lentas.push('comentar ' + g);
-    for (const [email, f, exigir] of [[ADM, {}, true], [ED, {}, true], [ED, { tema: 'Tema 7' }, true], [ED, { ini: 'v10-ini5' }, true], [ED, { area: 'V10A' }, false], [RES, {}, false], [ED, { q: 'entrada' }, false], [ED, { q: `entrada ${VOL - 1}` }, false]] as [string, any, boolean][]) {
+    for (const [email, f, exigir] of [[ADM, {}, true], [ED, {}, true], [ED, { tema: 'Tema 7' }, true], [ED, { ini: 'v10-ini5' }, true], [ED, { area: 'V10A' }, true], [ADM, { area: 'V10B' }, true], [RES, {}, true], [RES, { area: 'V10A' }, true], [ED, { q: 'entrada' }, false], [ED, { q: `entrada ${VOL - 1}` }, false]] as [string, any, boolean][]) {
       const t0 = Date.now(); let texto: string, ms = 0;
       try { const r: any = await como(email, c => listaBitacora(c, { p_filtros: f })); ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; if (exigir) expect(r.total).toBeGreaterThan(0); }
       catch (e: any) { if (e?.name === 'AssertionError') throw e; ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 80)}`; }
@@ -118,12 +140,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
   }, 3_000_000);
 
   it(`con ${VOL.toLocaleString('es-CL')} hitos una página sigue respondiendo en menos de 1 s`, async () => {
-    const areasCaso = "CASE k % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END";
-    const nums = (n: number, d = 0) => `WITH n AS (SELECT TOP (${n}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)`;
-    const INIS = 2000, TANDA = 100_000;
-    await pool.request().query(`${nums(INIS)}
-      INSERT INTO apih.registros (lista, id, datos, area)
-      SELECT N'APIH_Proyectos', CONCAT(N'v10-ini', k), CONCAT(N'p1.{"id":"v10-ini', k, N'","titulo":"Iniciativa ', k, N'","tipo":"Proyecto","fase":"Planificación","avance":0,"area":"', ${areasCaso}, N'","estado":"En curso","lider":"Persona ', k % 150, N'"}'), CONCAT(${areasCaso}, CASE WHEN k % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', k) FROM n`);
+    await iniciativasDeVolumen();
     const cargas: number[] = [];
     for (let d = 0; d < VOL; d += TANDA) {
       const t0 = Date.now();
