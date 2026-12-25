@@ -16,7 +16,7 @@ Regla: cada pantalla pide al servidor **una página y sus totales**; nunca la li
 | Riesgos | riesgos | página por exposición + matriz como totales |
 | Decisiones, Cambios, Comité | cada una la suya | página por fecha |
 | Compromisos | compromisos, comités, iniciativas | página por fecha |
-| Bitácora | bitácora, iniciativas | página por fecha descendente |
+| Bitácora | bitácora, iniciativas | `apih_lista_bitacora` (**implementada**, V012): por fecha descendente; filtros `tipos`, `ini`, `tema`, `q`, `area`; aún sin filtro por persona |
 | Calendario | hitos, comités, decisiones, riesgos | solo el rango de fechas visible |
 | Mi cocina | iniciativas, hitos, compromisos, comités, riesgos, bitácora | resumen propio de la persona |
 | Capacidad, Hoja de ruta, Presentaciones | varias | agregados calculados en el servidor |

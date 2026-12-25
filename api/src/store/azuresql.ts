@@ -3,7 +3,8 @@
    a lo más 2 reintentos cortos (250 ms y 750 ms) de la transacción completa; los errores de negocio nunca se reintentan. */
 import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, Meta, Perfil, Row, SesionComo } from './types.js';
+import { textoSinMontos } from '../domain/montos.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, ConsultaBitacora, PaginaBitacora, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -18,6 +19,7 @@ export function esTransitorio(e: any): boolean {
   return (typeof n === 'number' && TRANSITORIOS.has(n)) || CODIGOS_RED.has(e.code) || CODIGOS_RED.has(e.originalError?.code);
 }
 const masDias = (f: string, n: number): string => new Date(Date.parse(f + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const textoPublico = (datos: string): string | null => { try { const t = JSON.parse(datos.slice(3))?.texto; return typeof t === 'string' ? textoSinMontos(t) : null; } catch { return null; } };
 const dormir = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 export class AzureSqlBackend implements Backend {
@@ -74,9 +76,10 @@ export class AzureSqlBackend implements Backend {
     return r.recordset.map((a: any): Audit => ({ n: Number(a.n), ts: iso(a.ts), email: a.email, accion: a.accion, lista: a.lista, id_registro: a.id_registro, area: a.area, toco_montos: !!a.toco_montos, campos: a.campos ? JSON.parse(a.campos) : null }));
   }
   async hijas(lista: string, ini: string): Promise<Row[] | null> {
-    if (lista !== 'APIH_Hitos') return null;
-    const r = await (await this.req()).input('i', sql.NVarChar(100), ini).query(`SELECT ${AzureSqlBackend.COLS.split(', ').map(c => 'r.' + c).join(', ')}
-      FROM apih.hitos h JOIN apih.registros r ON r.lista = N'APIH_Hitos' AND r.id = h.id COLLATE DATABASE_DEFAULT WHERE h.ini = @i`);
+    const tabla = lista === 'APIH_Hitos' ? 'apih.hitos' : lista === 'APIH_Bitacora' ? 'apih.bitacora' : null;
+    if (!tabla) return null;
+    const r = await (await this.req()).input('i', sql.NVarChar(100), ini).input('l', sql.NVarChar(40), lista).query(`SELECT ${AzureSqlBackend.COLS.split(', ').map(c => 'r.' + c).join(', ')}
+      FROM ${tabla} h JOIN apih.registros r ON r.lista = @l AND r.id = h.id COLLATE DATABASE_DEFAULT WHERE h.ini = @i`);
     return r.recordset.map(this.fila);
   }
   async maxNum(lista: string, pre: string): Promise<number | null> {
@@ -136,6 +139,34 @@ export class AzureSqlBackend implements Backend {
     const semanas = Array.from({ length: 10 }, (_, k) => { const a = masDias(c.hoy, k * 7), b = masDias(a, 6); return sem.filter((x: any) => x.f >= a && x.f <= b).reduce((s: number, x: any) => s + Number(x.n), 0); });
     return { filas: filas.map((x: any) => ({ ...x, completado: !!x.completado })), total: Number(total), totales, semanas };
   }
+  /** Página de la bitácora (V012), de lo más nuevo a lo más antiguo. Los permisos se resuelven dentro de la consulta. */
+  async bitacoraPagina(c: ConsultaBitacora): Promise<PaginaBitacora> {
+    const bin = 'COLLATE Latin1_General_BIN2';
+    const enAlcance = (sel: string) => `EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE ${sel})`;
+    const deAreas = enAlcance(`s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))`);
+    const tipos = `h.tipo IN (SELECT value ${bin} FROM OPENJSON(@tipos))`;
+    const alcance = c.alcance.todo ? [] : [c.alcance.proyectos ? `(h.ficha = N'' OR h.ficha IN (SELECT value ${bin} FROM OPENJSON(@proy)))` : `(h.comun = 1 OR ${deAreas})`];
+    const filtros = [...alcance, tipos];
+    if (c.area) filtros.push(`(h.ini = N'' OR NOT EXISTS (SELECT 1 FROM apih.iniciativas i WHERE i.id = h.ini) OR EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = h.ini AND g.area = @area))`);
+    if (c.ini) filtros.push(c.ini === '__gen' ? "h.ini = N''" : 'h.ini = @ini');
+    if (c.tema) filtros.push('h.tema = @tema');
+    // quien no ve montos solo busca en el texto sin ellos
+    if (c.q) filtros.push(`CHARINDEX(@q, LOWER(CONCAT(${c.veMontos ? 'h.texto' : 'h.texto_pub'}, h.autor, h.tema, ISNULL((SELECT i.titulo FROM apih.iniciativas i WHERE i.id = h.ini), N'—'))) ${bin}) > 0`);
+    const donde = (l: string[]) => (l.length ? 'WHERE ' + l.join(' AND ') : '');
+    const pedir = async (): Promise<sql.Request> => (await this.req())
+      .input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('tipos', sql.NVarChar(sql.MAX), JSON.stringify(c.tipos))
+      .input('area', sql.NVarChar(200), c.area).input('ini', sql.NVarChar(100), c.ini).input('tema', sql.NVarChar(120), c.tema).input('q', sql.NVarChar(400), c.q)
+      .input('cur', sql.NVarChar(150), c.cursor).input('n', sql.Int, c.limite + 1);
+    const filas = (await (await pedir()).query(`SELECT TOP (@n) h.id, h.ini, h.tipo, h.tema, h.autor, h.ts, h.texto, h.meta, h.en_pres AS inPres, h.clave FROM apih.bitacora h
+      ${donde(c.cursor ? [...filtros, 'h.clave < @cur'] : filtros)} ORDER BY h.clave DESC OPTION (RECOMPILE)`)).recordset;
+    // totales y temas desde los conteos mantenidos cuando los filtros lo permiten
+    const resumen = !c.alcance.proyectos && !c.area && !c.ini && !c.q;
+    const total = (await (await pedir()).query(resumen
+      ? `SELECT ISNULL(SUM(h.n), 0) AS n FROM apih.v_bitacora_resumen h WITH (NOEXPAND) ${donde(c.tema ? [...alcance, tipos, 'h.tema = @tema'] : [...alcance, tipos])} OPTION (RECOMPILE)`
+      : `SELECT COUNT_BIG(*) AS n FROM apih.bitacora h ${donde(filtros)} OPTION (RECOMPILE)`)).recordset[0].n;
+    const temas = (await (await pedir()).query(`SELECT DISTINCT h.tema FROM ${c.alcance.proyectos ? 'apih.bitacora h' : 'apih.v_bitacora_resumen h WITH (NOEXPAND)'} ${donde([...alcance, "h.tema <> N''"])} OPTION (RECOMPILE)`)).recordset;
+    return { filas: filas.map((x: any) => ({ ...x, inPres: !!x.inPres })), total: Number(total), temas: temas.map((x: any) => x.tema).sort() };
+  }
   async ping(): Promise<boolean> { try { await (await this.conectar()).request().query('SELECT 1 AS ok'); return true; } catch { return false; } }
 
   async yaAplicada(email: string, op: string): Promise<boolean> {
@@ -157,6 +188,8 @@ export class AzureSqlBackend implements Backend {
               .input('m', sql.NVarChar(200), r.modificado_por).input('ar', sql.NVarChar(400), r.area).input('p', sql.NVarChar(200), r.propietario);
             await q.query(`UPDATE apih.registros SET datos=@d, actualizado=@a, modificado_por=@m, area=@ar, propietario=@p WHERE lista=@l AND id=@i;
                            IF @@ROWCOUNT = 0 INSERT INTO apih.registros(lista,id,datos,actualizado,modificado_por,area,propietario) VALUES(@l,@i,@d,@a,@m,@ar,@p);`);
+            const publico = r.lista === 'APIH_Bitacora' ? textoPublico(r.datos) : null;
+            if (publico !== null) await rq().input('i', sql.NVarChar(100), r.id).input('t', sql.NVarChar(sql.MAX), publico).query('UPDATE apih.bitacora SET texto_pub=@t WHERE id=@i AND texto_pub IS NULL');
             break;
           }
           case 'del': await rq().input('l', sql.NVarChar(40), c.lista).input('i', sql.NVarChar(100), c.id).query('DELETE FROM apih.registros WHERE lista=@l AND id=@i'); break;
