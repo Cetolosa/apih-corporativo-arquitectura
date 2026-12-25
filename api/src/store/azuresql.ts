@@ -151,7 +151,7 @@ export class AzureSqlBackend implements Backend {
     if (c.ini) filtros.push(c.ini === '__gen' ? "h.ini = N''" : 'h.ini = @ini');
     if (c.tema) filtros.push('h.tema = @tema');
     // quien no ve montos solo busca en el texto sin ellos
-    if (c.q) filtros.push(`CHARINDEX(@q, LOWER(CONCAT(${c.veMontos ? 'h.texto' : 'h.texto_pub'}, h.autor, h.tema, ISNULL((SELECT i.titulo FROM apih.iniciativas i WHERE i.id = h.ini), N'—'))) ${bin}) > 0`);
+    if (c.q) filtros.push(`CHARINDEX(@q, LOWER(CONCAT(${c.veMontos ? 'h.texto' : 'h.texto_pub'}, h.autor, h.tema COLLATE DATABASE_DEFAULT, ISNULL((SELECT i.titulo FROM apih.iniciativas i WHERE i.id = h.ini), N'—'))) ${bin}) > 0`);
     const donde = (l: string[]) => (l.length ? 'WHERE ' + l.join(' AND ') : '');
     const pedir = async (): Promise<sql.Request> => (await this.req())
       .input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('tipos', sql.NVarChar(sql.MAX), JSON.stringify(c.tipos))
