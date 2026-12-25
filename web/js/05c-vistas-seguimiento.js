@@ -426,6 +426,9 @@ Acts.bitcsv = () => { download('APIH_bitacora_' + hoy() + '.csv', toCSV(St.bitac
 
 // Enlaces para módulos anteriores (ver 00-registro.js)
 Object.defineProperties(ENLACES, {
+  pagina: { get: () => pagina, enumerable: true, configurable: true },
+  piePagina: { get: () => piePagina, enumerable: true, configurable: true },
+  porPagina: { get: () => porPagina, enumerable: true, configurable: true },
   DESC_MAX: { get: () => DESC_MAX, enumerable: true, configurable: true },
   avanceCalc: { get: () => avanceCalc, enumerable: true, configurable: true },
   avanceEf: { get: () => avanceEf, enumerable: true, configurable: true },
