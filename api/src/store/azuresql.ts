@@ -3,7 +3,7 @@
    a lo más 2 reintentos cortos (250 ms y 750 ms) de la transacción completa; los errores de negocio nunca se reintentan. */
 import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { terminos } from '../domain/palabras.js';
+import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
 import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, ConsultaBitacora, PaginaBitacora, Meta, Perfil, Row, SesionComo } from './types.js';
 
@@ -180,6 +180,9 @@ export class AzureSqlBackend implements Backend {
     const deResumen = [...alcance, tipos, ...(c.tema ? ['h.tema = @tema'] : []), ...(c.area ? [`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`] : [])];
     const total = (await (await pedir()).query(resumen
       ? `SELECT ISNULL(SUM(h.n), 0) AS n FROM apih.v_bitacora_resumen h WITH (NOEXPAND) ${donde(deResumen)} OPTION (RECOMPILE)`
+      : busca.length
+      // al buscar no se cuenta más allá del tope: una palabra común no obliga a recorrer todas las coincidencias
+      ? `SELECT COUNT_BIG(*) AS n FROM (SELECT TOP (${TOPE_BUSQUEDA + 1}) 1 AS x FROM ${origen} ${donde(filtros)}) y OPTION (RECOMPILE)`
       : `SELECT COUNT_BIG(*) AS n FROM ${origen} ${donde(filtros)} OPTION (RECOMPILE)`)).recordset[0].n;
     const temas = (await (await pedir()).query(`SELECT DISTINCT h.tema FROM ${porFicha ? origen : 'apih.v_bitacora_resumen h WITH (NOEXPAND)'} ${donde([...alcance, "h.tema <> N''"])} OPTION (RECOMPILE)`)).recordset;
     return { filas: filas.map((x: any) => ({ ...x, inPres: !!x.inPres })), total: Number(total), temas: temas.map((x: any) => x.tema).sort() };

@@ -5,7 +5,7 @@ import { add } from '../lib/fecha.js';
 import { Ctx, restringido } from '../domain/ctx.js';
 import type { ConsultaHitos, PaginaHitos } from '../store/types.js';
 import { vis } from '../domain/lectura.js';
-import { palabras, terminos } from '../domain/palabras.js';
+import { palabras, terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
 import { estadoHito } from './calculos.js';
 import { cmdLectura } from './tipos.js';
@@ -77,6 +77,8 @@ async function respuesta(ctx: Ctx, r: PaginaHitos, lim: number, hoy: string): Pr
   };
 }
 
+const totalBit = (n: number, q: string): Obj => (terminos(q).length && n > TOPE_BUSQUEDA ? { total: TOPE_BUSQUEDA, totalMinimo: true } : { total: n });
+
 /** Bitácora: de lo más nuevo a lo más antiguo, por página */
 export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
@@ -90,7 +92,7 @@ export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promi
   if (indexada) {
     const ve = await ctx.veMontos(), r = await indexada({ ...(await alcance(ctx)), veMontos: ve, tipos, ini, tema, q, area, cursor, limite: lim });
     const filas = r.filas.slice(0, lim);
-    return { filas: filas.map(({ clave: _, texto, ini: i, ...x }) => ({ ...x, ini: i || null, texto: ve ? texto : textoSinMontos(texto) })), cursor: r.filas.length > lim ? filas[filas.length - 1].clave : null, total: r.total, temas: r.temas };
+    return { filas: filas.map(({ clave: _, texto, ini: i, ...x }) => ({ ...x, ini: i || null, texto: ve ? texto : textoSinMontos(texto) })), cursor: r.filas.length > lim ? filas[filas.length - 1].clave : null, ...totalBit(r.total, q), temas: r.temas };
   }
   const inis: Record<string, Obj> = {};
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis[r.id] = r.j;
@@ -105,7 +107,7 @@ export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promi
   const desde = cursor ? filtradas.filter(x => x.clave < cursor) : filtradas, pag = desde.slice(0, lim);
   return {
     filas: pag.map(x => ({ id: x.id, ini: x.ini || null, tipo: x.b.tipo ?? '', tema: x.b.tema ?? '', autor: x.b.autor ?? '', ts: x.b.ts ?? '', texto: x.b.texto ?? '', meta: x.b.meta ?? null, inPres: x.b.inPres !== false })),
-    cursor: desde.length > pag.length ? pag[pag.length - 1].clave : null, total: filtradas.length, temas,
+    cursor: desde.length > pag.length ? pag[pag.length - 1].clave : null, ...totalBit(filtradas.length, q), temas,
   };
 }
 
