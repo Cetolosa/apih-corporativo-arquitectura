@@ -80,6 +80,18 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     r.roadmap = pide.some(x => x.c === 'apih_lista_roadmap') && JSON.stringify(desdeServidor) === JSON.stringify(completa);
     if (!r.roadmap) console.log('roadmap', JSON.stringify({ desdeServidor, completa }));
   }
+  // Calendario: mismas celdas, detalle y totales que con la carga completa
+  {
+    const lee = () => p.evaluate(() => ({ celdas: [...document.querySelectorAll('.cal.fit .cd')].map(x => x.textContent.replace(/\s+/g, ' ').trim()), lista: [...document.querySelectorAll('.cal-side .row')].map(x => x.textContent.replace(/\s+/g, ' ').trim()).sort(), total: (document.querySelector('#app').textContent.match(/(\d+ de )?\d+ eventos(?! en)/) || [''])[0] }));
+    await p.evaluate(() => go('calendario'));
+    await p.waitForFunction(() => document.querySelector('.cal-side .row'), null, { timeout: 10000 });
+    const desdeServidor = await lee();
+    await p.evaluate(() => { Object.defineProperty(DataService.svc, 'paginas', { get: () => false, configurable: true }); render(); });
+    const completa = await lee();
+    await p.evaluate(() => { delete DataService.svc.paginas; render(); });
+    r.calendario = pide.some(x => x.c === 'apih_lista_calendario') && JSON.stringify(desdeServidor) === JSON.stringify(completa);
+    if (!r.calendario) console.log('calendario', JSON.stringify({ desdeServidor, completa }));
+  }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
   await p.evaluate(() => go('hitos')); await p.fill('input[data-key="iniq-hitos"]', 'Pagin');
   await p.waitForFunction(() => document.querySelector('#dl-hitos option[data-id]'), null, { timeout: 10000 });

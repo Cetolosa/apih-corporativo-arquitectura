@@ -32,6 +32,7 @@ describe('apih_lista_calendario', () => {
     expect(r.dias['2026-11-10'].n).toBe(4);
     expect(r.dias['2026-12-01'].n).toBe(1);   // dentro de la grilla, fuera del detalle del mes
     expect(r.total).toBe(5);
+    expect([r.filtrados, r.universo]).toEqual([8, 8]);
   });
   it('pagina sin saltar y filtra por tipo, área e iniciativa', async () => {
     const out: string[] = [];
