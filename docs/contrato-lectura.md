@@ -43,3 +43,4 @@ Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden:
 - El almacén en memoria calcula sobre todas las filas; es la referencia contra la que se compara Azure SQL.
 - Falta en la respuesta la lista de iniciativas del filtro «Todas las iniciativas»: se resolverá con un buscador paginado.
 - Etapa 4, trámites (V016), medida a 1.000.000 de compromisos más 100.000 decisiones y 100.000 cambios: guardar 58 ms (primero en frío, 4 s); lecturas 44–792 ms. **Deuda:** «lo que debo» 1,6 s (primera lectura tras la carga) y filtro por persona 1,2 s.
+- Búsqueda de hitos (V017), medida a 1.000.000: 241–428 ms (antes 5,6 s); el resto de las páginas 46–544 ms; editar 68 ms, crear 85 ms, primero en frío 2,0 s. La deuda de texto de la etapa 3 queda resuelta.
