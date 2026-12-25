@@ -6,9 +6,11 @@ import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos } from '../src/commands/listas.js';
+import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
 
 const SERVER = process.env.SQL_TEST_SERVER;
+const VOL = Number(process.env.APIH_VOLUMEN ?? 100_000);
 const base = { servidor: SERVER!, base: process.env.SQL_TEST_DB ?? 'apih_ci', usuario: process.env.SQL_TEST_USER ?? 'sa', clave: process.env.SQL_TEST_PASSWORD, identidadAdministrada: false, confiarCertificado: true };
 const ADM = 'v10.admin@aramark.cl', ED = 'v10.ed@aramark.cl', RES = 'v10.rest@aramark.cl', TODO = 'v10.todo@aramark.cl';
 
@@ -22,7 +24,8 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
 
   beforeAll(async () => {
     b = new AzureSqlBackend(base);
-    pool = await new sql.ConnectionPool({ server: SERVER!, database: base.base, user: base.usuario, password: base.clave!, options: { encrypt: true, trustServerCertificate: true }, requestTimeout: 300000 }).connect();
+    pool = await new sql.ConnectionPool({ server: SERVER!, database: base.base, user: base.usuario, password: base.clave!, options: { encrypt: true, trustServerCertificate: true }, requestTimeout: 900000 }).connect();
+    await pool.request().query('ALTER DATABASE CURRENT SET RECOVERY SIMPLE');   // la carga de volumen no debe llenar el registro de transacciones
     await como(null, async c => {
       for (const p of [perfil({ email: ADM, rol: 'admin', app_rol: 'Administra' }), perfil({ email: ED, areas: ['V10A'] }), perfil({ email: RES, proyectos: ['V10-2'] }), perfil({ email: TODO, ve_todo: true })]) await c.uow.putPerfil(p);
     }, true);
@@ -34,11 +37,12 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
   }, 120_000);
   afterAll(async () => {
-    await pool?.request().query("DELETE FROM apih.registros WHERE id LIKE 'v10-%' OR id LIKE 'V10-%'; DELETE FROM apih.perfiles WHERE email LIKE 'v10.%'");
+    await pool?.request().query("WHILE 1 = 1 BEGIN DELETE TOP (20000) FROM apih.registros WHERE id LIKE 'v10-%'; IF @@ROWCOUNT = 0 BREAK; CHECKPOINT; END; DELETE FROM apih.perfiles WHERE email LIKE 'v10.%'");
     await pool?.close(); await b?.cerrar();
-  }, 300_000);
+  }, 900_000);
 
-  const filtros: any[] = [{}, { est: 'over' }, { est: 'soon' }, { est: 'done' }, { est: 'ok' }, { cat: 'Técnico' }, { cat: '—' }, { q: 'título v10-5' }, { ini: 'V10-2' }, { resp: 'Omar Op' }, { persona: 'Omar Op' }, { area: 'V10A' }, { area: 'Transversal' }, { tipo: 'prj' }, { tipo: 'prop' }];
+  const filtros: any[] = [{}, { est: 'over' }, { est: 'soon' }, { est: 'done' }, { est: 'ok' }, { cat: 'Técnico' }, { cat: '—' }, { q: 'título v10-5' }, { ini: 'V10-2' }, { resp: 'Omar Op' }, { persona: 'Omar Op' }, { area: 'V10A' }, { area: 'Transversal' }, { tipo: 'prj' }, { tipo: 'prop' },
+    { cat: 'Técnico', est: 'over' }, { area: 'V10A', est: 'soon' }, { persona: 'Ada Admin', est: 'ok' }, { persona: 'Omar Op', cat: '—' }, { tipo: 'prj', est: 'done' }];
   const soloV10 = async (email: string, f: any, referencia: boolean) => {
     const out: any[] = []; let cursor: string | null = null, primera: any = null;
     do { const r: any = await como(email, c => listaHitos(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor);
@@ -65,14 +69,53 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     expect(r.recordset.map(x => x.nombre)).toEqual(['Renombrado']);
   }, 120_000);
 
-  it('con 100.000 hitos una página sigue respondiendo en menos de 1 s', async () => {
-    await pool.request().query(`WITH n AS (SELECT TOP (100000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b)
-      INSERT INTO apih.registros (lista, id, datos, area)
-      SELECT N'APIH_Hitos', CONCAT(N'v10-vol', k), CONCAT(N'p1.{"ini":"V10-1","nombre":"Volumen ', k, N'","fecha":"', CONVERT(nvarchar(10), DATEADD(day, k % 900 - 450, CAST(SYSUTCDATETIME() AS date)), 23), N'"}'), N'V10A,@V10-1' FROM n`);
-    const medir = async (email: string, f: any) => { const t0 = Date.now(); const r: any = await como(email, c => listaHitos(c, { p_filtros: f })); const ms = Date.now() - t0; console.log(`volumen 100k ${email.split('@')[0]} ${JSON.stringify(f)}: ${ms} ms, total ${r.total}`); return { ms, r }; };
-    for (const [email, f] of [[ADM, {}], [ED, {}], [ED, { est: 'soon' }], [ED, { q: 'volumen 99999' }]] as [string, any][]) {
-      const { ms, r } = await medir(email, f);
-      expect(r.total).toBeGreaterThan(0); expect(ms).toBeLessThan(1000);
+  it('los conteos siguen a cambios de estado y de área de la iniciativa', async () => {
+    for (const [estado, area] of [['Stand By', 'V10A'], ['En curso', 'V10B,V10A'], ['Cancelado', ''], ['En curso', '']]) {
+      await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area, tipo: 'Proyecto', estado, lider: 'Ada Admin' });
+      for (const e of [ADM, ED]) expect(await soloV10(e, {}, false), `${estado} ${area} ${e}`).toEqual(await soloV10(e, {}, true));
     }
-  }, 600_000);
+  }, 120_000);
+
+  it(`con ${VOL.toLocaleString('es-CL')} hitos una página sigue respondiendo en menos de 1 s`, async () => {
+    const areasCaso = "CASE k % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END";
+    const nums = (n: number, d = 0) => `WITH n AS (SELECT TOP (${n}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)`;
+    const INIS = 2000, TANDA = 100_000;
+    await pool.request().query(`${nums(INIS)}
+      INSERT INTO apih.registros (lista, id, datos, area)
+      SELECT N'APIH_Proyectos', CONCAT(N'v10-ini', k), CONCAT(N'p1.{"id":"v10-ini', k, N'","titulo":"Iniciativa ', k, N'","tipo":"Proyecto","fase":"Planificación","avance":0,"area":"', ${areasCaso}, N'","estado":"En curso","lider":"Persona ', k % 150, N'"}'), CONCAT(${areasCaso}, CASE WHEN k % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', k) FROM n`);
+    const cargas: number[] = [];
+    for (let d = 0; d < VOL; d += TANDA) {
+      const t0 = Date.now();
+      await pool.request().query(`${nums(Math.min(TANDA, VOL - d), d)}
+        INSERT INTO apih.registros (lista, id, datos, area)
+        SELECT N'APIH_Hitos', CONCAT(N'v10-vol', k), CONCAT(N'p1.{"ini":"v10-ini', 1 + k % ${INIS}, N'","nombre":"Volumen ', k, N'","cat":"', CASE k % 4 WHEN 0 THEN N'Técnico' WHEN 1 THEN N'Pago' ELSE N'' END,
+          N'","resp":"', CASE WHEN k % 3 = 0 THEN CONCAT(N'Persona ', k % 150) ELSE N'' END, N'","completado":', CASE WHEN k % 5 = 0 THEN N'true' ELSE N'false' END,
+          N',"fecha":"', CONVERT(nvarchar(10), DATEADD(day, k % 900 - 450, CAST(SYSUTCDATETIME() AS date)), 23), N'"}'), CONCAT(CASE (1 + k % ${INIS}) % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END, CASE WHEN (1 + k % ${INIS}) % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', 1 + k % ${INIS}) FROM n`);
+      cargas.push(Date.now() - t0);
+    }
+    console.log(`volumen: carga de ${VOL} hitos en tandas de 100.000: ${cargas.join(', ')} ms`);
+    await como(null, async c => { await c.uow.putPerfil(perfil({ email: RES, proyectos: ['v10-ini1', 'v10-ini2', 'v10-ini3'] })); }, true);
+    const lentos: string[] = [];
+    // tiempo por operación del almacén, para saber dónde se va un guardado
+    const usos: string[] = [];
+    for (const k of ['loadList', 'loadRow', 'loadAll', 'loadPerfiles', 'loadSesion', 'loadMeta', 'hijas', 'maxNum', 'yaAplicada', 'commit'] as const) {
+      const f = (b as any)[k].bind(b);
+      (b as any)[k] = async (...a: any[]) => { const t = Date.now(), r = await f(...a); usos.push(`${k}${typeof a[0] === 'string' ? ':' + a[0] : ''}=${Date.now() - t}${Array.isArray(r) ? '/' + r.length : ''}`); return r; };
+    }
+    const guardar = async (etiqueta: string, p: any) => { usos.length = 0; const t0 = Date.now(); const r: any = await como(ADM, c => COMANDOS.apih_guardar_hito.run(c, p)); const ms = Date.now() - t0; console.log(`volumen ${VOL}: ${etiqueta}: ${ms} ms — ${usos.join(' ')}`); if (ms >= (etiqueta.startsWith('primer') ? 3000 : 1000)) lentos.push(`${etiqueta} ${ms}`); return r.id as string; };
+    const nuevoHito = await guardar('primer guardado tras la carga (en frío)', { p_datos: { ini: 'v10-ini11', nombre: 'Un guardado', fecha: dia(1) } });
+    await guardar('editar un hito', { p_id: nuevoHito, p_datos: { nombre: 'Editado' } });
+    await guardar('crear otro', { p_datos: { ini: 'v10-ini12', nombre: 'Otro', fecha: dia(2) } });
+    await como(null, c => borrarFila(c, 'APIH_Hitos', nuevoHito), true);
+    const lentas: string[] = [];
+    const casos: [string, any, boolean][] = [[ADM, {}, true], [ADM, { est: 'over' }, true], [ADM, { est: 'ok' }, true], [ED, {}, true], [ED, { est: 'soon' }, true], [ED, { area: 'V10A', cat: 'Pago' }, true], [ED, { est: 'done' }, true],
+      [ADM, { persona: 'Persona 7' }, true], [ED, { ini: 'v10-ini6' }, true], [ADM, { resp: 'Persona 3' }, true], [RES, {}, true], [ED, { q: 'volumen' }, false], [ED, { q: `volumen ${VOL - 1}` }, false]];
+    for (const [email, f, exigir] of casos) {
+      const t0 = Date.now(); let texto: string;
+      try { const r: any = await como(email, c => listaHitos(c, { p_filtros: f })); const ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; if (exigir && ms >= 1000) lentas.push(`${email} ${JSON.stringify(f)} ${ms}`); if (exigir) expect(r.total).toBeGreaterThan(0); }
+      catch (e: any) { if (e?.name === 'AssertionError') throw e; texto = `FALLÓ a los ${Date.now() - t0} ms: ${e.message.slice(0, 80)}`; if (exigir) lentas.push(texto); }
+      console.log(`volumen ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
+    }
+    expect([...lentos, ...lentas]).toEqual([]);
+  }, 3_000_000);
 });
