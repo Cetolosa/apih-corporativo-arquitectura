@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -77,6 +77,11 @@ export class AzureSqlBackend implements Backend {
     return r.recordset.map((a: any): Audit => ({ n: Number(a.n), ts: iso(a.ts), email: a.email, accion: a.accion, lista: a.lista, id_registro: a.id_registro, area: a.area, toco_montos: !!a.toco_montos, campos: a.campos ? JSON.parse(a.campos) : null }));
   }
   async hijas(lista: string, ini: string): Promise<Row[] | null> {
+    if (['APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos'].includes(lista)) {
+      const t = await (await this.req()).input('i', sql.NVarChar(100), ini).input('l', sql.NVarChar(40), lista).query(`SELECT ${AzureSqlBackend.COLS.split(', ').map(c => 'r.' + c).join(', ')}
+        FROM apih.tramites h JOIN apih.registros r ON r.lista = @l AND r.id = h.reg COLLATE DATABASE_DEFAULT WHERE h.ini = @i AND h.origen = @l`);
+      return t.recordset.map(this.fila);
+    }
     const tabla = lista === 'APIH_Hitos' ? 'apih.hitos' : lista === 'APIH_Riesgos' ? 'apih.riesgos' : lista === 'APIH_Bitacora' ? 'apih.bitacora' : null;
     if (!tabla) return null;
     const r = await (await this.req()).input('i', sql.NVarChar(100), ini).input('l', sql.NVarChar(40), lista).query(`SELECT ${AzureSqlBackend.COLS.split(', ').map(c => 'r.' + c).join(', ')}
@@ -84,6 +89,10 @@ export class AzureSqlBackend implements Backend {
     return r.recordset.map(this.fila);
   }
   async maxNum(lista: string, pre: string): Promise<number | null> {
+    if (['APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos'].includes(lista)) {
+      const t = await (await this.req()).input('p', sql.NVarChar(100), pre).input('l', sql.NVarChar(40), lista).query('SELECT MAX(consec) AS num FROM apih.tramites WHERE origen = @l AND pre = @p');
+      return Number(t.recordset[0]?.num ?? 0);
+    }
     const tabla = lista === 'APIH_Hitos' ? 'apih.hitos' : lista === 'APIH_Riesgos' ? 'apih.riesgos' : null;
     if (!tabla) return null;
     const r = await (await this.req()).input('p', sql.NVarChar(100), pre).query(`SELECT MAX(num) AS num FROM ${tabla} WHERE pre = @p`);
@@ -263,6 +272,72 @@ export class AzureSqlBackend implements Backend {
       : `(SELECT h.ini, h.prob * h.imp AS v FROM ${origen} ${donde([...universo, 'h.cerrado = 0', "h.ini <> N''"])}) h`} GROUP BY h.ini ORDER BY SUM(h.v) DESC, h.ini OPTION (RECOMPILE)`);
     const duenos = await q(`SELECT DISTINCT h.dueno FROM ${porFicha ? origen : 'apih.v_riesgos_duenos h WITH (NOEXPAND)'} ${donde([...alcance, "h.dueno <> N''"])} OPTION (RECOMPILE)`);
     return { filas, total, grupos: grupos.map(x => ({ estado: x.estado, cat: x.cat, prob: x.prob, imp: x.imp, u: x.u, n: Number(x.n) })), porIni: porIni.map(x => ({ ini: x.ini, titulo: x.titulo, v: Number(x.v) })), duenos: duenos.map(x => x.dueno).sort() };
+  }
+  async tramitesPagina(c: ConsultaTramites): Promise<PaginaTramites> {
+    const bin = 'COLLATE Latin1_General_BIN2';
+    const porFicha = !!c.alcance.proyectos;
+    const enAlcance = (sel: string) => `EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE ${sel})`;
+    const permiso = c.alcance.todo || porFicha ? [] : [`(h.comun = 1 OR ${enAlcance(`s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))`)})`];
+    const vivos = ['h.clase = @clase', ...permiso, 'h.sb = 0'];
+    const universo = [...vivos];
+    if (c.area) universo.push(`(h.libre = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.areas, N',') s WHERE s.value ${bin} = @area))`);
+    if (c.persona) universo.push(`h.num IN (SELECT num FROM apih.tramites WHERE clase = @clase AND persona = @persona UNION ALL SELECT x.num FROM apih.iniciativas y JOIN apih.tramites x ON x.ini = y.id AND x.clase = @clase AND x.persona = N'' WHERE y.lider = @persona)`);
+    const deMi = 'h.persona = @yo', meDeben = 'h.de = @yo AND h.persona <> @yo';
+
+    // un punto de acta puede nombrar una iniciativa que la persona no ve: ni su título se entrega ni se busca por él
+    const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `i.id IN (SELECT value ${bin} FROM OPENJSON(@proy))`
+      : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND (g.area = N'Transversal' OR g.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    const tabla = [...universo];
+    if (c.clase === 'acu' && c.vista !== 'todos') tabla.push(c.vista === 'debo' ? deMi : meDeben);
+    // en compromisos el filtro es abierto/cerrado, que es el primer carácter de la clave
+    if (c.estado) tabla.push(c.clase === 'acu' ? (c.estado === 'Abierto' ? "h.clave < N'1|'" : "h.clave >= N'1|'") : 'h.estado = @estado');
+    if (c.tipo) tabla.push('h.tipo = @tipo');
+    if (c.ini) tabla.push(c.ini === '__gen' ? "h.ini = N''" : 'h.ini = @ini');
+    const busca = terminos(c.q), deTitulo: string[] = [];
+    for (const [k, t] of busca.entries()) {
+      const inis = (await (await this.req()).input('p', sql.NVarChar(61), t + '%').input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+        .query(`SELECT i.id FROM apih.iniciativas i WHERE ${veIni} AND EXISTS (SELECT 1 FROM apih.palabras(i.titulo) t WHERE t.palabra LIKE @p)`)).recordset.map((x: any) => x.id);
+      deTitulo.push(JSON.stringify(inis));
+      const propias = `SELECT w.num FROM apih.tramites_palabras w WHERE w.palabra LIKE @q${k}`;
+      tabla.push(inis.length ? `h.num IN (${propias} UNION ALL SELECT b.num FROM apih.tramites b WHERE b.ini IN (SELECT value ${bin} FROM OPENJSON(@i${k})))` : `h.num IN (${propias})`);
+    }
+    const donde = (l: string[]) => 'WHERE ' + l.join(' AND ');
+    const pedir = async (): Promise<sql.Request> => busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%').input(`i${k}`, sql.NVarChar(sql.MAX), deTitulo[k]), await this.req())
+      .input('clase', sql.NVarChar(3), c.clase).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .input('area', sql.NVarChar(200), c.area).input('persona', sql.NVarChar(200), c.persona).input('yo', sql.NVarChar(200), c.yo).input('ini', sql.NVarChar(100), c.ini).input('estado', sql.NVarChar(40), c.estado).input('tipo', sql.NVarChar(100), c.tipo)
+      .input('cur', sql.NVarChar(300), c.cursor).input('n', sql.Int, c.limite + 1);
+    const q = async (s: string): Promise<any[]> => (await (await pedir()).query(s)).recordset;
+    const fichas = `(SELECT N'' COLLATE Latin1_General_BIN2 AS f UNION SELECT value ${bin} FROM OPENJSON(@proy)) p`;
+    const unaFicha = 'apih.tramites h WITH (FORCESEEK, INDEX(ix_tramites_ficha))';
+    const origen = porFicha ? `${fichas} JOIN ${unaFicha} ON h.clase = @clase AND h.ficha = p.f` : 'apih.tramites h';
+
+    const pag = c.cursor ? [...tabla, 'h.clave > @cur'] : tabla;
+    const cols = 'h.num, h.origen, h.reg, h.k, h.pos, h.id, h.ini, h.clave';
+    const elegidas = porFicha
+      ? `SELECT TOP (@n) x.* FROM ${fichas} CROSS APPLY (SELECT TOP (@n) ${cols} FROM ${unaFicha} ${donde(['h.clase = @clase', 'h.ficha = p.f', ...pag])} ORDER BY h.clave) x ORDER BY x.clave`
+      : `SELECT TOP (@n) ${cols} FROM apih.tramites h ${donde(pag)} ORDER BY h.clave`;
+    // primero se eligen las filas por índice y recién después se lee el registro de cada una
+    const filas = await q(`SELECT e.origen, e.reg, e.k, e.pos, e.id, e.clave, r.datos, (SELECT i.titulo FROM apih.iniciativas i WHERE i.id = e.ini AND ${veIni}) AS iniTitulo
+      FROM (${elegidas}) e JOIN apih.registros r ON r.lista = e.origen COLLATE DATABASE_DEFAULT AND r.id = e.reg COLLATE DATABASE_DEFAULT ORDER BY e.clave OPTION (RECOMPILE)`);
+
+    // contadores: desde los conteos mantenidos; las vistas propias («debo», «me deben») salen del índice por persona
+    const globales = c.clase === 'acu' ? universo : vivos;
+    const resumen = !porFicha && !(c.clase === 'acu' && c.persona);
+    const fecha = c.clase === 'acu' ? 'h.fkpi' : "N''";
+    const g = `h.tipo, h.estado, h.abierto${c.clase === 'acu' ? ', h.fkpi' : ''}`;
+    const grupos = await q(resumen
+      ? `SELECT h.tipo, h.estado, h.abierto, ${fecha} AS fecha, SUM(h.n) AS n FROM apih.v_tramites_resumen h WITH (NOEXPAND) ${donde(globales)} GROUP BY ${g} OPTION (RECOMPILE)`
+      : `SELECT h.tipo, h.estado, h.abierto, ${fecha} AS fecha, COUNT_BIG(*) AS n FROM ${origen} ${donde(globales)} GROUP BY ${g} OPTION (RECOMPILE)`);
+    const propias = async (cond: string): Promise<any[]> => c.clase !== 'acu' ? [] : q(`SELECT h.tipo, h.estado, h.abierto, ${fecha} AS fecha, COUNT_BIG(*) AS n FROM ${origen} ${donde([...universo, cond])} GROUP BY ${g} OPTION (RECOMPILE)`);
+    const debo = await propias(deMi), deben = await propias(meDeben);
+
+    // el total de la tabla sale de los contadores salvo que haya filtros que no están en ellos
+    const enContadores = !busca.length && !c.ini && (c.clase === 'acu' || (!c.area && !c.persona));
+    const total = enContadores ? null : Number((await q(busca.length
+      ? `SELECT COUNT_BIG(*) AS n FROM (SELECT TOP (${TOPE_BUSQUEDA + 1}) 1 AS x FROM ${origen} ${donde(tabla)}) y OPTION (RECOMPILE)`
+      : `SELECT COUNT_BIG(*) AS n FROM ${origen} ${donde(tabla)} OPTION (RECOMPILE)`))[0].n);
+    const num = (l: any[]) => l.map(x => ({ tipo: x.tipo, estado: x.estado, abierto: !!x.abierto, fecha: x.fecha, n: Number(x.n) }));
+    return { filas, total, grupos: num(grupos), debo: num(debo), deben: num(deben) };
   }
   async ping(): Promise<boolean> { try { await (await this.conectar()).request().query('SELECT 1 AS ok'); return true; } catch { return false; } }
 

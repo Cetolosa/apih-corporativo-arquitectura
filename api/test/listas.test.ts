@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Mundo, ADMIN, RESTR } from './helpers.js';
 import { listaHitos, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
+import { listaTramites } from '../src/commands/listasTramites.js';
 
 const m = new Mundo();   // hoy = 2026-10-28
 const ini = (id: string, area: string, extra = {}) => ({ lista: 'APIH_Proyectos', id, j: { titulo: 'T ' + id, area, tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin', ...extra } });
@@ -80,5 +81,29 @@ describe('apih_lista_riesgos', () => {
     expect((await leer(ADMIN, { p_filtros: { q: 'ries r3' } })).total).toBe(1);
     expect(new Set((await leer(RESTR)).filas.map((f: any) => f.ini))).toEqual(new Set(['PRJ-001']));
     expect((await leer('sin@perfil.cl')).total).toBe(0);
+  });
+});
+
+describe('decisiones, cambios y compromisos', () => {
+  const t = new Mundo();
+  const leer = (clase: any, who: string, a: any = {}) => t.como(who, ctx => listaTramites(ctx, clase, a)) as Promise<any>;
+  beforeAll(async () => {
+    await t.sembrar([ini('PRJ-001', 'TI'), ini('PRJ-002', 'Operaciones'),
+      { lista: 'APIH_Decisiones', id: 'd1', j: { ini: 'PRJ-001', titulo: 'Uno', tipo: 'Pausar', estado: 'Aprobada', limite: '2026-11-01' } },
+      { lista: 'APIH_Decisiones', id: 'd2', j: { ini: 'PRJ-002', titulo: 'Dos', tipo: 'Pausar', estado: 'Pendiente', limite: '2026-11-05' } },
+      { lista: 'APIH_Decisiones', id: 'd3', j: { ini: 'PRJ-001', titulo: 'Tres', tipo: 'Mantener', estado: 'Pendiente', limite: '2026-10-01' } },
+      { lista: 'APIH_Compromisos', id: 'a1', j: { ini: 'PRJ-001', texto: 'Enviar', resp: 'Ada', estado: 'Abierto', limite: '2026-10-01' } },
+      { lista: 'APIH_Comites', id: 'c1', j: { fecha: '2026-10-01', acciones: [{ id: 'x1', texto: 'Revisar', resp: 'Ada', estado: 'Abierta', limite: '2026-11-01', ini: 'PRJ-001' }], compromisos: [] } }]);
+  });
+  it('ordena pendientes primero por fecha y cuenta por tipo', async () => {
+    const r = await leer('dec', ADMIN, { p_filtros: { estado: '' } });
+    expect(r.filas.map((x: any) => x.id)).toEqual(['d3', 'd2', 'd1']);
+    expect(r.porTipo).toEqual([{ tipo: 'Mantener', pendientes: 1, resueltas: 0 }, { tipo: 'Pausar', pendientes: 1, resueltas: 1 }]);
+    expect((await leer('dec', ADMIN)).total).toBe(2);
+  });
+  it('junta los compromisos propios con los puntos de las actas', async () => {
+    const r = await leer('acu', ADMIN, { p_filtros: { vista: 'todos' } });
+    expect(r.filas.map((x: any) => [x.id, x.src])).toEqual([['a1', 'acu'], ['x1', 'com']]);
+    expect(r.totales).toEqual({ abiertos: 2, vencidos: 1, semana: 1, cumplidos: 0 });
   });
 });

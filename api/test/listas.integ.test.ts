@@ -6,6 +6,7 @@ import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
+import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
 
@@ -139,6 +140,42 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await como(null, c => borrarFila(c, 'APIH_Config', 'cfgU:' + ADM), true);
   }, 600_000);
 
+  it('decisiones, cambios y compromisos: mismas filas, contadores y permisos que el cálculo de referencia', async () => {
+    const quien = ['Ada Admin', 'Omar Op', 'v10.ed', ''];
+    let n = 0;
+    for (const i of ['V10-1', 'V10-2', 'V10-3', 'V10-4', 'V10-5', '', 'NO-EXISTE']) for (let k = 0; k < 4; k++) {
+      n++; const id = String(n).padStart(2, '0'), fecha = k === 3 ? '' : dia([-9, 0, 5, 30][(n + k) % 4]);
+      await poner('APIH_Decisiones', 'v10-d' + id, { ini: i || null, titulo: 'Aprobar equipo ' + n, recomendacion: 'Comprar ' + n, tipo: ['Iniciar', 'Mantener', 'Pausar'][n % 3], estado: ['Pendiente', 'Aprobada', 'Pendiente', 'Rechazada'][k], solicita: quien[n % 4], limite: fecha || null });
+      await poner('APIH_Cambios', 'v10-c' + id, { ini: i || null, desc: 'Mover fecha ' + n, motivo: 'Proveedor', tipo: ['Fecha', 'Alcance'][n % 2], estado: ['Solicitado', 'Aprobado', 'Rechazado', 'Solicitado'][k], solicita: quien[(n + 1) % 4], creada: fecha, pNue: 9000 + n });
+      await poner('APIH_Compromisos', 'v10-a' + id, { ini: i || null, texto: 'Enviar informe ' + n, resp: quien[n % 3], de: quien[(n + 2) % 4], estado: ['Abierto', 'Cumplido', 'Abierto', 'Cancelado'][k], limite: fecha || null, tema: n % 2 ? 'Cierre' : '' });
+    }
+    const acta = (m: number) => ({ nombre: 'Comité ' + m, fecha: dia(-m), estado: 'Cerrado', acciones: [{ id: 'ACC-' + m, texto: 'Revisar contrato ' + m, resp: 'Ada Admin', estado: 'Abierta', limite: dia(m), ini: 'V10-1' }, { id: 'ACC-' + (m + 50), texto: 'Cerrar acta', resp: 'Omar Op', estado: 'Cerrada', ini: '' }], compromisos: [{ id: 'CMP-' + m, texto: 'Informar avance', resp: 'v10.ed', estado: 'Abierto', ini: 'V10-2' }] });
+    await poner('APIH_Comites', 'v10-com1', acta(1)); await poner('APIH_Comites', 'v10-com2', acta(2));
+    const todo = async (clase: any, email: string, f: any, referencia: boolean) => {
+      const out: any[] = []; let cursor: string | null = null, primera: any = null;
+      do { const r: any = await como(email, c => listaTramites(c, clase, { p_filtros: f, p_limite: 4, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor);
+      return { ...primera, filas: out, cursor: null };
+    };
+    const casos: Record<string, any[]> = {
+      dec: [{}, { estado: '' }, { estado: 'Aprobada' }, { tipo: 'Pausar' }, { q: 'aprob equi' }, { q: 'título v10-5', estado: '' }, { ini: 'V10-2' }, { area: 'V10A' }, { persona: 'Ada Admin' }, { area: 'V10A', persona: 'Omar Op', estado: '' }],
+      cam: [{}, { estado: '' }, { estado: 'Aprobado' }, { tipo: 'Alcance', estado: '' }, { q: 'mover prov' }, { ini: 'V10-1' }, { area: 'V10A' }, { persona: 'Omar Op' }],
+      acu: [{}, { vista: 'deben' }, { vista: 'todos' }, { vista: 'todos', estado: '' }, { vista: 'todos', estado: 'Cerrado' }, { vista: 'todos', q: 'informe' }, { vista: 'todos', q: 'revisar contr' }, { vista: 'todos', ini: '__gen' }, { vista: 'todos', area: 'V10A' }, { vista: 'todos', persona: 'Omar Op' }],
+    };
+    const comparar = async (etapa: string) => {
+      for (const clase of ['dec', 'cam', 'acu']) for (const email of [ADM, ED, RES, TODO]) for (const f of casos[clase]) expect(await todo(clase, email, f, false), `${etapa} ${clase} ${email} ${JSON.stringify(f)}`).toEqual(await todo(clase, email, f, true));
+    };
+    await comparar('base');
+    expect((await todo('dec', ADM, { estado: '' }, false)).total).toBeGreaterThan(20);
+    expect((await todo('acu', ADM, { vista: 'todos', q: 'revisar contr' }, false)).total).toBeGreaterThan(0);
+    await poner('APIH_Proyectos', 'V10-2', { titulo: 'Título V10-2', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin' });
+    await comparar('cambio de área');
+    await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'Stand By', lider: 'Ada Admin' });
+    await comparar('stand by');
+    await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin' });
+    await como(null, async c => { await borrarFila(c, 'APIH_Comites', 'v10-com1'); await borrarFila(c, 'APIH_Decisiones', 'v10-d01'); }, true);
+    await comparar('borrado');
+  }, 900_000);
+
   const areasCaso = "CASE k % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END";
   const nums = (n: number, d = 0) => `WITH n AS (SELECT TOP (${n}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)`;
   const INIS = 2000, TANDA = 100_000;
@@ -227,6 +264,33 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       catch (e: any) { if (e?.name === 'AssertionError') throw e; ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 120)}`; }
       if (ms >= 1000 || texto.startsWith('FALLÓ')) lentas.push(`${email} ${JSON.stringify(f)} ${texto}`);
       console.log(`volumen riesgos ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
+    }
+    expect(lentas).toEqual([]);
+  }, 3_000_000);
+
+  it(`con ${VOL.toLocaleString('es-CL')} compromisos, decisiones y cambios, una página responde en menos de 1 s`, async () => {
+    await iniciativasDeVolumen();
+    const carga = async (lista: string, total: number, doc: string) => {
+      for (let d = 0; d < total; d += 100_000) await pool.request().query(`WITH n AS (SELECT TOP (${Math.min(100_000, total - d)}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)
+        INSERT INTO apih.registros (lista, id, datos, area)
+        SELECT N'${lista}', CONCAT(N'v10-t${lista.slice(5, 8)}', k), CONCAT(N'p1.{"ini":"v10-ini', 1 + k % 2000, N'",', ${doc}, N'}'), CONCAT(CASE (1 + k % 2000) % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END, CASE WHEN (1 + k % 2000) % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', 1 + k % 2000) FROM n`);
+    };
+    const fecha = "CONVERT(nvarchar(10), DATEADD(day, k % 700 - 350, SYSUTCDATETIME()), 126)";
+    await carga('APIH_Compromisos', VOL, `N'"texto":"Acuerdo de volumen ', k, N'","resp":"Persona ', k % 150, N'","de":"Persona ', k % 97, N'","estado":"', CASE WHEN k % 4 = 0 THEN N'Cumplido' ELSE N'Abierto' END, N'","limite":"', ${fecha}, N'"'`);
+    await carga('APIH_Decisiones', VOL / 10, `N'"titulo":"Decisión de volumen ', k, N'","tipo":"', CASE k % 2 WHEN 0 THEN N'Mantener' ELSE N'Pausar' END, N'","solicita":"Persona ', k % 150, N'","estado":"', CASE WHEN k % 4 = 0 THEN N'Aprobada' ELSE N'Pendiente' END, N'","limite":"', ${fecha}, N'"'`);
+    await carga('APIH_Cambios', VOL / 10, `N'"desc":"Cambio de volumen ', k, N'","tipo":"Fecha","solicita":"Persona ', k % 150, N'","estado":"', CASE WHEN k % 4 = 0 THEN N'Aprobado' ELSE N'Solicitado' END, N'","creada":"', ${fecha}, N'"'`);
+    await como(null, async c => { await c.uow.putPerfil(perfil({ email: ADM, rol: 'admin', app_rol: 'Administra', nombre: 'Persona 7' })); }, true);
+    const lentas: string[] = [];
+    const guardar = () => como(ADM, c => COMANDOS.apih_guardar_compromiso.run(c, { p_id: null, p_datos: { ini: 'v10-ini6', texto: 'Compromiso nuevo', resp: 'Persona 7', limite: dia(5) } }));
+    let t = Date.now(); await guardar(); console.log(`volumen ${VOL}: primer guardado de un compromiso: ${Date.now() - t} ms`);
+    t = Date.now(); await guardar(); const g = Date.now() - t; console.log(`volumen ${VOL}: guardar un compromiso: ${g} ms`); if (g >= 1000) lentas.push('guardar ' + g);
+    for (const [clase, email, f] of [['acu', ADM, {}], ['acu', ADM, { vista: 'deben' }], ['acu', ADM, { vista: 'todos' }], ['acu', ED, { vista: 'todos', estado: 'Cerrado' }], ['acu', ED, { vista: 'todos', area: 'V10A' }], ['acu', ED, { vista: 'todos', ini: 'v10-ini6' }], ['acu', RES, { vista: 'todos' }], ['acu', ED, { vista: 'todos', q: 'acue' }],
+      ['acu', ADM, { vista: 'todos', q: `volumen ${VOL - 1}` }], ['acu', ADM, { vista: 'todos', persona: 'Persona 3' }], ['dec', ED, {}], ['dec', ED, { area: 'V10A', tipo: 'Pausar' }], ['cam', ED, {}]] as [any, string, any][]) {
+      const t0 = Date.now(); let texto: string, ms = 0;
+      try { const r: any = await como(email, c => listaTramites(c, clase, { p_filtros: f })); ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; expect(r.total).toBeGreaterThan(0); }
+      catch (e: any) { if (e?.name === 'AssertionError') throw new Error(`sin filas: ${clase} ${email} ${JSON.stringify(f)}`); ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 120)}`; }
+      if (ms >= 1000 || texto.startsWith('FALLÓ')) lentas.push(`${clase} ${email} ${JSON.stringify(f)} ${texto}`);
+      console.log(`volumen trámites ${VOL} ${clase} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
     }
     expect(lentas).toEqual([]);
   }, 3_000_000);
