@@ -76,7 +76,7 @@ Views.riesgos = {
       opIni = iniOptsF().slice().sort(by('t')); duenos = d.duenos; pie = piePagina(pag);
     } else {
       const all = RIESGOS().filter(r => (!byId(r.ini) || inArea(byId(r.ini))) && porTipo(byId(r.ini)) && respItem(r, 'dueno')); const open = all.filter(riesgoAbierto);
-      let rows = all.slice();
+      rows = all.slice();
       if (f.hideClosed) rows = rows.filter(riesgoAbierto);
       if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(r => (r.desc + r.id + nameOf(r.ini) + r.dueno).toLowerCase().includes(q)); }
       if (f.ini) rows = rows.filter(r => r.ini === f.ini); if (f.estado) rows = rows.filter(r => r.estado === f.estado); if (f.cat) rows = rows.filter(r => r.cat === f.cat); if (f.dueno) rows = rows.filter(r => r.dueno === f.dueno);
