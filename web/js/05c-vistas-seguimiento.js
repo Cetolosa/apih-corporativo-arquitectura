@@ -64,32 +64,48 @@ function heatColor(e) { return e >= 20 ? '#B3262B' : e >= 15 ? '#D13438' : e >= 
 Views.riesgos = {
   render() {
     const f = F('risk', { q: '', estado: '', cat: '', nivel: '', dueno: '', cell: '', ini: '', hideClosed: true });
-    let all = RIESGOS().filter(r => (!byId(r.ini) || inArea(byId(r.ini))) && porTipo(byId(r.ini)) && respItem(r, 'dueno')); const open = all.filter(riesgoAbierto);
-    let rows = all.slice();
-    if (f.hideClosed) rows = rows.filter(riesgoAbierto);
-    if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(r => (r.desc + r.id + nameOf(r.ini) + r.dueno).toLowerCase().includes(q)); }
-    if (f.ini) rows = rows.filter(r => r.ini === f.ini); if (f.estado) rows = rows.filter(r => r.estado === f.estado); if (f.cat) rows = rows.filter(r => r.cat === f.cat); if (f.dueno) rows = rows.filter(r => r.dueno === f.dueno);
-    if (f.nivel) rows = rows.filter(r => nivelRiesgo(r).n === f.nivel);
-    if (f.cell) { const [p, i] = f.cell.split(',').map(Number); rows = rows.filter(r => r.prob === p && r.imp === i); }
-    rows.sort(by(r => -expo(r)));
-    const cnt = (p, i) => open.filter(r => r.prob === p && r.imp === i);
-    const lv = n => open.filter(r => nivelRiesgo(r).n === n).length;
-    const heat = `<div class="heat" role="grid" aria-label="Matriz de riesgos 5 por 5"><div class="h-yl">Impacto</div><div class="h-body">${[5, 4, 3, 2, 1].map(im => `<div class="h-row"><span class="h-ax">${im}</span>${[1, 2, 3, 4, 5].map(p => { const c = cnt(p, im), e = p * im; return `<button class="h-c ${f.cell === p + ',' + im ? 'on' : ''}" style="background:${heatColor(e)}" data-act="hcell" data-c="${p},${im}" title="P${p} × I${im} = ${e} · ${c.length} riesgo(s)${c.length ? ': ' + esc(c.map(r => r.desc).join(' | ')) : ''}"><small>${e}</small>${c.length ? `<b>${c.length}</b>` : ''}</button>`; }).join('')}</div>`).join('')}<div class="h-row h-x"><span class="h-ax"></span>${[1, 2, 3, 4, 5].map(p => `<span class="h-ax">${p}</span>`).join('')}</div><div class="h-xl">Probabilidad</div></div></div>`;
-    const byIni = Object.entries(open.reduce((m, r) => (m[r.ini] = (m[r.ini] || 0) + expo(r), m), {})).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, v]) => ({ l: nameOf(id), v, c: v >= 20 ? '#D13438' : '#F08A4B' }));
+    const pag = porPagina() ? pagina('riesgos', 'apih_lista_riesgos', Object.assign(filtrosGlobales(), { q: f.q, ini: f.ini, estado: f.estado, cat: f.cat, dueno: f.dueno, nivel: f.nivel, prob: f.cell ? +f.cell.split(',')[0] : 0, imp: f.cell ? +f.cell.split(',')[1] : 0, ocultarCerrados: !!f.hideClosed })) : null;
+    let rows, abiertos, cerrados, lv, cnt, expoTotal, mitigando, byIni, porCat, opIni, duenos, pie = '';
+    if (pag) {
+      const d = pag.d || { filas: [], totales: {}, matriz: [], porCategoria: [], porIniciativa: [], duenos: [] }, t = d.totales;
+      rows = d.filas; abiertos = t.abiertos || 0; cerrados = t.cerrados || 0; expoTotal = t.exposicion || 0; mitigando = t.mitigacion || 0;
+      const niv = { 'Crítico': t.criticos, 'Alto': t.altos, 'Medio': t.medios, 'Bajo': t.bajos }; lv = x => niv[x] || 0;
+      cnt = (p, i) => ({ n: (d.matriz.find(m => m.prob === p && m.imp === i) || {}).n || 0, t: '' });
+      byIni = d.porIniciativa.map(x => ({ l: x.titulo || nameOf(x.ini), v: x.v }));
+      porCat = c => (d.porCategoria.find(x => x.cat === c) || {}).n || 0;
+      opIni = iniOptsF().slice().sort(by('t')); duenos = d.duenos; pie = piePagina(pag);
+    } else {
+      const all = RIESGOS().filter(r => (!byId(r.ini) || inArea(byId(r.ini))) && porTipo(byId(r.ini)) && respItem(r, 'dueno')); const open = all.filter(riesgoAbierto);
+      let rows = all.slice();
+      if (f.hideClosed) rows = rows.filter(riesgoAbierto);
+      if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(r => (r.desc + r.id + nameOf(r.ini) + r.dueno).toLowerCase().includes(q)); }
+      if (f.ini) rows = rows.filter(r => r.ini === f.ini); if (f.estado) rows = rows.filter(r => r.estado === f.estado); if (f.cat) rows = rows.filter(r => r.cat === f.cat); if (f.dueno) rows = rows.filter(r => r.dueno === f.dueno);
+      if (f.nivel) rows = rows.filter(r => nivelRiesgo(r).n === f.nivel);
+      if (f.cell) { const [p, i] = f.cell.split(',').map(Number); rows = rows.filter(r => r.prob === p && r.imp === i); }
+      rows.sort(by(r => -expo(r)));
+      abiertos = open.length; cerrados = all.length - open.length; expoTotal = sum(open, expo); mitigando = open.filter(r => r.estado === 'En mitigación').length;
+      lv = n => open.filter(r => nivelRiesgo(r).n === n).length;
+      cnt = (p, i) => { const c = open.filter(r => r.prob === p && r.imp === i); return { n: c.length, t: c.map(r => r.desc).join(' | ') }; };
+      byIni = Object.entries(open.reduce((m, r) => (m[r.ini] = (m[r.ini] || 0) + expo(r), m), {})).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([id, v]) => ({ l: nameOf(id), v }));
+      porCat = c => open.filter(r => r.cat === c).length;
+      opIni = uniq(all.map(r => r.ini).filter(Boolean)).map(id => ({ v: id, t: nameOf(id) })).sort(by('t')); duenos = uniq(St.riesgos.map(r => r.dueno).filter(Boolean)).sort();
+    }
+    byIni.forEach(x => x.c = x.v >= 20 ? '#D13438' : '#F08A4B');
+    const heat = `<div class="heat" role="grid" aria-label="Matriz de riesgos 5 por 5"><div class="h-yl">Impacto</div><div class="h-body">${[5, 4, 3, 2, 1].map(im => `<div class="h-row"><span class="h-ax">${im}</span>${[1, 2, 3, 4, 5].map(p => { const c = cnt(p, im), e = p * im; return `<button class="h-c ${f.cell === p + ',' + im ? 'on' : ''}" style="background:${heatColor(e)}" data-act="hcell" data-c="${p},${im}" title="P${p} × I${im} = ${e} · ${c.n} riesgo(s)${c.t ? ': ' + esc(c.t) : ''}"><small>${e}</small>${c.n ? `<b>${c.n}</b>` : ''}</button>`; }).join('')}</div>`).join('')}<div class="h-row h-x"><span class="h-ax"></span>${[1, 2, 3, 4, 5].map(p => `<span class="h-ax">${p}</span>`).join('')}</div><div class="h-xl">Probabilidad</div></div></div>`;
     return pageHead('Riesgos', 'Registro independiente con matriz 5×5. Exposición = probabilidad × impacto.', `<span class="edit-only">${btn('Nuevo riesgo', 'new', { d: { t: 'risk' }, ic: 'plus', cls: 'pri' })}</span>${btn('Exportar CSV', 'riskcsv', { ic: 'down' })}`) + `
-    <section class="kpis k5"><div class="kpi"><div class="k-top"><span class="k-ic">${icon('shield', 16)}</span><span class="k-l">Riesgos abiertos</span></div><div class="k-v">${open.length}</div><div class="k-s">${all.length - open.length} cerrados</div></div>
+    <section class="kpis k5"><div class="kpi"><div class="k-top"><span class="k-ic">${icon('shield', 16)}</span><span class="k-l">Riesgos abiertos</span></div><div class="k-v">${abiertos}</div><div class="k-s">${cerrados} cerrados</div></div>
       <div class="kpi bad" data-act="rnivel" data-n="Crítico" role="button" tabindex="0"><div class="k-top"><span class="k-ic">${icon('warn', 16)}</span><span class="k-l">Críticos</span></div><div class="k-v">${lv('Crítico')}</div><div class="k-s">Exposición ≥ ${(0, ENLACES.cfgMi)('umbralCritico')}</div></div>
       <div class="kpi warn" data-act="rnivel" data-n="Alto" role="button" tabindex="0"><div class="k-top"><span class="k-ic">${icon('warn', 16)}</span><span class="k-l">Altos</span></div><div class="k-v">${lv('Alto')}</div><div class="k-s">Exposición 10–14</div></div>
       <div class="kpi" data-act="rnivel" data-n="Medio" role="button" tabindex="0"><div class="k-top"><span class="k-ic">${icon('shield', 16)}</span><span class="k-l">Medios / Bajos</span></div><div class="k-v">${lv('Medio') + lv('Bajo')}</div><div class="k-s">Exposición &lt; 10</div></div>
-      <div class="kpi"><div class="k-top"><span class="k-ic">${icon('trend', 16)}</span><span class="k-l">Exposición total</span></div><div class="k-v">${sum(open, expo)}</div><div class="k-s">En mitigación: ${open.filter(r => r.estado === 'En mitigación').length}</div></div></section>
+      <div class="kpi"><div class="k-top"><span class="k-ic">${icon('trend', 16)}</span><span class="k-l">Exposición total</span></div><div class="k-v">${expoTotal}</div><div class="k-s">En mitigación: ${mitigando}</div></div></section>
     <div class="grid12"><section class="card c6"><header><h2>Matriz de calor 5×5</h2><small>${f.cell ? '<a class="lnk" data-act="hcell" data-c="' + f.cell + '">Quitar filtro de celda</a>' : 'Clic en una celda para filtrar'}</small></header>${heat}</section>
-      <section class="card c6"><header><h2>Exposición por proyecto</h2><small>Suma de exposición de riesgos abiertos</small></header>${hbars(byIni, 0, v => v)}<div style="margin-top:14px"><h3 class="sub">Por categoría</h3>${hbars(RISK_CATS.map(c => ({ l: c, v: open.filter(r => r.cat === c).length, c: '#2a78d6' })).filter(x => x.v), 0)}</div></section></div>
+      <section class="card c6"><header><h2>Exposición por proyecto</h2><small>Suma de exposición de riesgos abiertos</small></header>${hbars(byIni, 0, v => v)}<div style="margin-top:14px"><h3 class="sub">Por categoría</h3>${hbars(RISK_CATS.map(c => ({ l: c, v: porCat(c), c: '#2a78d6' })).filter(x => x.v), 0)}</div></section></div>
     <div class="toolbar" style="margin-top:14px">${planSeg()}<div class="search"><span>${icon('search', 14)}</span><input data-key="rk-q" data-chg="flt" data-v="risk" data-f="q" type="search" placeholder="Buscar riesgo…" value="${esc(f.q)}"></div>
-      <select data-chg="flt" data-v="risk" data-f="ini" aria-label="Iniciativa">${selOpts(uniq(all.map(r => r.ini).filter(Boolean)).map(id => ({ v: id, t: nameOf(id) })).sort(by('t')), f.ini, 'Todas las iniciativas')}</select><select data-chg="flt" data-v="risk" data-f="estado">${selOpts(RISK_ESTADOS, f.estado, 'Todos los estados')}</select><select data-chg="flt" data-v="risk" data-f="cat">${selOpts(RISK_CATS, f.cat, 'Todas las categorías')}</select>
-      <select data-chg="flt" data-v="risk" data-f="nivel">${selOpts(['Crítico', 'Alto', 'Medio', 'Bajo'], f.nivel, 'Todos los niveles')}</select><select data-chg="flt" data-v="risk" data-f="dueno">${selOpts(uniq(St.riesgos.map(r => r.dueno).filter(Boolean)).sort(), f.dueno, 'Todos los dueños')}</select>
+      <select data-chg="flt" data-v="risk" data-f="ini" aria-label="Iniciativa">${selOpts(opIni, f.ini, 'Todas las iniciativas')}</select><select data-chg="flt" data-v="risk" data-f="estado">${selOpts(RISK_ESTADOS, f.estado, 'Todos los estados')}</select><select data-chg="flt" data-v="risk" data-f="cat">${selOpts(RISK_CATS, f.cat, 'Todas las categorías')}</select>
+      <select data-chg="flt" data-v="risk" data-f="nivel">${selOpts(['Crítico', 'Alto', 'Medio', 'Bajo'], f.nivel, 'Todos los niveles')}</select><select data-chg="flt" data-v="risk" data-f="dueno">${selOpts(duenos, f.dueno, 'Todos los dueños')}</select>
       <label class="chk tb-c"><input type="checkbox" ${f.hideClosed ? 'checked' : ''} data-chg="flt" data-v="risk" data-f="hideClosed" data-bool="1"> <span>Ocultar cerrados</span></label></div>
     <div class="tbl-w"><table class="tbl"><thead><tr><th>ID</th><th>Proyecto</th><th style="min-width:220px">Descripción</th><th class="n" title="Impacto">Imp.</th><th class="n" title="Probabilidad">Prob.</th><th class="n" title="Exposición">Exp.</th><th style="min-width:200px">Mitigación</th><th>Dueño</th><th>Estado</th></tr></thead><tbody>
-    ${rows.map(r => { const n = nivelRiesgo(r); return `<tr data-act="sel" data-t="risk" data-id="${r.id}" class="${UI.sel && UI.sel.id === r.id ? 'sel' : ''}"><td class="mono">${r.id}</td><td>${esc(nameOf(r.ini))}</td><td><b>${esc(r.desc)}</b><small>${esc(r.cat)}</small></td><td class="n">${r.imp}</td><td class="n">${r.prob}</td><td class="n"><span class="expo" style="background:${n.c}" title="${n.n}">${expo(r)}</span></td><td class="mit">${esc(r.mit || '—')}</td><td>${esc(r.dueno || '—')}</td><td><span class="pill soft">${r.estado}</span></td></tr>`; }).join('') || `<tr><td colspan="9">${empty('Sin riesgos con estos filtros', 'shield')}</td></tr>`}</tbody></table></div>`;
+    ${rows.map(r => { const n = nivelRiesgo(r); return `<tr data-act="sel" data-t="risk" data-id="${r.id}" class="${UI.sel && UI.sel.id === r.id ? 'sel' : ''}"><td class="mono">${r.id}</td><td>${esc(nameOf(r.ini))}</td><td><b>${esc(r.desc)}</b><small>${esc(r.cat)}</small></td><td class="n">${r.imp}</td><td class="n">${r.prob}</td><td class="n"><span class="expo" style="background:${n.c}" title="${n.n}">${expo(r)}</span></td><td class="mit">${esc(r.mit || '—')}</td><td>${esc(r.dueno || '—')}</td><td><span class="pill soft">${r.estado}</span></td></tr>`; }).join('') || `<tr><td colspan="9">${empty(pag && !pag.d && !pag.error ? 'Cargando…' : 'Sin riesgos con estos filtros', 'shield')}</td></tr>`}</tbody></table></div>${pie}`;
   }
 };
 Acts.hcell = d => { const f = F('risk', {}); f.cell = f.cell === d.c ? '' : d.c; render(); };
@@ -332,20 +348,27 @@ Acts.actadl = d => { const c = St.comites.find(x => x.id === d.id); download('Ac
 Views.decisiones = {
   render() {
     const f = F('dec', { tipo: '', estado: 'Pendiente', q: '' });
-    let rows = DECS().filter(d => (!d.ini || (byId(d.ini) && inArea(byId(d.ini))) || !byId(d.ini)) && respItem(d, 'solicita'));
-    if (f.tipo) rows = rows.filter(d => d.tipo === f.tipo); if (f.estado) rows = rows.filter(d => d.estado === f.estado);
-    if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(d => (d.titulo + d.recomendacion + nameOf(d.ini)).toLowerCase().includes(q)); }
-    rows.sort(by(d => (d.estado === 'Pendiente' ? '0' : '1') + (d.limite || '9')));
-    const all = DECS(), pend = all.filter(d => d.estado === 'Pendiente');
-    const tcard = t => `<button class="kpi sm tcard ${f.tipo === t ? 'on' : ''}" style="--c:${DEC_C[t]}" data-act="dtipo" data-t="${t}"><div class="k-top"><span class="dtype" style="background:${DEC_C[t]}">${icon(DEC_ICON[t], 14)}</span><span class="k-l">${t}</span></div><div class="k-v">${pend.filter(d => d.tipo === t).length}<small> pend.</small></div><div class="k-s">${all.filter(d => d.tipo === t && d.estado !== 'Pendiente').length} resueltas</div></button>`;
+    const pag = porPagina() ? pagina('decisiones', 'apih_lista_decisiones', { area: St.cfg.areaGlobal, persona: respSel() || '', q: f.q, tipo: f.tipo, estado: f.estado }) : null;
+    let rows, pend, res, hay, pie = '';
+    if (pag) {
+      const d = pag.d || { filas: [], porTipo: [] }, t = k => d.porTipo.find(x => x.tipo === k) || {};
+      rows = d.filas; pend = k => t(k).pendientes || 0; res = k => t(k).resueltas || 0; hay = d.porTipo.length; pie = piePagina(pag);
+    } else {
+      rows = DECS().filter(d => (!d.ini || (byId(d.ini) && inArea(byId(d.ini))) || !byId(d.ini)) && respItem(d, 'solicita'));
+      if (f.tipo) rows = rows.filter(d => d.tipo === f.tipo); if (f.estado) rows = rows.filter(d => d.estado === f.estado);
+      if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(d => (d.titulo + d.recomendacion + nameOf(d.ini)).toLowerCase().includes(q)); }
+      rows.sort(by(d => (d.estado === 'Pendiente' ? '0' : '1') + (d.limite || '9')));
+      const all = DECS(); pend = k => all.filter(d => d.tipo === k && d.estado === 'Pendiente').length; res = k => all.filter(d => d.tipo === k && d.estado !== 'Pendiente').length; hay = all.length;
+    }
+    const tcard = t => `<button class="kpi sm tcard ${f.tipo === t ? 'on' : ''}" style="--c:${DEC_C[t]}" data-act="dtipo" data-t="${t}"><div class="k-top"><span class="dtype" style="background:${DEC_C[t]}">${icon(DEC_ICON[t], 14)}</span><span class="k-l">${t}</span></div><div class="k-v">${pend(t)}<small> pend.</small></div><div class="k-s">${res(t)} resueltas</div></button>`;
     return pageHead('Decisiones', 'Gestión independiente de decisiones de portafolio. Al aprobar, se puede aplicar el efecto sobre el proyecto o la propuesta automáticamente.', `<span class="edit-only">${btn('Nueva decisión', 'new', { d: { t: 'dec' }, ic: 'plus', cls: 'pri' })}</span>`) + `
-    ${all.length ? `<div class="chips-row tc">${DEC_TIPOS.map(tcard).join('')}</div>` : ''}
+    ${hay ? `<div class="chips-row tc">${DEC_TIPOS.map(tcard).join('')}</div>` : ''}
     <div class="toolbar"><div class="search"><span>${icon('search', 14)}</span><input data-key="d-q" data-chg="flt" data-v="dec" data-f="q" type="search" placeholder="Buscar decisión…" value="${esc(f.q)}"></div>
       <div class="seg">${['Pendiente', 'Aprobada', 'Rechazada', ''].map(e => `<button class="${f.estado === e ? 'on' : ''}" data-act="dest" data-e="${e}">${e || 'Todas'}</button>`).join('')}</div>${f.tipo ? btn('Quitar filtro ' + f.tipo, 'dtipo', { d: { t: f.tipo }, ic: 'x' }) : ''}</div>
     <div class="dlist">${rows.map(d => { const over = d.estado === 'Pendiente' && d.limite && d.limite < hoy(); return `<article class="dcard ${UI.sel && UI.sel.id === d.id ? 'sel' : ''}" style="--c:${DEC_C[d.tipo]}"><div class="d-t"><span class="dtype" style="background:${DEC_C[d.tipo]}">${icon(DEC_ICON[d.tipo], 15)}</span><b>${d.tipo}</b><span class="mono mut">${d.id}</span><span class="pill soft e-${d.estado}">${d.estado}</span>${over ? '<span class="pill bad">vencida ' + (-diffD(d.limite, hoy())) + ' d</span>' : ''}${(0, ENLACES.decEscalada)(d) ? '<span class="pill bad">escalada a Administra</span>' : ''}${d.aplicada ? '<span class="pill ok">efecto aplicado</span>' : ''}<span style="margin-left:auto" class="mut">${d.estado === 'Pendiente' ? 'Límite: ' + fmtD(d.limite) + ' (' + rel(d.limite) + ')' : 'Resuelta: ' + fmtD(d.fResol)}</span></div>
       <h3 data-act="sel" data-t="dec" data-id="${d.id}">${esc(d.titulo)}</h3><p class="desc"><b>Iniciativa:</b> ${d.ini ? iniLink(d.ini) : '—'} · <b>Solicita:</b> ${esc(d.solicita)}${d.comite ? ' · <b>Comité:</b> ' + esc(d.comite) : ''}</p>
       ${d.recomendacion ? `<p class="desc"><b>Recomendación:</b> ${esc(d.recomendacion)}</p>` : ''}${d.resolucion ? `<p class="desc"><b>Resolución:</b> ${esc(d.resolucion)}</p>` : ''}
-      <div class="d-a edit-only">${d.estado === 'Pendiente' ? btn('Resolver', 'resolvedec', { d: { id: d.id }, ic: 'check', cls: 'pri sm' }) : ''}${btn('Editar', 'edit', { d: { t: 'dec', id: d.id }, ic: 'edit', cls: 'sm' })}</div></article>`; }).join('') || empty('Sin decisiones con estos filtros', 'gavel')}</div>`;
+      <div class="d-a edit-only">${d.estado === 'Pendiente' ? btn('Resolver', 'resolvedec', { d: { id: d.id }, ic: 'check', cls: 'pri sm' }) : ''}${btn('Editar', 'edit', { d: { t: 'dec', id: d.id }, ic: 'edit', cls: 'sm' })}</div></article>`; }).join('') || empty(pag && !pag.d && !pag.error ? 'Cargando…' : 'Sin decisiones con estos filtros', 'gavel')}</div>${pie}`;
   }
 };
 Acts.dtipo = d => { const f = F('dec', {}); f.tipo = f.tipo === d.t ? '' : d.t; render(); };
@@ -355,19 +378,27 @@ Acts.dest = d => { F('dec', {}).estado = d.e; render(); };
 Views.bitacora = {
   render() {
     const f = F('bit', { q: '', tipos: BIT_TIPOS.filter(t => t !== 'Edición'), ini: '', tema: '', n: 60 });
-    let rows = St.bitacora.filter(b => !b.ini || (byId(b.ini) ? inArea(byId(b.ini)) : true)).filter(b => f.tipos.includes(b.tipo));
-    if (f.ini === '__gen') rows = rows.filter(b => !b.ini); else if (f.ini) rows = rows.filter(b => b.ini === f.ini); if (f.tema) rows = rows.filter(b => b.tema === f.tema); if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(b => (b.texto + b.autor + (b.tema || '') + nameOf(b.ini)).toLowerCase().includes(q)); }
-    const temas = uniq(St.bitacora.map(b => b.tema).filter(Boolean)).sort();
-    rows = rows.slice().sort(by(b => b.ts, -1)); const shown = rows.slice(0, f.n);
+    const pag = porPagina() && !respSel() ? pagina('bitacora', 'apih_lista_bitacora', { area: St.cfg.areaGlobal, tipos: f.tipos, ini: f.ini, tema: f.tema, q: f.q }) : null;   // el servidor aún no filtra la bitácora por persona
+    let rows, temas, shown, total, pie = '';
+    if (pag) {
+      const d = pag.d || { filas: [], temas: [], total: 0 };
+      rows = shown = d.filas; temas = d.temas; total = d.total; pie = piePagina(pag);
+    } else {
+      rows = St.bitacora.filter(b => !b.ini || (byId(b.ini) ? inArea(byId(b.ini)) : true)).filter(b => f.tipos.includes(b.tipo));
+      if (f.ini === '__gen') rows = rows.filter(b => !b.ini); else if (f.ini) rows = rows.filter(b => b.ini === f.ini); if (f.tema) rows = rows.filter(b => b.tema === f.tema); if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(b => (b.texto + b.autor + (b.tema || '') + nameOf(b.ini)).toLowerCase().includes(q)); }
+      temas = uniq(St.bitacora.map(b => b.tema).filter(Boolean)).sort();
+      rows = rows.slice().sort(by(b => b.ts, -1)); shown = rows.slice(0, f.n); total = rows.length;
+      pie = rows.length > f.n ? `<div style="text-align:center;margin:14px"><button class="btn" data-act="bmore">Cargar más (${rows.length - f.n})</button></div>` : '';
+    }
     const days = []; shown.forEach(b => { const d = b.ts.slice(0, 10); let g = days[days.length - 1]; if (!g || g.d !== d) days.push(g = { d, items: [] }); g.items.push(b); });
     const dl = d => { const k = diffD(d, hoy()); return k === 0 ? 'Hoy' : k === -1 ? 'Ayer' : fmtDL(d); };
     return pageHead('Bitácora', 'Activity feed del portafolio: cambios, actualizaciones, riesgos, comentarios y decisiones. Los cambios que haces en la plataforma se registran automáticamente.', btn('Exportar CSV', 'bitcsv', { ic: 'down' })) + `
     <div class="composer big edit-only"><select id="bt-ini">${selOpts(iniOpts(), '', 'General (sin proyecto)')}</select><input id="bt-tema" list="bt-temas" data-key="bt-tema" placeholder="Tema o persona" data-chg="noop" data-live="no" style="max-width:190px"><datalist id="bt-temas">${temas.map(t => `<option value="${esc(t)}">`).join('')}</datalist><input id="bt-txt" data-key="bt-txt" placeholder="Escribe un comentario o nota para la bitácora…" data-chg="noop" data-live="no"><label class="chk" title="Solo aplica a notas ligadas a un proyecto o propuesta"><input type="checkbox" id="bt-pres" checked> <span>En presentación</span></label><button class="btn pri" data-act="bitadd">${icon('send', 14)}<span>Publicar</span></button></div>
     <div class="toolbar"><div class="search"><span>${icon('search', 14)}</span><input data-key="b-q" data-chg="flt" data-v="bit" data-f="q" type="search" placeholder="Buscar en la bitácora…" value="${esc(f.q)}"></div>
       <div class="chips">${BIT_TIPOS.map(t => `<button class="chip ${f.tipos.includes(t) ? 'on' : ''}" style="--c:${BIT_C[t]}" data-act="btipo" data-t="${t}"><i></i>${t}</button>`).join('')}</div>
-      <select data-chg="flt" data-v="bit" data-f="ini">${selOpts([{ v: '__gen', t: 'Solo generales (sin proyecto)' }, ...iniOptsF()], f.ini, 'Todos los proyectos y propuestas')}</select>${temas.length ? `<select data-chg="flt" data-v="bit" data-f="tema">${selOpts(temas, f.tema, 'Todos los temas')}</select>` : ''}<span class="mut" style="margin-left:auto;font-size:12px">${rows.length} ${rows.length === 1 ? 'entrada' : 'entradas'}</span></div>
-    <div class="feed">${days.map(g => `<div class="f-day"><h3>${dl(g.d)}</h3>${g.items.map(b => `<div class="f-i"><span class="f-dot" style="background:${BIT_C[b.tipo]}">${icon({ 'Cambio': 'edit', 'Actualización': 'refresh', 'Riesgo': 'shield', 'Comentario': 'users', 'Decisión': 'gavel' }[b.tipo] || 'edit', 12)}</span><div class="f-c"><div class="f-m"><b>${esc(b.autor)}</b><span class="pill" style="--c:${BIT_C[b.tipo]}">${b.tipo}</span>${b.ini ? iniLink(b.ini) : ''}${b.tema ? `<span class="pill soft">${esc(b.tema)}</span>` : ''}${b.tipo === 'Comentario' && b.ini ? `<label class="chk edit-only" title="Incluir esta nota en las presentaciones" style="margin-left:auto"><input type="checkbox" data-chg="bitpres" data-id="${esc(b.id)}" ${b.inPres === false ? '' : 'checked'}> <span>En presentación</span></label>` : ''}<small>${b.ts.length > 10 ? b.ts.slice(11, 16) : ''}</small></div><p>${esc(b.texto)}</p>${b.meta ? `<small class="meta">${esc(b.meta)}</small>` : ''}</div></div>`).join('')}</div>`).join('') || empty('Sin entradas para estos filtros', 'book')}
-    ${rows.length > f.n ? `<div style="text-align:center;margin:14px"><button class="btn" data-act="bmore">Cargar más (${rows.length - f.n})</button></div>` : ''}</div>`;
+      <select data-chg="flt" data-v="bit" data-f="ini">${selOpts([{ v: '__gen', t: 'Solo generales (sin proyecto)' }, ...iniOptsF()], f.ini, 'Todos los proyectos y propuestas')}</select>${temas.length ? `<select data-chg="flt" data-v="bit" data-f="tema">${selOpts(temas, f.tema, 'Todos los temas')}</select>` : ''}<span class="mut" style="margin-left:auto;font-size:12px">${total} ${total === 1 ? 'entrada' : 'entradas'}</span></div>
+    <div class="feed">${days.map(g => `<div class="f-day"><h3>${dl(g.d)}</h3>${g.items.map(b => `<div class="f-i"><span class="f-dot" style="background:${BIT_C[b.tipo]}">${icon({ 'Cambio': 'edit', 'Actualización': 'refresh', 'Riesgo': 'shield', 'Comentario': 'users', 'Decisión': 'gavel' }[b.tipo] || 'edit', 12)}</span><div class="f-c"><div class="f-m"><b>${esc(b.autor)}</b><span class="pill" style="--c:${BIT_C[b.tipo]}">${b.tipo}</span>${b.ini ? iniLink(b.ini) : ''}${b.tema ? `<span class="pill soft">${esc(b.tema)}</span>` : ''}${b.tipo === 'Comentario' && b.ini ? `<label class="chk edit-only" title="Incluir esta nota en las presentaciones" style="margin-left:auto"><input type="checkbox" data-chg="bitpres" data-id="${esc(b.id)}" ${b.inPres === false ? '' : 'checked'}> <span>En presentación</span></label>` : ''}<small>${b.ts.length > 10 ? b.ts.slice(11, 16) : ''}</small></div><p>${esc(b.texto)}</p>${b.meta ? `<small class="meta">${esc(b.meta)}</small>` : ''}</div></div>`).join('')}</div>`).join('') || empty(pag && !pag.d && !pag.error ? 'Cargando…' : 'Sin entradas para estos filtros', 'book')}
+    ${pie}</div>`;
   }
 };
 Chg.noop = () => { };

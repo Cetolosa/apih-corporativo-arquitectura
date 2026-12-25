@@ -19,6 +19,21 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   const id = await p.evaluate(() => document.querySelector('tr[data-t="hito"]').dataset.id);
   await p.click('tr[data-t="hito"] input[type="checkbox"]'); await p.waitForFunction(() => /Completado/.test((document.querySelector('tr[data-t="hito"] .pill') || {}).textContent || ''), null, { timeout: 10000 });
   r.guarda = await p.evaluate(id => St.hitos.find(h => h.id === id).completado === true, id);
+  // las demás listas: cada pantalla pide la suya y muestra lo que devuelve el servidor
+  await p.evaluate(async ini => {
+    const g = (c, a) => DataService.svc.rpc(c, a);
+    await g('apih_guardar_riesgo', { p_datos: { ini, desc: 'Riesgo paginado', cat: 'Proveedor', prob: 3, imp: 3, dueno: miUsuario(), estado: 'Abierto' } });
+    await g('apih_guardar_decision', { p_datos: { ini, titulo: 'Decisión paginada', tipo: 'Acelerar', solicita: miUsuario(), limite: addD(hoy(), 5) } });
+    await g('apih_guardar_compromiso', { p_datos: { ini, texto: 'Compromiso paginado', resp: miUsuario(), de: miUsuario(), limite: addD(hoy(), 5) } });
+    await g('apih_solicitar_cambio', { p_ini: ini, p_tipo: 'Alcance', p_desc: 'Cambio paginado', p_motivo: 'prueba' });
+    await g('apih_comentar', { p_ini: ini, p_texto: 'Nota paginada', p_tema: null });
+    await DataService.refresh(false, true);
+  }, ini);
+  for (const [vista, texto] of [['riesgos', 'Riesgo paginado'], ['decisiones', 'Decisión paginada'], ['compromisos', 'Compromiso paginado'], ['cambios', 'Cambio paginado'], ['bitacora', 'Nota paginada']]) {
+    await p.evaluate(v => go(v), vista);
+    try { await p.waitForFunction(t => (document.querySelector('#view') || document.body).textContent.includes(t), texto, { timeout: 10000 }); r[vista] = pide.some(x => x.c === 'apih_lista_' + vista); }
+    catch (e) { r[vista] = false; }
+  }
   const ok = !errs.length && Object.values(r).every(Boolean);
   console.log(ok ? 'OK paginas' : 'FALLA paginas ' + JSON.stringify(r) + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
-})().catch(e => { console.log('FALLA paginas ' + e.message); process.exit(1); });
+})().catch(e => { console.log('FALLA paginas ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });

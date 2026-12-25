@@ -5,6 +5,7 @@ import { Acts, Chg, F, Modal, UI, Views, avFase, btn, closePops, confirmBox, dow
 import { downloadBlob, iniOpts, iniOptsF, people } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor } from './04-flujos.js';
 import { hitosSub, subfasesDe, ventanaDe } from './05-vistas.js';
+import { pagina, piePagina, porPagina } from './05c-vistas-seguimiento.js';
 import { archFecha, bellPop } from './06-administracion.js';
 
 
@@ -244,14 +245,25 @@ Acts.acuedit = d => { if ((0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM
 Chg.acutoggle = el => { const a = St.compromisos.find(x => x.id === el.dataset.id); if (!a) return; (0, ENLACES.guardarEnServidor)('apih_guardar_compromiso', a.id, { estado: el.checked ? 'Cumplido' : 'Abierto' }, el.checked ? 'Compromiso cumplido' : 'Compromiso reabierto'); };
 Views.compromisos = {
   render() {
-    const f = F('acu', { vista: 'debo', est: 'Abierto', q: '', ini: '' }), me = miUsuario(), all = todosAcu();
-    const debo = a => a.resp === me, deben = a => a.de === me && a.resp !== me;
-    const base = f.vista === 'debo' ? all.filter(debo) : f.vista === 'deben' ? all.filter(deben) : all;
-    let rows = base.filter(a => f.est === '' || (f.est === 'Abierto' ? a.abierto : !a.abierto));
-    if (f.ini) rows = rows.filter(a => (f.ini === '__gen' ? !a.ini : a.ini === f.ini));
-    if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(a => (a.texto + a.resp + a.de + a.tema + nameOf(a.ini)).toLowerCase().includes(q)); }
-    rows.sort(by(a => (a.abierto ? '0' : '1') + (a.limite || '9')));
-    const ab = base.filter(a => a.abierto), ven = ab.filter(a => a.limite && a.limite < hoy()), sem = ab.filter(a => a.limite && a.limite >= hoy() && diffD(a.limite, hoy()) <= 7);
+    const f = F('acu', { vista: 'debo', est: 'Abierto', q: '', ini: '' });
+    const pag = porPagina() ? pagina('compromisos', 'apih_lista_compromisos', { area: St.cfg.areaGlobal, q: f.q, ini: f.ini, estado: f.est, vista: f.vista }) : null;
+    let rows, n, vistas, pie = '';
+    if (pag) {
+      const d = pag.d || { filas: [], totales: {}, vistas: {} };
+      rows = d.filas.map(a => Object.assign({}, a, { abierto: a.estado === 'Abierto' }, a.src === 'com' ? { origen: 'Comité · ' + fmtD(a.comiteFecha) } : null));
+      n = d.totales; vistas = d.vistas; pie = piePagina(pag);
+    } else {
+      const me = miUsuario(), all = todosAcu();
+      const debo = a => a.resp === me, deben = a => a.de === me && a.resp !== me;
+      const base = f.vista === 'debo' ? all.filter(debo) : f.vista === 'deben' ? all.filter(deben) : all;
+      rows = base.filter(a => f.est === '' || (f.est === 'Abierto' ? a.abierto : !a.abierto));
+      if (f.ini) rows = rows.filter(a => (f.ini === '__gen' ? !a.ini : a.ini === f.ini));
+      if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(a => (a.texto + a.resp + a.de + a.tema + nameOf(a.ini)).toLowerCase().includes(q)); }
+      rows.sort(by(a => (a.abierto ? '0' : '1') + (a.limite || '9')));
+      const ab = base.filter(a => a.abierto);
+      n = { abiertos: ab.length, vencidos: ab.filter(a => a.limite && a.limite < hoy()).length, semana: ab.filter(a => a.limite && a.limite >= hoy() && diffD(a.limite, hoy()) <= 7).length, cumplidos: base.length - ab.length };
+      vistas = { debo: all.filter(a => debo(a) && a.abierto).length, deben: all.filter(a => deben(a) && a.abierto).length, todos: all.filter(a => a.abierto).length };
+    }
     const kp = (l, v, c) => `<div class="kpi sm"><div class="k-top"><span class="k-l">${l}</span></div><div class="k-v" style="${c ? 'color:' + c : ''}">${v}</div></div>`;
     const tr = a => { const late = a.abierto && a.limite && a.limite < hoy(), dd = a.limite ? diffD(a.limite, hoy()) : null;
       return `<tr class="${a.abierto ? '' : 'mut'}"><td style="width:34px"><input type="checkbox" ${a.abierto ? '' : 'checked'} ${a.src === 'acu' ? `data-chg="acutoggle" data-id="${a.id}"` : `data-chg="ctoggle" data-c="${a.c}" data-k="${a.k}" data-id="${a.id}"`} aria-label="Marcar cumplido"></td>
@@ -260,12 +272,12 @@ Views.compromisos = {
         <td>${a.limite ? fmtD(a.limite) + ' ' + (a.abierto ? `<span class="pill ${late ? 'bad' : 'soft'}">${late ? 'vencido ' + (-dd) + ' d' : dd === 0 ? 'hoy' : 'en ' + dd + ' d'}</span>` : '') : '—'}</td>
         <td class="edit-only">${a.src === 'acu' ? `<button class="btn sm" data-act="acuedit" data-id="${a.id}" aria-label="Editar">${icon('edit', 13)}</button>` : `<button class="btn sm" data-act="go" data-v="comite" aria-label="Ver comité">${icon('users', 13)}</button>`}</td></tr>`; };
     return pageHead('Compromisos', 'Qué debes y qué te deben. Incluye los acuerdos de reuniones y las acciones de comité.', `<span class="edit-only">${btn('Nuevo compromiso', 'acunew', { d: {}, ic: 'plus', cls: 'pri' })}</span>`) + `
-    ${base.length ? `<section class="kpis k4" style="margin-bottom:10px">${kp('Abiertos', ab.length)}${kp('Vencidos', ven.length, ven.length ? 'var(--red)' : '')}${kp('Vencen en 7 días', sem.length)}${kp('Cumplidos (esta vista)', base.length - ab.length)}</section>` : ''}
-    <div class="toolbar"><div class="seg">${[['debo', 'Debo', all.filter(a => debo(a) && a.abierto).length], ['deben', 'Me deben', all.filter(a => deben(a) && a.abierto).length], ['todos', 'Todos', all.filter(a => a.abierto).length]].map(([k, l, n]) => `<button class="${f.vista === k ? 'on' : ''}" data-act="acuv" data-k="${k}">${l} <small style="display:inline;color:inherit;opacity:.75">${n}</small></button>`).join('')}</div>
+    ${(n.abiertos || 0) + (n.cumplidos || 0) ? `<section class="kpis k4" style="margin-bottom:10px">${kp('Abiertos', n.abiertos)}${kp('Vencidos', n.vencidos, n.vencidos ? 'var(--red)' : '')}${kp('Vencen en 7 días', n.semana)}${kp('Cumplidos (esta vista)', n.cumplidos)}</section>` : ''}
+    <div class="toolbar"><div class="seg">${[['debo', 'Debo', vistas.debo || 0], ['deben', 'Me deben', vistas.deben || 0], ['todos', 'Todos', vistas.todos || 0]].map(([k, l, c]) => `<button class="${f.vista === k ? 'on' : ''}" data-act="acuv" data-k="${k}">${l} <small style="display:inline;color:inherit;opacity:.75">${c}</small></button>`).join('')}</div>
       <div class="seg">${[['Abierto', 'Abiertos'], ['Cerrado', 'Cerrados'], ['', 'Todos']].map(([k, l]) => `<button class="${f.est === k ? 'on' : ''}" data-act="acue" data-k="${k}">${l}</button>`).join('')}</div>
       <div class="search"><span>${icon('search', 14)}</span><input data-key="acu-q" data-chg="flt" data-v="acu" data-f="q" type="search" placeholder="Buscar compromiso…" value="${esc(f.q)}"></div>
       <select data-chg="flt" data-v="acu" data-f="ini" aria-label="Iniciativa">${selOpts([{ v: '__gen', t: 'Solo generales' }, ...iniOptsF()], f.ini, 'Todas las iniciativas')}</select></div>
-    ${rows.length ? `<div class="tbl-w"><table class="tbl cards-m"><thead><tr><th></th><th>Compromiso</th><th>Responsable</th><th>Solicitado por</th><th>Iniciativa</th><th>Fecha</th><th class="edit-only"></th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>` : empty(f.vista === 'debo' ? 'Sin compromisos tuyos con estos filtros' : 'Sin compromisos con estos filtros', 'check')}`;
+    ${rows.length ? `<div class="tbl-w"><table class="tbl cards-m"><thead><tr><th></th><th>Compromiso</th><th>Responsable</th><th>Solicitado por</th><th>Iniciativa</th><th>Fecha</th><th class="edit-only"></th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>` : empty(pag && !pag.d && !pag.error ? 'Cargando…' : f.vista === 'debo' ? 'Sin compromisos tuyos con estos filtros' : 'Sin compromisos con estos filtros', 'check')}${pie}`;
   }
 };
 Acts.acuv = d => { F('acu', {}).vista = d.k; render(); };
@@ -351,21 +363,28 @@ Acts.chgdec = d => {
 Views.cambios = {
   render() {
     const f = F('chg', { est: 'Solicitado', tipo: '', q: '' });
-    let rows = CAMBIOS().filter(c => { const i = byId(c.ini); return !i || inArea(i); });
-    if (f.est) rows = rows.filter(c => c.estado === f.est); if (f.tipo) rows = rows.filter(c => c.tipo === f.tipo);
-    if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(c => (c.desc + c.motivo + nameOf(c.ini) + c.solicita).toLowerCase().includes(q)); }
-    rows.sort(by(c => (c.estado === 'Solicitado' ? '0' : '1') + (c.creada || '')));
-    const all = CAMBIOS(), n = e => all.filter(c => c.estado === e).length;
+    const pag = porPagina() ? pagina('cambios', 'apih_lista_cambios', { area: St.cfg.areaGlobal, q: f.q, tipo: f.tipo, estado: f.est }) : null;
+    let rows, n, pie = '';
+    if (pag) {
+      const d = pag.d || { filas: [], totales: {} };
+      rows = d.filas; n = k => d.totales[k || 'todos'] || 0; pie = piePagina(pag);
+    } else {
+      rows = CAMBIOS().filter(c => { const i = byId(c.ini); return !i || inArea(i); });
+      if (f.est) rows = rows.filter(c => c.estado === f.est); if (f.tipo) rows = rows.filter(c => c.tipo === f.tipo);
+      if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(c => (c.desc + c.motivo + nameOf(c.ini) + c.solicita).toLowerCase().includes(q)); }
+      rows.sort(by(c => (c.estado === 'Solicitado' ? '0' : '1') + (c.creada || '')));
+      const all = CAMBIOS(); n = k => (k ? all.filter(c => c.estado === k).length : all.length);
+    }
     const tr = c => { const i = byId(c.ini), can = c.estado === 'Solicitado' && puedeResolver(c);
       return `<tr><td class="mono">${c.id}</td><td>${iniLink(c.ini, esc(cut(nameOf(c.ini), 30)))}</td><td>${esc(c.tipo)}</td>
         <td style="white-space:normal;min-width:260px"><b>${esc(c.desc)}</b><small>${esc(chgEfecto(c))}</small><small>Motivo: ${esc(c.motivo || '—')}</small></td><td>${esc(c.solicita || '—')}<small>${fmtD(c.creada)}</small></td>
         <td><span class="pill" style="--c:${CHG_C[c.estado]}">${c.estado}</span>${c.aprobador ? `<small>${esc(c.aprobador)} · ${fmtD(c.fDec)}${c.nota ? ' · ' + esc(cut(c.nota, 40)) : ''}</small>` : ''}</td>
         <td class="edit-only" style="white-space:nowrap">${can ? `<button class="btn sm pri" data-act="chgdec" data-id="${c.id}" data-e="Aprobado">Aprobar</button> <button class="btn sm" data-act="chgdec" data-id="${c.id}" data-e="Rechazado">Rechazar</button>` : c.estado === 'Solicitado' ? `<small class="mut">Espera a ${esc((i && i.sponsor) || 'sponsor')}</small> <button class="btn sm" data-act="chgedit" data-id="${c.id}" aria-label="Editar">${icon('edit', 13)}</button>` : ''}</td></tr>`; };
     return pageHead('Control de cambios', 'Todo cambio de alcance, fecha o presupuesto queda registrado, con quién lo aprobó y cómo movió la línea base.', `<span class="edit-only">${btn('Nueva solicitud', 'chgnew', { d: {}, ic: 'plus', cls: 'pri' })}</span>`) + `
-    <div class="toolbar"><div class="seg">${[['Solicitado', 'Pendientes'], ['Aprobado', 'Aprobados'], ['Rechazado', 'Rechazados'], ['', 'Todos']].map(([k, l]) => `<button class="${f.est === k ? 'on' : ''}" data-act="chge" data-k="${k}">${l} <small style="display:inline;color:inherit;opacity:.75">${k ? n(k) : all.length}</small></button>`).join('')}</div>
+    <div class="toolbar"><div class="seg">${[['Solicitado', 'Pendientes'], ['Aprobado', 'Aprobados'], ['Rechazado', 'Rechazados'], ['', 'Todos']].map(([k, l]) => `<button class="${f.est === k ? 'on' : ''}" data-act="chge" data-k="${k}">${l} <small style="display:inline;color:inherit;opacity:.75">${n(k)}</small></button>`).join('')}</div>
       <div class="search"><span>${icon('search', 14)}</span><input data-key="chg-q" data-chg="flt" data-v="chg" data-f="q" type="search" placeholder="Buscar cambio…" value="${esc(f.q)}"></div>
       <select data-chg="flt" data-v="chg" data-f="tipo" aria-label="Tipo">${selOpts(CHG_TIPOS, f.tipo, 'Todos los tipos')}</select></div>
-    ${rows.length ? `<div class="tbl-w"><table class="tbl cards-m"><thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Cambio</th><th>Solicita</th><th>Estado</th><th class="edit-only"></th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>` : empty('Sin solicitudes de cambio con estos filtros', 'refresh')}`;
+    ${rows.length ? `<div class="tbl-w"><table class="tbl cards-m"><thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Cambio</th><th>Solicita</th><th>Estado</th><th class="edit-only"></th></tr></thead><tbody>${rows.map(tr).join('')}</tbody></table></div>` : empty(pag && !pag.d && !pag.error ? 'Cargando…' : 'Sin solicitudes de cambio con estos filtros', 'refresh')}${pie}`;
   }
 };
 Acts.chge = d => { F('chg', {}).est = d.k; render(); };
