@@ -14,8 +14,9 @@ Regla: cada pantalla pide al servidor **una página y sus totales**; nunca la li
 | Iniciativas, Tablero, Roadmap, Gantt, Fases | iniciativas (e hitos) | página de iniciativas con su resumen de hitos |
 | Hitos | hitos, iniciativas | `apih_lista_hitos` (**implementada**) |
 | Riesgos | riesgos | `apih_lista_riesgos` (**implementada**, V015): página por exposición, con matriz y totales |
-| Decisiones, Cambios, Comité | cada una la suya | página por fecha |
-| Compromisos | compromisos, comités, iniciativas | página por fecha |
+| Decisiones, Cambios | cada una la suya | `apih_lista_decisiones`, `apih_lista_cambios` (**implementadas**, V016) |
+| Comité | comités | página por fecha |
+| Compromisos | compromisos, comités, iniciativas | `apih_lista_compromisos` (**implementada**, V016), con los puntos de acta |
 | Bitácora | bitácora, iniciativas | `apih_lista_bitacora` (**implementada**, V012): por fecha descendente; filtros `tipos`, `ini`, `tema`, `q`, `area`; aún sin filtro por persona |
 | Calendario | hitos, comités, decisiones, riesgos | solo el rango de fechas visible |
 | Mi cocina | iniciativas, hitos, compromisos, comités, riesgos, bitácora | resumen propio de la persona |
@@ -24,6 +25,9 @@ Regla: cada pantalla pide al servidor **una página y sus totales**; nunca la li
 
 ## `apih_lista_riesgos`
 Filtros: globales `area`, `tipo`, `persona`; de la tabla `q`, `ini`, `estado`, `cat`, `dueno`, `nivel`, `prob`, `imp`, `ocultarCerrados` (sí por defecto). Orden: mayor exposición primero. Devuelve `totales` (abiertos, cerrados, por nivel, exposición, en mitigación), `matriz` 5×5 de abiertos, `porCategoria`, `porIniciativa` (6 mayores) y `duenos`. El nivel crítico respeta el umbral propio de quien lidera. Medido a 1.000.000: lecturas 57–932 ms; guardar 28 ms (primero en frío, 2,4 s).
+
+## `apih_lista_decisiones`, `apih_lista_cambios`, `apih_lista_compromisos`
+Filtros: globales `area`, `persona`; de la tabla `q`, `ini` (`__gen` = sin iniciativa), `tipo`, `estado` (por defecto Pendiente, Solicitado o Abierto; vacío = todos). Compromisos acepta `vista` (`debo` por defecto, `deben`, `todos`) e incluye las acciones y compromisos de las actas (`src: com`, con comité y posición). Orden: abiertos primero, por fecha. Devuelve `filas`, `cursor`, `total` y los contadores (`porTipo`, `totales`, `vistas`). El título de una iniciativa que la persona no ve no se entrega ni sirve para buscar.
 
 ## `apih_lista_hitos`
 Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden: pendientes por fecha, luego completados. Devuelve además `semanas` (pendientes en las próximas 10).
