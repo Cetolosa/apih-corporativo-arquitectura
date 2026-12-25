@@ -1,0 +1,50 @@
+/* Contadores del menú (docs/contrato-lectura.md): las mismas reglas que mostraba la pantalla, calculadas en el servidor sobre lo que la persona ve.
+ * Primer escalón: cálculo de referencia que recorre las listas; la consulta indexada viene después. */
+import { T, isObj, type Obj } from '../lib/j.js';
+import { Ctx } from '../domain/ctx.js';
+import { vis } from '../domain/lectura.js';
+import { estaHecha } from '../domain/resumen.js';
+import { umbrales } from './listas.js';
+import { cmdLectura } from './tipos.js';
+
+export async function contadores(ctx: Ctx, a: Obj): Promise<Obj> {
+  const nada = { propuestas: 0, riesgos: 0, hitos: 0, compromisos: 0, cambios: 0, decisiones: 0 };
+  if ((await ctx.rol()) === null) return nada;
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+  const area = s('area') === 'Todas' ? '' : s('area'), persona = s('persona'), yo = (await ctx.perfil())?.nombre ?? '', hoy = await ctx.hoy();
+  const inis = new Map<string, { j: Obj; prop: boolean }>();
+  for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis.set(r.id, { j: r.j, prop: r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta' });
+  const hitos = await vis(ctx, 'APIH_Hitos'), riesgos = await vis(ctx, 'APIH_Riesgos'), decisiones = await vis(ctx, 'APIH_Decisiones'), comites = await vis(ctx, 'APIH_Comites');
+  const sb = (ini: string): boolean => { const i = inis.get(ini); return !!i && T(i.j, 'estado') === 'Stand By'; };
+  const viva = (id: string): boolean => { const i = inis.get(id)!; return !sb(id) && !estaHecha(i.prop, T(i.j, 'estado') ?? ''); };
+  const actas = comites.flatMap(c => ['acciones', 'compromisos'].flatMap(k => (Array.isArray(c.j[k]) ? (c.j[k] as Obj[]).filter(isObj) : [])));
+  // filtro global por persona: iniciativas en las que participa (lidera, patrocina, solicita o tiene algo a su nombre)
+  let suyas: Set<string> | null = null;
+  if (persona) {
+    const set = (suyas = new Set<string>()), sumar = (nombre: string | null, id: string): void => { if (nombre === persona && id) set.add(id); };
+    for (const [id, i] of inis) for (const k of ['lider', 'sponsor', 'negocio', 'propuestoPor', 'solicita']) for (const x of (T(i.j, k) ?? '').split(/\s+-\s+|,/)) sumar(x.trim(), id);
+    for (const r of hitos) sumar(T(r.j, 'resp'), T(r.j, 'ini') ?? '');
+    for (const r of riesgos) sumar(T(r.j, 'dueno'), T(r.j, 'ini') ?? '');
+    for (const r of decisiones) if (!sb(T(r.j, 'ini') ?? '')) sumar(T(r.j, 'solicita'), T(r.j, 'ini') ?? '');
+    for (const x of actas) sumar(T(x, 'resp'), T(x, 'ini') ?? '');
+  }
+  const enFiltro = (id: string): boolean => (!area || (T(inis.get(id)!.j, 'area') ?? '').split(',').map(x => x.trim()).includes(area)) && (!suyas || suyas.has(id));
+  const { umbral, propios } = await umbrales(ctx), deLider = new Map(propios.map(p => [p.lider, p.u]));
+  const critico = (r: Obj, ini: string): boolean => (T(r, 'estado') ?? '') !== 'Cerrado'
+    && (Number(T(r, 'prob')) || 0) * (Number(T(r, 'imp')) || 0) >= (deLider.get((T(inis.get(ini)?.j ?? {}, 'lider') ?? '').trim().toLowerCase()) ?? umbral);
+  const vencido = (abierto: boolean, resp: string | null, limite: string | null, ini: string): boolean =>
+    abierto && resp === yo && !!limite && limite < hoy && (!inis.has(ini) || (enFiltro(ini) && !sb(ini)));
+  const compromisos = (await vis(ctx, 'APIH_Compromisos')).filter(r => !sb(T(r.j, 'ini') ?? '') && vencido(T(r.j, 'estado') === 'Abierto', T(r.j, 'resp'), T(r.j, 'limite'), T(r.j, 'ini') ?? '')).length
+    + actas.filter(x => vencido(['Abierta', 'Abierto'].includes(T(x, 'estado') ?? ''), T(x, 'resp'), T(x, 'limite'), T(x, 'ini') ?? '')).length;
+  return {
+    propuestas: [...inis].filter(([id, i]) => i.prop && viva(id) && enFiltro(id)).length,
+    riesgos: riesgos.filter(r => { const ini = T(r.j, 'ini') ?? ''; return !sb(ini) && critico(r.j, ini) && (!inis.has(ini) || (viva(ini) && enFiltro(ini))); }).length,
+    hitos: hitos.filter(r => { const ini = T(r.j, 'ini') ?? '', i = inis.get(ini); return !!i && !i.prop && !sb(ini) && T(r.j, 'completado') !== 'true' && (T(r.j, 'fecha') ?? '') < hoy && enFiltro(ini); }).length,
+    compromisos,
+    cambios: (await vis(ctx, 'APIH_Cambios')).filter(r => T(r.j, 'estado') === 'Solicitado' && !sb(T(r.j, 'ini') ?? '')).length,
+    decisiones: decisiones.filter(r => T(r.j, 'estado') === 'Pendiente' && !sb(T(r.j, 'ini') ?? '')).length
+  };
+}
+
+export const contadoresCmd = { apih_contadores: cmdLectura(contadores) };
