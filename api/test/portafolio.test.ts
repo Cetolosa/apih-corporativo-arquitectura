@@ -1,7 +1,7 @@
 /* Tabla de Iniciativas por página: mismas cifras que apih_calculos, filtros, orden por cifras calculadas, cursor y permisos */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Mundo, ADMIN, ED_TI, RESTR } from './helpers.js';
-import { listaPortafolio, listaTablero } from '../src/commands/listaPortafolio.js';
+import { listaPortafolio, listaTablero, listaCronograma } from '../src/commands/listaPortafolio.js';
 import { calculosBase } from '../src/commands/calculos.js';
 
 const m = new Mundo();   // hoy = 2026-10-28
@@ -83,5 +83,20 @@ describe('apih_lista_tablero', () => {
     expect(ids(await tablero(ED_TI))).not.toContain('PRJ-002');
     await m.sembrar([ini('PRJ-009', 'TI', { estado: 'Stand By' })]);
     expect(ids(await tablero(ADMIN))).not.toContain('PRJ-009');
+  });
+});
+
+describe('apih_lista_cronograma', () => {
+  const crono = (f: any = {}, lim = 100, cursor: string | null = null) => m.como(ADMIN, ctx => listaCronograma(ctx, { p_filtros: f, p_limite: lim, p_cursor: cursor })) as Promise<any>;
+  it('ordena por grupo e inicio, pagina sin saltar y deja fuera las que no tienen fechas', async () => {
+    for (const group of ['', 'area', 'fase']) {
+      const entero = ids(await crono({ group })), por1: string[] = [];
+      let cursor: string | null = null;
+      do { const r: any = await crono({ group }, 1, cursor); por1.push(...ids(r)); cursor = r.cursor; } while (cursor);
+      expect(por1, group).toEqual(entero);
+      expect(entero).not.toContain('PRO-001');
+    }
+    expect(ids(await crono({ fases: 'act' }))).not.toContain('PRJ-003');
+    expect(ids(await crono({ group: 'area' }))[0]).toBe('PRJ-002');
   });
 });

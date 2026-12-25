@@ -167,4 +167,45 @@ function armarTablero(grupos: GrupoTablero[], filas: Obj[]): Obj {
   return { filas, cursor: null, total: grupos.reduce((t, g) => t + g.total, 0), propuestas: grupos.reduce((t, g) => t + g.propuestas, 0), columnas };
 }
 
-export const listasPortafolio = { apih_lista_portafolio: cmdLectura(listaPortafolio), apih_lista_tablero: cmdLectura(listaTablero) };
+/* Cronograma (Gantt y Fases): iniciativas con inicio y fin, sin canceladas ni Stand By, por grupo (área o fase) e inicio. */
+export async function listaCronograma(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+  const limite = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE_DEF) || LIMITE_DEF)));
+  if ((await ctx.rol()) === null) return { filas: [], cursor: null, total: 0 };
+  const area = s('area') === 'Todas' ? '' : s('area'), tipo = s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '';
+  const grupo = s('group') === 'area' || s('group') === 'fase' ? s('group') : '';
+  let cur: [string | number, string, string] | null = null;
+  try { const c = JSON.parse(typeof a.p_cursor === 'string' && a.p_cursor ? a.p_cursor : 'null'); if (isArr(c) && c.length === 3) cur = [c[0] as string | number, String(c[1]), String(c[2])]; } catch { cur = null; }
+  const indexada = referencia ? undefined : ctx.uow.backend.cronogramaPagina?.bind(ctx.uow.backend);
+  if (indexada) {
+    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), fases: s('fases'), grupo, cursor: cur, limite });
+    if (r) {
+      const ve = await ctx.veMontos(), claves = (await ctx.uow.meta()).claves_monto, vistas = r.filas.slice(0, limite), u = vistas[vistas.length - 1];
+      return {
+        filas: vistas.map(x => {
+          let registro: Obj = {}; try { registro = JSON.parse(x.datos.slice(3)); } catch { /* fila ilegible */ }
+          return { id: x.id, registro: ve ? registro : sinMontos('APIH_Proyectos', registro, claves) };
+        }),
+        cursor: r.filas.length > limite ? JSON.stringify([u.grupo, u.inicio, u.id]) : null, total: r.total,
+      };
+    }
+  }
+  const busca = terminos(s('q')), fases = s('fases');
+  const marcadas = (await filasCartera(ctx)).filter(x => {
+    const t = (k: string) => T(x.registro, k) ?? '', n = CATALOGO.fase.indexOf(t('fase')), hecho = estaHecha(x.prop, t('estado'));
+    return t('estado') !== 'Stand By' && t('estado') !== 'Cancelado' && t('inicioPlan') !== '' && t('finPlan') !== '' &&
+      !(area && !t('area').split(',').map(v => v.trim()).includes(area)) && !(tipo === 'prj' && x.prop) && !(tipo === 'prop' && !x.prop) &&
+      !(fases === 'act' && (n < 4 || n > 6 || hecho)) && !(fases === 'pipe' && (n < 0 || n > 3)) && !(fases === 'live' && hecho) &&
+      (!busca.length || (hay => busca.every(b => hay.some(p => p.startsWith(b))))(palabras([x.id, ...['titulo', 'lider', 'sponsor', 'proveedor', 'desc'].map(t)].join(' '))));
+  });
+  type Clave = [string | number, string, string];
+  const clave = (x: Fila): Clave => [grupo === 'area' ? (T(x.registro, 'area') ?? '').slice(0, 400) : grupo === 'fase' ? CATALOGO.fase.indexOf(T(x.registro, 'fase') ?? '') : '', (T(x.registro, 'inicioPlan') ?? '').slice(0, 40), x.id];
+  const orden = (a: Clave, b: Clave): number =>
+    (typeof a[0] === 'number' ? a[0] - Number(b[0]) : a[0].localeCompare(String(b[0]), 'es', { sensitivity: 'accent' })) || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[2] < b[2] ? -1 : a[2] > b[2] ? 1 : 0);
+  const todas = marcadas.map(x => ({ x, k: clave(x) })).sort((a, b) => orden(a.k, b.k));
+  const resto = cur ? todas.filter(o => orden(o.k, cur) > 0) : todas, vistas = resto.slice(0, limite);
+  return { filas: vistas.map(({ x }) => ({ id: x.id, registro: x.registro })), cursor: resto.length > vistas.length ? JSON.stringify(vistas[vistas.length - 1].k) : null, total: todas.length };
+}
+
+export const listasPortafolio = { apih_lista_cronograma: cmdLectura(listaCronograma), apih_lista_portafolio: cmdLectura(listaPortafolio), apih_lista_tablero: cmdLectura(listaTablero) };

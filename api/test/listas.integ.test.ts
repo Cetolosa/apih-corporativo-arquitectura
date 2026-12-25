@@ -6,7 +6,7 @@ import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
-import { listaPortafolio, listaTablero } from '../src/commands/listaPortafolio.js';
+import { listaPortafolio, listaTablero, listaCronograma } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
@@ -100,6 +100,15 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
     const comparar = async (emails: string[], fs: any[]) => { for (const email of emails) for (const f of fs) expect(await todo(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true)); };
     await comparar([ADM], filtros);
+    const cronos: any[] = [{}, { group: 'area' }, { group: 'fase' }, { fases: 'act', group: 'area' }, { fases: 'pipe' }, { fases: 'live', group: 'fase' }, { tipo: 'prj' }, { q: 'cartera' }, { area: 'V10A' }];
+    for (const email of [ADM, ED, RES, TODO]) for (const f of cronos) {
+      const leer = async (ref: boolean) => {
+        const out: any[] = []; let cursor: string | null = null, total = 0, vueltas = 0;
+        do { const r: any = await como(email, c => listaCronograma(c, { p_filtros: f, p_limite: 2, p_cursor: cursor }, ref)); out.push(...r.filas); total = r.total; cursor = r.cursor; } while (cursor && ++vueltas < 100);
+        return { out, total };
+      };
+      expect(await leer(false), `cronograma ${email} ${JSON.stringify(f)}`).toEqual(await leer(true));
+    }
     const tableros: any[] = [{}, { hideDone: true }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { resp: 'Omar Op' }, { area: 'V10A' }, { limites: { 'Ejecución': 1, 'Cierre': 1 } }];
     for (const email of [ADM, ED, RES, TODO]) for (const f of tableros) {
       const leer = (ref: boolean) => como(email, c => listaTablero(c, { p_filtros: f }, ref));
@@ -325,6 +334,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         console.log(`volumen portafolio ${VOL} ${JSON.stringify(f)}: ${ms} ms, total ${r.total}`);
         expect(r.filas.length).toBeGreaterThan(0);
         expect(ms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+      }
+      for (const fc of [{}, { group: 'area' }, { group: 'fase', fases: 'act' }]) {
+        const t2 = Date.now(), g: any = await como(ADM, c => listaCronograma(c, { p_filtros: fc })), gms = Date.now() - t2;
+        console.log(`volumen cronograma ${VOL} ${JSON.stringify(fc)}: ${gms} ms, total ${g.total}`);
+        expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
       }
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);

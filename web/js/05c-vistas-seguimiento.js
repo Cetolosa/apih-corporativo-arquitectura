@@ -14,12 +14,15 @@ const GZ = { week: { n: 'Semana', p: 11 }, month: { n: 'Mes', p: 4.2 }, quarter:
 Views.gantt = {
   render() {
     const f = F('gantt', { zoom: 'month', group: 'area', q: '', fases: 'all', deps: true, focus: '' });
-    let rows = scopeAll().filter(i => porTipo(i) && i.inicioPlan && i.finPlan && i.estado !== 'Cancelado');
-    if (f.fases === 'act') rows = rows.filter(i => FASES_ACT.includes(i.fase) && isLive(i)); else if (f.fases === 'pipe') rows = rows.filter(i => FASES_PIPE.includes(i.fase)); else if (f.fases === 'live') rows = rows.filter(isLive);
-    if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(i => (i.titulo + i.lider).toLowerCase().includes(q)); }
-    rows = rows.slice().sort((a, b) => ((f.group === 'area' ? a.area.localeCompare(b.area) : f.group === 'fase' ? FASES.indexOf(a.fase) - FASES.indexOf(b.fase) : 0) || a.inicioPlan.localeCompare(b.inicioPlan)));
+    const p = porPagina() && !f.focus && !respSel() && !ENLACES.PRES_MIO ? pagina('gantt', 'apih_lista_cronograma', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), fases: f.fases, group: f.group }) : null;
+    let rows = p ? (p.d ? p.d.filas.map(x => byId(x.id) || Object.assign({ id: x.id, deps: [] }, x.registro)) : []) : scopeAll().filter(i => porTipo(i) && i.inicioPlan && i.finPlan && i.estado !== 'Cancelado');
+    if (p) rows = rows.slice();
+    else if (f.fases === 'act') rows = rows.filter(i => FASES_ACT.includes(i.fase) && isLive(i)); else if (f.fases === 'pipe') rows = rows.filter(i => FASES_PIPE.includes(i.fase)); else if (f.fases === 'live') rows = rows.filter(isLive);
+    if (!p && f.q) { const q = f.q.toLowerCase(); rows = rows.filter(i => (i.titulo + i.lider).toLowerCase().includes(q)); }
+    if (!p) rows = rows.slice().sort((a, b) => ((f.group === 'area' ? a.area.localeCompare(b.area) : f.group === 'fase' ? FASES.indexOf(a.fase) - FASES.indexOf(b.fase) : 0) || a.inicioPlan.localeCompare(b.inicioPlan)));
+    if (p && !p.d) return pageHead('Gantt', 'Cronograma del portafolio') + (p.error ? piePagina(p) : '<p class="mut">Cargando…</p>');
     if (!rows.length) return pageHead('Gantt', 'Cronograma del portafolio') + empty('Sin proyectos con fechas para mostrar', 'gantt');
-    const ppd = GZ[f.zoom].p, RH = 36, LW = 350, HH = 52;
+    const ppd = GZ[f.zoom].p, total = p ? p.d.total : rows.length, RH = 36, LW = 350, HH = 52;
     const minD = addD(rows.map(i => i.inicioReal && i.inicioReal < i.inicioPlan ? i.inicioReal : i.inicioPlan).reduce((a, b) => a < b ? a : b), -21);
     const maxD = addD(rows.map(i => forecast(i) > i.finPlan ? forecast(i) : i.finPlan).reduce((a, b) => a > b ? a : b), 45);
     const x = d => diffD(d, minD) * ppd, TW = Math.ceil(x(maxD)), N = rows.length;
@@ -42,7 +45,7 @@ Views.gantt = {
     let paths = ''; if (f.deps) rows.forEach(i => i.deps.forEach(did => { const d = byId(did); if (!d || idxOf[did] == null) return; const yd = idxOf[did] * RH + RH / 2 - 2, yi = idxOf[i.id] * RH + 18, x1 = x(forecast(d) > d.finPlan ? forecast(d) : d.finPlan), x2 = x(i.inicioReal && !FASES_PIPE.includes(i.fase) ? i.inicioReal : i.inicioPlan), bad = x2 < x1 - 1; const mx = Math.max(x1 + 10, x2 - 10); paths += `<path d="M${x1},${yd} H${x1 + 8} V${yi} H${x2 - 1}" class="dep ${bad ? 'bad' : ''}" marker-end="url(#ar${bad ? 'r' : 'g'})"><title>${esc(d.titulo)} → ${esc(i.titulo)}${bad ? ' (conflicto: inicia antes de que termine la predecesora)' : ''}</title></path>`; }));
     const tx = x(hoy());
     const grp = rows.map((i, k) => (k === 0 || (f.group === 'area' ? i.area !== rows[k - 1].area : f.group === 'fase' ? i.fase !== rows[k - 1].fase : false)) && f.group ? `<div class="g-gl" style="top:${k * RH}px">${esc(f.group === 'area' ? i.area : i.fase)}</div>` : '').join('');
-    return pageHead('Gantt', `${N} proyectos · barra = plan/real con avance · línea gris = línea base · ◆ hitos · flechas = dependencias${rows.some(i => FASES_PIPE.includes(i.fase)) ? ' · rayado = fechas tentativas de propuestas' : ''}`, btn('Ir a hoy', 'gtoday', { ic: 'target' })) + `
+    return pageHead('Gantt', `${total} proyectos · barra = plan/real con avance · línea gris = línea base · ◆ hitos · flechas = dependencias${rows.some(i => FASES_PIPE.includes(i.fase)) ? ' · rayado = fechas tentativas de propuestas' : ''}`, btn('Ir a hoy', 'gtoday', { ic: 'target' })) + `
     <div class="toolbar">${planSeg()}<div class="seg">${Object.entries(GZ).map(([k, v]) => `<button class="${f.zoom === k ? 'on' : ''}" data-act="gzoom" data-z="${k}">${v.n}</button>`).join('')}</div>
       <div class="search"><span>${icon('search', 14)}</span><input data-key="g-q" data-chg="flt" data-v="gantt" data-f="q" type="search" placeholder="Buscar…" value="${esc(f.q)}"></div>
       <select data-chg="flt" data-v="gantt" data-f="fases">${selOpts([{ v: 'all', t: 'Todo el portafolio' }, { v: 'live', t: 'Solo vivas' }, { v: 'act', t: 'Solo en ejecución' }, { v: 'pipe', t: 'Solo pipeline' }], f.fases)}</select>
@@ -51,7 +54,7 @@ Views.gantt = {
     <div class="gantt" data-keep="gt" style="--LW:${LW}px"><div class="g-in" style="width:${LW + TW}px">
       <div class="g-hrow" style="height:${HH}px"><div class="g-lh"><span class="g-n">Iniciativa</span><span class="g-c">Inicio</span><span class="g-c">Fin</span><span class="g-c n">Duración</span><span class="g-c">Deps</span></div><div class="g-th" style="width:${TW}px">${yh}${mh}${wk.replace(/class="g-w"/g, 'class="g-w hd"')}</div></div>
       <div class="g-brow"><div class="g-left">${left}</div><div class="g-tl" style="width:${TW}px;height:${N * RH}px">${vl}${wk}${grp}<div class="g-today" style="left:${tx}px"><span>Hoy</span></div>
-        <svg class="g-svg" width="${TW}" height="${N * RH}"><defs><marker id="arg" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#8A8886"/></marker><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#D13438"/></marker></defs>${paths}</svg>${bars}</div></div></div></div>`;
+        <svg class="g-svg" width="${TW}" height="${N * RH}"><defs><marker id="arg" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#8A8886"/></marker><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#D13438"/></marker></defs>${paths}</svg>${bars}</div></div></div></div>${p ? piePagina(p) : ''}`;
   },
   after() { const g = $('.gantt'); if (g && g.scrollLeft === 0 && !g.dataset.nokeep) { const f = F('gantt', {}); const tgt = f.focus ? byId(f.focus) : null; const m = $('.g-today', g); const xx = tgt ? $('.g-bar[data-id="' + tgt.id + '"]', g) : null; const px = xx ? xx.offsetLeft : (m ? m.offsetLeft : 0); g.scrollLeft = Math.max(0, px - 260); if (tgt) { g.scrollTop = Math.max(0, $('.g-lr.foc', g) ? $('.g-lr.foc', g).offsetTop - 120 : 0); } } }
 };
