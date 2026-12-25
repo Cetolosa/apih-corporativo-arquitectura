@@ -1,6 +1,7 @@
 /* 05c-vistas-seguimiento — continuación de 05-vistas.js (se partió por tamaño; sin cambios de comportamiento). */
 import { ENLACES } from './00-registro.js';
-import { $, BIT_C, BIT_TIPOS, DECS, DEC_C, DEC_ICON, DEC_TIPOS, DIAS, FASES, FASES_ACT, FASES_PIPE, HITOS, MES3, MESES, RAG_C, RIESGOS, RISK_CATS, RISK_ESTADOS, St, addD, avatar, by, byId, desv, diffD, esProp, esSB, esc, expo, fmtD, fmtDL, forecast, hitoCats, hitoEstado, hitosDe, hoy, icon, inArea, isLive, nameOf, nivelRiesgo, pD, pct, personProjects, planSeg, porTipo, rel, respItem, respSel, riesgoAbierto, scope, scopeAll, scopeP, sum, toISO, uid, uniq } from './01-nucleo.js';
+import { $, BIT_C, BIT_TIPOS, DECS, DEC_C, DEC_ICON, DEC_TIPOS, DIAS, FASES, FASES_ACT, FASES_PIPE, HITOS, MES3, MESES, RAG_C, RIESGOS, RISK_CATS, RISK_ESTADOS, St, addD, avatar, by, byId, desv, diffD, esProp, esSB, esc, expo, fmtD, fmtDL, forecast, hitoCats, hitoEstado, hitosDe, hoy, icon, inArea, isLive, nameOf, nivelRiesgo, pD, pct, personProjects, planSeg, planTipo, porTipo, rel, respItem, respSel, riesgoAbierto, scope, scopeAll, scopeP, sum, toISO, uid, uniq } from './01-nucleo.js';
+import { DataService } from './02-datos.js';
 import { Acts, Chg, F, Modal, UI, Views, btn, confirmBox, copyText, download, empty, go, hbars, iniLink, openForm, pageHead, refresh, render, selOpts, selectEntity, syncPop, toCSV, toast } from './03-interfaz.js';
 import { decForm, iniOpts, iniOptsF, people } from './03b-interfaz-excel-formularios.js';
 import { avanceCalc, avanceEf, avanceManualDe } from './01-nucleo.js';
@@ -95,30 +96,82 @@ Acts.hcell = d => { const f = F('risk', {}); f.cell = f.cell === d.c ? '' : d.c;
 Acts.rnivel = d => { const f = F('risk', {}); f.nivel = f.nivel === d.n ? '' : d.n; render(); };
 Acts.riskcsv = () => { download('APIH_riesgos_' + hoy() + '.csv', toCSV(RIESGOS().filter(r => { const i = byId(r.ini); return !i || (0, ENLACES.areaVisible)(i.area); }), [{ h: 'ID', f: r => r.id }, { h: 'Proyecto', f: r => nameOf(r.ini) }, { h: 'Descripción', f: r => r.desc }, { h: 'Categoría', f: r => r.cat }, { h: 'Impacto', f: r => r.imp }, { h: 'Probabilidad', f: r => r.prob }, { h: 'Exposición', f: expo }, { h: 'Mitigación', f: r => r.mit }, { h: 'Dueño', f: r => r.dueno }, { h: 'Estado', f: r => r.estado }]), 'text/csv'); toast('Riesgos exportados'); };
 
+/* ======================= LECTURAS POR PÁGINA ======================= */
+/* Si el transporte las ofrece (svc.paginas), la pantalla pide solo lo que muestra; si no, calcula con las listas como siempre.
+   La versión de los datos en pantalla (St) es parte de la clave: tras guardar o releer se vuelve a pedir. */
+const PAG = {}, VERSION = new WeakMap(); let nVersion = 0;
+const version = () => { if (!VERSION.has(St)) VERSION.set(St, ++nVersion); return VERSION.get(St); };
+export const porPagina = () => !!(DataService.svc && DataService.svc.paginas);
+const leerPagina = (p, cursor) => DataService.svc.rpc(p.cmd, { p_filtros: p.filtros, p_cursor: cursor, p_limite: 100 });
+const repintar = p => { if (PAG[p.vista] === p && UI.view === p.vista) render(); };
+export function pagina(vista, cmd, filtros) {
+  const clave = JSON.stringify(filtros), v = version(); let p = PAG[vista];
+  if (!p || p.clave !== clave || p.v !== v) {
+    p = PAG[vista] = { vista, cmd, filtros, clave, v, d: p && p.d, n: p && p.clave === clave ? p.n : 1, pidiendo: true, error: '' };
+    (async q => {
+      try { let d = null, filas = []; for (let k = 0; k < q.n; k++) { d = await leerPagina(q, d ? d.cursor : null); filas = filas.concat(d.filas); if (!d.cursor) break; } q.d = Object.assign({}, d, { filas }); }
+      catch (e) { q.error = e.detalle || e.message; }
+      q.pidiendo = false; repintar(q);
+    })(p);
+  }
+  return p;
+}
+Acts.pagmas = async d => {
+  const p = PAG[d.v]; if (!p || p.pidiendo || !p.d || !p.d.cursor) return;
+  p.pidiendo = true; render();
+  try { const r = await leerPagina(p, p.d.cursor); p.d = Object.assign({}, r, { filas: p.d.filas.concat(r.filas) }); p.n++; }
+  catch (e) { toast(e.detalle || e.message, 'err'); }
+  p.pidiendo = false; repintar(p);
+};
+Acts.pagotra = d => { delete PAG[d.v]; render(); };
+/* pie de una tabla paginada: avance, «Cargar más» y errores */
+export function piePagina(p) {
+  if (p.error) return `<div style="text-align:center;margin:14px" role="alert">No se pudo leer: ${esc(p.error)} ${btn('Reintentar', 'pagotra', { d: { v: p.vista } })}</div>`;
+  if (!p.d) return '';
+  const total = p.d.totalMinimo ? 'más de ' + p.d.total.toLocaleString('es-CL') : p.d.total.toLocaleString('es-CL');
+  return `<div style="text-align:center;margin:14px" aria-live="polite"><small>${p.pidiendo ? 'Actualizando…' : `${p.d.filas.length} de ${total}`}</small> ${p.d.cursor ? `<button class="btn" data-act="pagmas" data-v="${p.vista}">Cargar más</button>` : ''}</div>`;
+}
+/* filtros globales tal como los espera el servidor */
+export const filtrosGlobales = () => ({ area: St.cfg.areaGlobal, tipo: planTipo() === 'all' ? '' : planTipo(), persona: respSel() || '' });
+
+
 /* ======================= HITOS ======================= */
 Views.hitos = {
   render() {
     const f = F('hitos', { q: '', est: '', ini: '', resp: '', cat: '', n: 100 });
-    let all = St.hitos.filter(h => byId(h.ini) && !esSB(byId(h.ini)) && inArea(byId(h.ini)) && porTipo(byId(h.ini)) && respItem(h, 'resp') && byId(h.ini).estado !== 'Cancelado'); let rows = all.slice();
-    if (f.cat) rows = rows.filter(h => (h.cat || '') === (f.cat === '—' ? '' : f.cat));
-    if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(h => (h.nombre + nameOf(h.ini)).toLowerCase().includes(q)); }
-    if (f.ini) rows = rows.filter(h => h.ini === f.ini); if (f.resp) rows = rows.filter(h => h.resp === f.resp);
-    if (f.est) rows = rows.filter(h => { const k = hitoEstado(h).k; return f.est === 'done' ? (k === 'done' || k === 'late') : k === f.est; });
-    rows.sort(by(h => (h.completado ? '9' : '0') + h.fecha));
-    const c = k => all.filter(h => hitoEstado(h).k === k).length;
-    const chip = (k, l, n, cls) => `<button class="kpi sm ${cls} ${f.est === k ? 'on' : ''}" data-act="hest" data-k="${k}"><div class="k-v">${n}</div><div class="k-l">${l}</div></button>`;
-    // mini timeline próximas 10 semanas
-    const wk = Array.from({ length: 10 }, (_, k) => { const s = addD(hoy(), k * 7), e = addD(s, 6); return { l: fmtD(s), v: all.filter(h => !h.completado && h.fecha >= s && h.fecha <= e).length }; });
+    const pag = porPagina() ? pagina('hitos', 'apih_lista_hitos', Object.assign(filtrosGlobales(), { q: f.q, cat: f.cat, est: f.est, ini: f.ini, resp: f.resp })) : null;
+    let rows, n, wk, opIni, pie;
+    if (pag) {
+      const d = pag.d || { filas: [], totales: {}, semanas: [] };
+      rows = d.filas; n = { over: d.totales.over || 0, soon: d.totales.soon || 0, ok: d.totales.ok || 0, done: d.totales.done || 0 };
+      wk = d.semanas.map(w => ({ l: fmtD(w.desde), v: w.n }));
+      opIni = iniOptsF().slice().sort(by('t')); pie = piePagina(pag);
+    } else {
+      const all = St.hitos.filter(h => byId(h.ini) && !esSB(byId(h.ini)) && inArea(byId(h.ini)) && porTipo(byId(h.ini)) && respItem(h, 'resp') && byId(h.ini).estado !== 'Cancelado'); rows = all.slice();
+      if (f.cat) rows = rows.filter(h => (h.cat || '') === (f.cat === '—' ? '' : f.cat));
+      if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(h => (h.nombre + nameOf(h.ini)).toLowerCase().includes(q)); }
+      if (f.ini) rows = rows.filter(h => h.ini === f.ini); if (f.resp) rows = rows.filter(h => h.resp === f.resp);
+      if (f.est) rows = rows.filter(h => { const k = hitoEstado(h).k; return f.est === 'done' ? (k === 'done' || k === 'late') : k === f.est; });
+      rows.sort(by(h => (h.completado ? '9' : '0') + h.fecha));
+      const c = k => all.filter(h => hitoEstado(h).k === k).length;
+      n = { over: c('over'), soon: c('soon'), ok: c('ok'), done: c('done') + c('late') };
+      // mini timeline próximas 10 semanas
+      wk = Array.from({ length: 10 }, (_, k) => { const s = addD(hoy(), k * 7), e = addD(s, 6); return { l: fmtD(s), v: all.filter(h => !h.completado && h.fecha >= s && h.fecha <= e).length }; });
+      opIni = uniq(all.map(h => h.ini)).map(id => ({ v: id, t: nameOf(id) })).sort(by('t'));
+      pie = rows.length > (f.n || 100) ? `<div style="text-align:center;margin:14px"><button class="btn" data-act="hmore">Cargar más (${rows.length - (f.n || 100)})</button></div>` : '';
+      rows = rows.slice(0, f.n || 100);
+    }
+    const chip = (k, l, v, cls) => `<button class="kpi sm ${cls} ${f.est === k ? 'on' : ''}" data-act="hest" data-k="${k}"><div class="k-v">${v}</div><div class="k-l">${l}</div></button>`;
     const mxw = Math.max(1, ...wk.map(w => w.v));
     return pageHead('Hitos', 'Semaforización automática según fecha plan y avance. Verde = completado a tiempo · Azul = en plazo · Ámbar = vence en ≤ 7 días o completado con retraso · Rojo = vencido.', `<span class="edit-only">${btn('Nuevo hito', 'new', { d: { t: 'hito' }, ic: 'plus', cls: 'pri' })}</span>${btn('Exportar CSV', 'hitocsv', { ic: 'down' })}`) + `
-    <div class="chips-row">${chip('over', 'Vencidos', c('over'), 'bad')}${chip('soon', 'Vencen en ≤ 7 d', c('soon'), 'warn')}${chip('ok', 'En plazo', c('ok'), '')}${chip('done', 'Completados', c('done') + c('late'), 'good')}
+    <div class="chips-row">${chip('over', 'Vencidos', n.over, 'bad')}${chip('soon', 'Vencen en ≤ 7 d', n.soon, 'warn')}${chip('ok', 'En plazo', n.ok, '')}${chip('done', 'Completados', n.done, 'good')}
       <div class="card wk"><header><h2>Hitos pendientes por semana</h2></header><div class="wkb">${wk.map(w => `<div title="${w.v} hitos · semana del ${w.l}"><b style="height:${w.v / mxw * 56}px"></b><small>${w.l.split(' ')[0]}</small></div>`).join('')}</div></div></div>
     <div class="toolbar">${planSeg()}<div class="search"><span>${icon('search', 14)}</span><input data-key="h-q" data-chg="flt" data-v="hitos" data-f="q" type="search" placeholder="Buscar hito…" value="${esc(f.q)}"></div>
-      <select data-chg="flt" data-v="hitos" data-f="ini" aria-label="Iniciativa">${selOpts(uniq(all.map(h => h.ini)).map(id => ({ v: id, t: nameOf(id) })).sort(by('t')), f.ini, 'Todas las iniciativas')}</select><select data-chg="flt" data-v="hitos" data-f="cat" aria-label="Categoría">${selOpts([...hitoCats(), '—'].map(c => ({ v: c, t: c === '—' ? 'Sin categoría' : c })), f.cat, 'Todas las categorías')}</select>
+      <select data-chg="flt" data-v="hitos" data-f="ini" aria-label="Iniciativa">${selOpts(opIni, f.ini, 'Todas las iniciativas')}</select><select data-chg="flt" data-v="hitos" data-f="cat" aria-label="Categoría">${selOpts([...hitoCats(), '—'].map(c => ({ v: c, t: c === '—' ? 'Sin categoría' : c })), f.cat, 'Todas las categorías')}</select>
       
       ${f.est || f.ini || f.resp || f.q ? btn('Limpiar', 'hclear', { ic: 'x' }) : ''}</div>
     <div class="tbl-w"><table class="tbl"><thead><tr><th style="width:40px"></th><th>Iniciativa</th><th style="min-width:240px">Hito</th><th>Fecha plan</th><th>Fecha real</th><th>Responsable</th><th>Estado</th></tr></thead><tbody>
-    ${rows.slice(0, f.n || 100).map(h => { const e = hitoEstado(h); return `<tr data-act="sel" data-t="hito" data-id="${h.id}" class="${UI.sel && UI.sel.id === h.id ? 'sel' : ''}"><td><input type="checkbox" ${h.completado ? 'checked' : ''} data-chg="hitotoggle" data-id="${h.id}" aria-label="Completado" data-nostop="1"></td><td>${iniLink(h.ini)}</td><td><b class="${h.completado ? 'strike' : ''}">${esc(h.nombre)}</b><small>${esc([h.cat, h.fase].filter(Boolean).join(' · ') || '—')}</small></td><td>${fmtD(h.fecha)}<small>${rel(h.fecha)}</small></td><td>${fmtD(h.fechaReal)}</td><td>${esc(h.resp || '—')}</td><td><span class="pill" style="--c:${e.c}">${e.t}</span></td></tr>`; }).join('') || `<tr><td colspan="7">${empty('Sin hitos', 'flag')}</td></tr>`}</tbody></table></div>${rows.length > (f.n || 100) ? `<div style="text-align:center;margin:14px"><button class="btn" data-act="hmore">Cargar más (${rows.length - (f.n || 100)})</button></div>` : ''}`;
+    ${rows.map(h => { const e = h.estado && h.estado.k ? h.estado : hitoEstado(h); return `<tr data-act="sel" data-t="hito" data-id="${h.id}" class="${UI.sel && UI.sel.id === h.id ? 'sel' : ''}"><td><input type="checkbox" ${h.completado ? 'checked' : ''} data-chg="hitotoggle" data-id="${h.id}" aria-label="Completado" data-nostop="1"></td><td>${iniLink(h.ini)}</td><td><b class="${h.completado ? 'strike' : ''}">${esc(h.nombre)}</b><small>${esc([h.cat, h.fase].filter(Boolean).join(' · ') || '—')}</small></td><td>${fmtD(h.fecha)}<small>${rel(h.fecha)}</small></td><td>${fmtD(h.fechaReal)}</td><td>${esc(h.resp || '—')}</td><td><span class="pill" style="--c:${e.c}">${e.t}</span></td></tr>`; }).join('') || `<tr><td colspan="7">${empty(pag && !pag.d && !pag.error ? 'Cargando…' : 'Sin hitos', 'flag')}</td></tr>`}</tbody></table></div>${pie}`;
   }
 };
 Acts.hmore = () => { const f = F('hitos', {}); f.n = (f.n || 100) + 100; render(); };

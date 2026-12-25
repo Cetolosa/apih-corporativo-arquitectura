@@ -161,7 +161,7 @@ export const AuthService = {
 };
 
 /* ---- Servicio de datos (API de APIH) ---- */
-const LECTURAS = new Set(['apih_contexto', 'apih_usuarios', 'apih_personas', 'apih_calculos', 'apih_cielo', 'apih_trabajo', 'apih_defaults', 'apih_arranque', 'apih_cambios', 'apih_ver_como', 'apih_etapas', 'apih_pres_evaluar']);
+const LECTURAS = new Set(['apih_contexto', 'apih_usuarios', 'apih_personas', 'apih_calculos', 'apih_cielo', 'apih_trabajo', 'apih_defaults', 'apih_arranque', 'apih_cambios', 'apih_ver_como', 'apih_etapas', 'apih_pres_evaluar', 'apih_lista_hitos', 'apih_lista_bitacora', 'apih_lista_riesgos', 'apih_lista_decisiones', 'apih_lista_cambios', 'apih_lista_compromisos']);
 export class ApiService {
   constructor(cfg) {
     this.cfg = cfg;
@@ -169,6 +169,7 @@ export class ApiService {
     Object.keys(ESQUEMA).forEach(e => this.ids[e] = {}); this.ids.settings = {}; this.ids.roles = {};
   }
   get mode() { return 'servidor'; }
+  get paginas() { return true; }   // la API resuelve las tablas por página (apih_lista_*)
   get api() { return this.cfg.api || {}; }
   listName(ent) { return ent === 'settings' ? this.cfg.settingsList : ent === 'roles' ? (this.cfg.rolesList || 'APIH_Roles') : this.cfg[ESQUEMA[ent].cfg]; }
   /* --- API de dominio (lectura) --- */
