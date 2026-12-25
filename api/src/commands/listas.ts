@@ -5,6 +5,7 @@ import { add } from '../lib/fecha.js';
 import { Ctx, restringido } from '../domain/ctx.js';
 import type { ConsultaHitos, PaginaHitos } from '../store/types.js';
 import { vis } from '../domain/lectura.js';
+import { palabras, terminos } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
 import { estadoHito } from './calculos.js';
 import { cmdLectura } from './tipos.js';
@@ -93,12 +94,13 @@ export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promi
   }
   const inis: Record<string, Obj> = {};
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis[r.id] = r.j;
+  const busca = terminos(q);
   const universo = (await vis(ctx, 'APIH_Bitacora')).map(r => ({ id: r.id, b: r.j, ini: T(r.j, 'ini') ?? '', clave: `${T(r.j, 'ts') ?? ''}|${r.id}` }));
   const temas = [...new Set(universo.map(x => T(x.b, 'tema') ?? '').filter(Boolean))].sort();
   const filtradas = universo.filter(x => tipos.includes(T(x.b, 'tipo') ?? '') &&
     (!area || !inis[x.ini] || (T(inis[x.ini], 'area') ?? '').split(',').map(v => v.trim()).includes(area)) &&
     (!ini || (ini === '__gen' ? !x.ini : x.ini === ini)) && (!tema || T(x.b, 'tema') === tema) &&
-    (!q || ((T(x.b, 'texto') ?? '') + (T(x.b, 'autor') ?? '') + (T(x.b, 'tema') ?? '') + (inis[x.ini] ? T(inis[x.ini], 'titulo') ?? '' : '—')).toLowerCase().includes(q)))
+    (!busca.length || (hay => busca.every(t => hay.some(p => p.startsWith(t))))(palabras([T(x.b, 'texto'), T(x.b, 'autor'), T(x.b, 'tema'), inis[x.ini] ? T(inis[x.ini], 'titulo') : ''].join(' ')))))
     .sort((x, y) => (x.clave < y.clave ? 1 : x.clave > y.clave ? -1 : 0));
   const desde = cursor ? filtradas.filter(x => x.clave < cursor) : filtradas, pag = desde.slice(0, lim);
   return {

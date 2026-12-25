@@ -87,7 +87,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       do { const r: any = await como(email, c => listaBitacora(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor);
       return { filas: out, total: primera.total, temas: primera.temas };
     };
-    const casos: any[] = [{}, { tipos: ['Cambio'] }, { tipos }, { ini: 'V10-2' }, { ini: '__gen' }, { tema: 'Tema 1' }, { area: 'V10A' }, { q: 'nota 1' }, { q: '8000' }, { q: 'presupuesto' }, { q: 'título v10-5' }];
+    const casos: any[] = [{}, { tipos: ['Cambio'] }, { tipos }, { ini: 'V10-2' }, { ini: '__gen' }, { tema: 'Tema 1' }, { area: 'V10A' }, { q: 'nota 1' }, { q: '8000' }, { q: 'presupuesto' }, { q: 'título v10-5' }, { q: 'ota' }, { q: 'presu 8' }, { q: 'ada TÍTULO' }, { q: '...' }];
     let distintas = 0;
     for (const email of [ADM, ED, RES, TODO]) for (const f of casos) {
       const [sqlr, ref] = [await todo(email, f, false), await todo(email, f, true)];
@@ -129,7 +129,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     const lentas: string[] = [];
     const guardado = Date.now(); await como(ADM, c => COMANDOS.apih_comentar.run(c, { p_ini: null, p_texto: 'Comentario de volumen' })); const g = Date.now() - guardado;
     console.log(`volumen ${VOL}: publicar un comentario: ${g} ms`); if (g >= 1500) lentas.push('comentar ' + g);
-    for (const [email, f, exigir] of [[ADM, {}, true], [ED, {}, true], [ED, { tema: 'Tema 7' }, true], [ED, { ini: 'v10-ini5' }, true], [ED, { area: 'V10A' }, true], [ADM, { area: 'V10B' }, true], [RES, {}, true], [RES, { area: 'V10A' }, true], [ED, { q: 'entrada' }, false], [ED, { q: `entrada ${VOL - 1}` }, false]] as [string, any, boolean][]) {
+    for (const [email, f, exigir] of [[ADM, {}, true], [ED, {}, true], [ED, { tema: 'Tema 7' }, true], [ED, { ini: 'v10-ini5' }, true], [ED, { area: 'V10A' }, true], [ADM, { area: 'V10B' }, true], [RES, {}, true], [RES, { area: 'V10A' }, true], [ED, { q: 'entr' }, true], [ED, { q: `entrada ${VOL - 1}` }, true], [ADM, { q: 'comentario volumen' }, true], [RES, { q: 'entr' }, true]] as [string, any, boolean][]) {
       const t0 = Date.now(); let texto: string, ms = 0;
       try { const r: any = await como(email, c => listaBitacora(c, { p_filtros: f })); ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; if (exigir) expect(r.total).toBeGreaterThan(0); }
       catch (e: any) { if (e?.name === 'AssertionError') throw e; ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 80)}`; }
