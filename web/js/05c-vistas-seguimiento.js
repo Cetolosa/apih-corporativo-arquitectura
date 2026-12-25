@@ -218,22 +218,53 @@ const EV_C = { 'Hito': '#0D446A', 'Comité': '#8764B8', 'Entrega': '#107C10', 'V
 function calEvents() {
   const ev = [];
   HITOS().forEach(h => { const i = byId(h.ini); if (i && inArea(i) && respItem(h, 'resp')) ev.push({ f: h.fecha, t: 'Hito', l: h.nombre, s: i.titulo, ref: ['hito', h.id], c: hitoEstado(h).c, done: h.completado, ini: h.ini, resp: h.resp }); });
-  St.comites.forEach(c => ev.push({ f: c.fecha, t: 'Comité', l: c.nombre, s: c.hora + ' · ' + c.lugar, ref: ['com', c.id], done: c.estado === 'Realizado' }));
+  const loc = calLocales(); ev.push(...loc.comites);
   St.ini.forEach(i => { if (inArea(i) && isLive(i) && [...FASES_ACT, 'Cierre'].includes(i.fase) && forecast(i)) ev.push({ f: forecast(i), t: 'Entrega', l: 'Entrega: ' + i.titulo, s: i.fase, ref: ['ini', i.id], c: RAG_C[i.rag], ini: i.id, resp: i.lider }); });
   DECS().forEach(d => { if (d.estado === 'Pendiente' && d.limite) ev.push({ f: d.limite, t: 'Vencimiento', l: 'Decisión: ' + d.titulo, s: d.tipo, ref: ['dec', d.id], ini: d.ini, resp: d.solicita }); });
   RIESGOS().forEach(r => { if (riesgoAbierto(r) && r.fRev) ev.push({ f: r.fRev, t: 'Vencimiento', l: 'Revisión riesgo: ' + r.desc, s: nameOf(r.ini), ref: ['risk', r.id], ini: r.ini, resp: r.dueno }); });
   St.comites.forEach(c => [...c.acciones, ...c.compromisos].forEach(a => { if (['Abierta', 'Abierto'].includes(a.estado) && a.limite) ev.push({ f: a.limite, t: 'Vencimiento', l: (c.compromisos.includes(a) ? 'Compromiso: ' : 'Acción: ') + a.texto, s: a.resp, ref: a.ini ? ['ini', a.ini] : ['com', c.id], ini: a.ini, resp: a.resp }); }));
-  St.pres.forEach(p => { if (p.fecha) ev.push({ f: p.fecha, t: 'Ciclo', l: p.nombre.length > 46 ? p.nombre.slice(0, 44) + '…' : p.nombre, s: p.area, ref: ['go', 'presentaciones'], areaX: p.area }); });
-  St.eventos.forEach(e => ev.push({ f: e.fecha, t: e.tipo, l: e.titulo, s: e.nota || '', ref: ['evt', e.id], ini: e.ini, resp: e.resp }));
+  ev.push(...loc.resto);
   return ev;
+}
+/* comités, ciclos y eventos propios: son pocos y la pantalla siempre los tiene (r: orden dentro del día) */
+function calLocales() {
+  return {
+    comites: St.comites.map(c => ({ f: c.fecha, t: 'Comité', l: c.nombre, s: c.hora + ' · ' + c.lugar, ref: ['com', c.id], done: c.estado === 'Realizado', r: .5 })),
+    resto: St.pres.filter(p => p.fecha).map(p => ({ f: p.fecha, t: 'Ciclo', l: p.nombre.length > 46 ? p.nombre.slice(0, 44) + '…' : p.nombre, s: p.area, ref: ['go', 'presentaciones'], areaX: p.area, r: 5 }))
+      .concat(St.eventos.map(e => ({ f: e.fecha, t: e.tipo, l: e.titulo, s: e.nota || '', ref: ['evt', e.id], ini: e.ini, resp: e.resp, r: 6 })))
+  };
+}
+/* evento que entrega el servidor, con la misma forma que el local */
+const calSrv = e => {
+  const x = { f: e.f, ini: e.ini, resp: e.resp };
+  if (e.k === 'hito') return Object.assign(x, { r: 0, t: 'Hito', l: e.l, s: e.s, ref: ['hito', e.id], c: hitoEstado({ id: e.id, fecha: e.f, completado: e.done }).c, done: e.done });
+  if (e.k === 'ent') return Object.assign(x, { r: 1, t: 'Entrega', l: 'Entrega: ' + e.l, s: e.s, ref: ['ini', e.id], c: RAG_C[e.rag] });
+  if (e.k === 'dec') return Object.assign(x, { r: 2, t: 'Vencimiento', l: 'Decisión: ' + e.l, s: e.s, ref: ['dec', e.id] });
+  if (e.k === 'rsk') return Object.assign(x, { r: 3, t: 'Vencimiento', l: 'Revisión riesgo: ' + e.l, s: e.s || nameOf(e.ini), ref: ['risk', e.id] });
+  return Object.assign(x, { r: 4, t: 'Vencimiento', l: (e.comp ? 'Compromiso: ' : 'Acción: ') + e.l, s: e.s, resp: e.s, ref: e.ini ? ['ini', e.ini] : ['com', e.comite] });
+};
+const calOrden = (a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : a.r - b.r);
+/* Calendario con lectura por rango: el servidor da la cantidad y los primeros de cada día y el detalle por página */
+function calPagina(f, start, first) {
+  const fin = new Date(start); fin.setDate(start.getDate() + 41);
+  const desde = toISO(start), hasta = toISO(fin), ld = f.day || toISO(first), lh = f.day || toISO(new Date(f.y, f.m + 1, 0, 12));
+  const p = pagina('calendario', 'apih_lista_calendario', { desde, hasta, listaDesde: ld, listaHasta: lh, tipos: ['Hito', 'Entrega', 'Vencimiento'].filter(t => f.types[t]), area: St.cfg.areaGlobal, ini: f.ini });
+  const d = p.d, loc = calLocales(), todos = loc.comites.concat(loc.resto).filter(e => f.types[e.t]), mios = todos.filter(e => calMatch(e, f));
+  const map = {};
+  Object.entries((d && d.dias) || {}).forEach(([dia, x]) => { map[dia] = Object.assign(x.top.map(calSrv), { n: x.n }); });
+  mios.forEach(e => { if (e.f < desde || e.f > hasta) return; const l = map[e.f] || Object.assign([], { n: 0 }); l.push(e); l.sort(calOrden); l.n++; map[e.f] = l; });
+  const filas = d ? d.filas.map(calSrv) : [], ult = d && d.cursor && filas[filas.length - 1];
+  const enDetalle = mios.filter(e => e.f >= ld && e.f <= lh);
+  return { p, map, dayEv: filas.concat(enDetalle.filter(e => !ult || calOrden(e, ult) < 0)).sort(calOrden),
+    enDetalle: (d ? d.total : 0) + enDetalle.length, n: (d ? d.filtrados : 0) + mios.length, de: (d ? d.universo : 0) + todos.length };
 }
 /* V22.45: celdas del mes (compartidas por la vista y por la ventana «Mes completo») */
 function calCells(f, map, start, nmax, noSel) {
   let cells = '';
   for (let k = 0; k < 42; k++) {
-    const d = new Date(start); d.setDate(start.getDate() + k); const s = toISO(d), es = map[s] || [], other = d.getMonth() !== f.m;
+    const d = new Date(start); d.setDate(start.getDate() + k); const s = toISO(d), es = map[s] || [], tot = es.n || es.length, other = d.getMonth() !== f.m;
     if (k === 35 && other) break;
-    cells += `<div class="cd ${other ? 'oth' : ''} ${s === hoy() ? 'today' : ''} ${!noSel && f.day === s ? 'sel' : ''}" data-act="${noSel ? 'cmday' : 'cday'}" data-d="${s}"><span class="cn">${d.getDate()}</span>${es.slice(0, nmax).map(e => `<i class="ce" style="--c:${e.c || EV_C[e.t]}" title="${esc(e.t + ': ' + e.l)}"><em>${esc(e.l)}</em></i>`).join('')}${es.length > nmax ? `<small class="more">+${es.length - nmax} más</small>` : ''}</div>`;
+    cells += `<div class="cd ${other ? 'oth' : ''} ${s === hoy() ? 'today' : ''} ${!noSel && f.day === s ? 'sel' : ''}" data-act="${noSel ? 'cmday' : 'cday'}" data-d="${s}"><span class="cn">${d.getDate()}</span>${es.slice(0, nmax).map(e => `<i class="ce" style="--c:${e.c || EV_C[e.t]}" title="${esc(e.t + ': ' + e.l)}"><em>${esc(e.l)}</em></i>`).join('')}${tot > nmax ? `<small class="more">+${tot - nmax} más</small>` : ''}</div>`;
   }
   return cells;
 }
@@ -260,17 +291,25 @@ Views.calendario = {
   render() {
     const t0 = pD(hoy()); const f = F('cal', { y: t0.getFullYear(), m: t0.getMonth(), types: { 'Hito': 1, 'Comité': 1, 'Entrega': 1, 'Vencimiento': 1, 'Ciclo': 1, 'Otro': 1 }, day: '', area: '', ini: '', resp: '' });
     const first = new Date(f.y, f.m, 1, 12), off = (first.getDay() + 6) % 7, start = new Date(f.y, f.m, 1 - off, 12);
-    const evAll = calEvents().filter(e => f.types[e.t]), opt = calOpts(evAll), ev = evAll.filter(e => calMatch(e, f)), nflt = ['ini'].filter(k => f[k]).length + (St.cfg.areaGlobal !== 'Todas' ? 1 : 0) + (respSel() ? 1 : 0); const map = {}; ev.forEach(e => (map[e.f] = map[e.f] || []).push(e));
+    const nflt = ['ini'].filter(k => f[k]).length + (St.cfg.areaGlobal !== 'Todas' ? 1 : 0) + (respSel() ? 1 : 0);
+    const srv = porPagina() && !respSel() && !ENLACES.PRES_MIO ? calPagina(f, start, first) : null;
+    let map = {}, dayEv, total, de, opt = null;
+    if (srv) ({ map, dayEv, n: total, de } = srv);
+    else {
+      const evAll = calEvents().filter(e => f.types[e.t]), ev = evAll.filter(e => calMatch(e, f));
+      opt = calOpts(evAll); ev.forEach(e => (map[e.f] = map[e.f] || []).push(e));
+      dayEv = f.day ? (map[f.day] || []) : ev.filter(e => e.f >= toISO(first) && e.f <= toISO(new Date(f.y, f.m + 1, 0, 12))).sort(by('f'));
+      total = ev.length; de = evAll.length;
+    }
     const cells = calCells(f, map, start, 2);
-    const dayEv = f.day ? (map[f.day] || []) : ev.filter(e => e.f >= toISO(first) && e.f <= toISO(new Date(f.y, f.m + 1, 0, 12))).sort(by('f'));
     const tipos = Object.keys(EV_C), ntip = tipos.filter(t => f.types[t]).length;
     return pageHead('Calendario', 'Hitos, comités, entregas, vencimientos y ciclos de presentación.', `<div class="seg"><button data-act="cnav" data-d="-1" aria-label="Mes anterior">${icon('chevl', 14)}</button><span class="seg-l" style="min-width:128px">${MESES[f.m]} ${f.y}</span><button data-act="cnav" data-d="1" aria-label="Mes siguiente">${icon('chev', 14)}</button></div>${btn('Hoy', 'ctoday', { cls: 'v22-main' })}<button class="btn v22-main" data-act="calmodal" title="Ver el mes completo en una ventana">${icon('expand', 15)}<span>Mes completo</span></button><span class="edit-only">${btn('Nuevo evento', 'newevt', { ic: 'plus', cls: 'pri' })}</span>`) + `
     <div class="toolbar cal-flt" role="group" aria-label="Filtros del calendario"><span class="popw"><button class="btn" data-act="pop" data-id="pop-ctipos" aria-haspopup="menu">${icon('filter', 14)}<span>Tipos${ntip < tipos.length ? ' (' + ntip + '/' + tipos.length + ')' : ''}</span></button><div class="pop cal-tipos" id="pop-ctipos" style="left:0">${tipos.map(t => `<label class="chk ctype" style="--c:${EV_C[t]}"><input type="checkbox" ${f.types[t] ? 'checked' : ''} data-chg="ctype" data-t="${t}"><span><i></i>${t}</span></label>`).join('')}</div></span>
-      <select data-chg="cflt" data-f="ini" aria-label="Proyecto">${selOpts(opt.inis, f.ini, 'Todos los proyectos y propuestas')}</select>
-      ${f.ini ? btn('Quitar proyecto', 'cclear', { ic: 'x', cls: 'sm' }) : ''}<small style="display:inline;margin-left:auto" ${nflt ? 'title="Los eventos sin proyecto (comités, ciclos) se ocultan al filtrar"' : ''}>${nflt ? `${ev.length} de ${evAll.length} eventos` : `${ev.length} eventos`}</small></div>
+      ${opt ? `<select data-chg="cflt" data-f="ini" aria-label="Proyecto">${selOpts(opt.inis, f.ini, 'Todos los proyectos y propuestas')}</select>` : filtroIni('cal', f.ini, 'Todos los proyectos y propuestas')}
+      ${f.ini ? btn('Quitar proyecto', 'cclear', { ic: 'x', cls: 'sm' }) : ''}<small style="display:inline;margin-left:auto" ${nflt ? 'title="Los eventos sin proyecto (comités, ciclos) se ocultan al filtrar"' : ''}>${nflt ? `${total} de ${de} eventos` : `${total} eventos`}</small></div>
     <div class="cal-w"><div class="cal fit"><div class="cal-h">${DIAS.map(d => `<div>${d}</div>`).join('')}</div><div class="cal-g">${cells}</div></div>
-    <aside class="card cal-side"><header><h2>${f.day ? fmtDL(f.day) : 'Eventos del mes'}</h2>${f.day ? `<button class="lnk" data-act="cday" data-d="${f.day}">Ver mes</button>` : `<small>${dayEv.length}</small>`}</header>
-      ${dayEv.map(e => `<button class="row" data-act="cev" data-r="${e.ref[0]}" data-id="${esc(e.ref[1])}"><span class="cdot" style="background:${e.c || EV_C[e.t]}"></span><span class="r-m"><b class="${e.done ? 'strike' : ''}">${esc(e.l)}</b><small>${f.day ? '' : fmtD(e.f) + ' · '}${e.t}${e.s ? ' · ' + esc(e.s) : ''}</small></span></button>`).join('') || empty('Sin eventos', 'cal')}</aside></div>`;
+    <aside class="card cal-side"><header><h2>${f.day ? fmtDL(f.day) : 'Eventos del mes'}</h2>${f.day ? `<button class="lnk" data-act="cday" data-d="${f.day}">Ver mes</button>` : `<small>${srv ? srv.enDetalle : dayEv.length}</small>`}</header>
+      ${dayEv.map(e => `<button class="row" data-act="cev" data-r="${e.ref[0]}" data-id="${esc(e.ref[1])}"><span class="cdot" style="background:${e.c || EV_C[e.t]}"></span><span class="r-m"><b class="${e.done ? 'strike' : ''}">${esc(e.l)}</b><small>${f.day ? '' : fmtD(e.f) + ' · '}${e.t}${e.s ? ' · ' + esc(e.s) : ''}</small></span></button>`).join('') || (srv && !srv.p.d ? '<p class="mut">Cargando…</p>' : empty('Sin eventos', 'cal'))}${srv ? piePagina(srv.p) : ''}</aside></div>`;
   }
 };
 Acts.cnav = d => { const f = F('cal', {}); let m = f.m + +d.d, y = f.y; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } f.m = m; f.y = y; f.day = ''; render(); };

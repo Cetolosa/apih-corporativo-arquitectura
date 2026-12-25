@@ -346,9 +346,10 @@ export class AzureSqlBackend implements Backend {
       ${leer('#pag')};
       SELECT COUNT(*) AS n FROM #ev e WHERE e.f >= @ld AND e.f <= @lh;
       SELECT COUNT_BIG(*) AS n FROM (${fuentes(false)}) e(f, o, id, ini, reg, col, pos, lista) OPTION (RECOMPILE);
+      ${c.area || c.ini ? `SELECT COUNT_BIG(*) AS n FROM (${fuentes(false)}) e(f, o, id, ini, reg, col, pos, lista) WHERE ${filtros} OPTION (RECOMPILE);` : ''}
       DROP TABLE #ev; DROP TABLE #top; DROP TABLE #pag;`);
-    const [dias, top, filas, total, universo] = r.recordsets;
-    return { dias: dias.map((x: any) => ({ f: String(x.f), n: Number(x.n) })), top, filas, total: Number(total[0].n), universo: Number(universo[0].n) };
+    const [dias, top, filas, total, universo, filtrados] = r.recordsets;
+    return { dias: dias.map((x: any) => ({ f: String(x.f), n: Number(x.n) })), top, filas, total: Number(total[0].n), universo: Number(universo[0].n), filtrados: Number((filtrados ?? universo)[0].n) };
   }
 
   async iniciativasPagina(c: ConsultaIniciativas): Promise<PaginaIniciativas> {

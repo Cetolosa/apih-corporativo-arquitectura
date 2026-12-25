@@ -70,7 +70,7 @@ function deFila(x: FilaCalendario): Evento {
 export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
-  const nada: Obj = { dias: {}, filas: [], cursor: null, total: 0, universo: 0 };
+  const nada: Obj = { dias: {}, filas: [], cursor: null, total: 0, universo: 0, filtrados: 0 };
   const desde = s('desde'), hasta = s('hasta');
   if ((await ctx.rol()) === null || !fechaValida(desde) || !fechaValida(hasta) || hasta < desde || (Date.parse(hasta) - Date.parse(desde)) / 86400000 >= DIAS_MAX) return nada;
   const limite = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE) || LIMITE)));
@@ -88,7 +88,7 @@ export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Pro
       for (const d of r.dias) dias[d.f] = { n: d.n, top: [] };
       for (const x of r.top) dias[x.f].top.push(deFila(x));
       const vistas = r.filas.slice(0, limite), u = vistas[vistas.length - 1];
-      return { dias, filas: vistas.map(deFila), cursor: r.filas.length > limite ? `${u.f}|${u.o}|${u.id}|${u.reg}` : null, total: r.total, universo: r.universo };
+      return { dias, filas: vistas.map(deFila), cursor: r.filas.length > limite ? `${u.f}|${u.o}|${u.id}|${u.reg}` : null, total: r.total, universo: r.universo, filtrados: r.filtrados };
     }
   }
   const { ev, areas } = await eventos(ctx);
@@ -105,7 +105,7 @@ export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Pro
   const detalle = filtrados.filter(e => e.f >= ld && e.f <= lh);
   const clave = (e: Evento): string => `${e.f}|${ORDEN[e.k]}|${e.id}|${e.comite ?? ''}`;
   const resto = cur ? detalle.filter(e => clave(e) > cur) : detalle, filas = resto.slice(0, limite);
-  return { dias, filas, cursor: resto.length > filas.length ? clave(filas[filas.length - 1]) : null, total: detalle.length, universo: delTipo.length };
+  return { dias, filas, cursor: resto.length > filas.length ? clave(filas[filas.length - 1]) : null, total: detalle.length, universo: delTipo.length, filtrados: filtrados.length };
 }
 
 export const listasCalendario = { apih_lista_calendario: cmdLectura(listaCalendario) };
