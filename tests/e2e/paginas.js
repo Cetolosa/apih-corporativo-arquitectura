@@ -34,6 +34,12 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     try { await p.waitForFunction(t => (document.querySelector('#view') || document.body).textContent.includes(t), texto, { timeout: 10000 }); r[vista] = pide.some(x => x.c === 'apih_lista_' + vista); }
     catch (e) { r[vista] = false; }
   }
+  // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
+  await p.evaluate(() => go('hitos')); await p.fill('input[data-key="iniq-hitos"]', 'Pagin');
+  await p.waitForFunction(() => document.querySelector('#dl-hitos option[data-id]'), null, { timeout: 10000 });
+  const v = await p.evaluate(() => document.querySelector('#dl-hitos option[data-id]').value);
+  await p.fill('input[data-key="iniq-hitos"]', v); await p.waitForTimeout(600);
+  r.filtroIni = pide.some(x => x.c === 'apih_lista_iniciativas') && pide.filter(x => x.c === 'apih_lista_hitos').at(-1).f.ini === ini;
   const ok = !errs.length && Object.values(r).every(Boolean);
   console.log(ok ? 'OK paginas' : 'FALLA paginas ' + JSON.stringify(r) + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA paginas ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });

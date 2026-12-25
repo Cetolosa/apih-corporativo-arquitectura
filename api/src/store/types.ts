@@ -55,6 +55,9 @@ export type Cambio =
   | { t: 'meta_dominios'; dominios: string[] }
   | { t: 'operacion'; email: string; op: string };
 
+/** Buscador de iniciativas de los filtros; filas trae hasta limite + 1 */
+export interface ConsultaIniciativas { alcance: ConsultaHitos['alcance']; area: string; tipo: string; persona: string; q: string; cursor: string; limite: number }
+export interface PaginaIniciativas { filas: { id: string; titulo: string | null; prop: boolean }[]; total: number }
 /** Lectura indexada de la lista de hitos: alcance de la persona y filtros ya validados */
 export interface ConsultaHitos {
   alcance: { todo: boolean; proyectos: string[] | null; areas: string[] };
@@ -111,6 +114,7 @@ export interface Backend {
   ping(): Promise<boolean>;
   /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
+  iniciativasPagina?(q: ConsultaIniciativas): Promise<PaginaIniciativas>;
   tramitesPagina?(c: ConsultaTramites): Promise<PaginaTramites>;
   riesgosPagina?(c: ConsultaRiesgos): Promise<PaginaRiesgos>;
   bitacoraPagina?(q: ConsultaBitacora): Promise<PaginaBitacora>;
