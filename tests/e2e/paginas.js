@@ -122,6 +122,16 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       r.panelPorCodigo = r.panelPorCodigo && await p.waitForSelector('#modal', { timeout: 5000 }).then(() => true, () => false);
       await p.evaluate(() => { Acts.mclose(); Acts.panelx(); });
     }
+    // una iniciativa que el navegador no tiene: panel y ficha la traen con lo suyo
+    await p.evaluate(async () => { await DataService.refresh(false, true); });
+    const antes = await p.evaluate(() => { const i = St.ini.find(x => x.titulo === 'Paginada'), n = k => St[k].filter(x => x.ini === i.id).length; const out = { id: i.id, titulo: i.titulo, hitos: n('hitos'), riesgos: n('riesgos'), dec: n('decisiones') }; St.ini = St.ini.filter(x => x !== i); ['hitos', 'riesgos', 'decisiones', 'compromisos', 'cambios', 'bitacora'].forEach(k => { St[k] = St[k].filter(x => x.ini !== i.id); }); Acts.sel({ t: 'ini', id: i.id }); return out; });
+    const contar = () => p.evaluate(id => ({ hitos: St.hitos.filter(x => x.ini === id).length, riesgos: St.riesgos.filter(x => x.ini === id).length, dec: St.decisiones.filter(x => x.ini === id).length }), antes.id);
+    r.panelIniPorCodigo = await p.waitForFunction(t => document.querySelector('#panel h3')?.textContent.includes(t), antes.titulo, { timeout: 10000 }).then(() => true, () => false);
+    const despues = await contar();
+    r.panelIniPorCodigo = r.panelIniPorCodigo && despues.hitos === antes.hitos && despues.riesgos === antes.riesgos && despues.dec === antes.dec;
+    await p.evaluate(async id => { Acts.panelx(); await DataService.refresh(false, true); St.ini = St.ini.filter(x => x.id !== id); Acts.ficha({ id }); }, antes.id);
+    r.fichaPorCodigo = await p.waitForFunction(t => document.querySelector('#app')?.textContent.includes(t) && !document.querySelector('#app .empty[aria-live]') && St.ini.some(x => x.titulo === t), antes.titulo, { timeout: 10000 }).then(() => true, () => false);
+    r.fichaPorCodigo = r.fichaPorCodigo && pide.some(x => x.c === 'apih_lista_ficha' && x.f.ini === antes.id);
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra

@@ -260,17 +260,26 @@ export function selectEntity(t, id, tab) { UI.sel = { t, id }; if (tab) UI.tab =
 /* Panel de un hito, riesgo o decisión que el navegador no tiene (una tabla paginada puede mostrarlo): se pide por código y se
  * suma a las listas. No se reescribe: los registros de negocio solo se guardan con comandos del servidor. */
 const SUELTOS = { hito: ['APIH_Hitos', 'hitos'], risk: ['APIH_Riesgos', 'riesgos'], dec: ['APIH_Decisiones', 'decisiones'] }, pedidos = new Map();
+function sumar(coll, objeto, puedeEditar) { if (!St[coll].some(y => y.id === objeto.id)) { St[coll].push(objeto); PERM.edit.set(objeto.id, puedeEditar); } }
+/* Pide una sola vez por juego de datos; devuelve true mientras la respuesta no llega (si no vino, no existe o no es visible) */
+function traer(k, pedir, aplicar) {
+  const datos = St, p = pedidos.get(k);
+  if (p && p.datos === datos) return p.pidiendo;
+  const estado = { datos, pidiendo: true }; pedidos.set(k, estado);
+  pedir().then(r => { estado.pidiendo = false; if (St === datos) aplicar(r); })
+    .catch(e => { estado.pidiendo = false; pedidos.delete(k); toast(e.detalle || e.message, 'err'); }).finally(() => render());
+  return true;
+}
 function pedirSuelto(sel) {
   const c = sel && SUELTOS[sel.t], svc = DataService.svc;
   if (!c || !svc || !svc.paginas || St[c[1]].some(r => r.id === sel.id)) return false;
-  const k = sel.t + ':' + sel.id, datos = St, p = pedidos.get(k);
-  if (p && p.datos === datos) return p.pidiendo;   // ya pedido sobre estos datos (si no vino, no existe o no es visible)
-  const estado = { datos, pidiendo: true }; pedidos.set(k, estado);
-  svc.porCodigo([c[0]], [sel.id]).then(r => {
-    const x = r.filas[0]; estado.pidiendo = false;
-    if (x && St === datos && !St[c[1]].some(y => y.id === x.id)) { St[c[1]].push(Object.assign({ id: x.id }, x.registro)); PERM.edit.set(x.id, x.puedeEditar); }
-  }).catch(e => { estado.pidiendo = false; pedidos.delete(k); toast(e.detalle || e.message, 'err'); }).finally(() => render());
-  return true;
+  return traer(sel.t + ':' + sel.id, () => svc.porCodigo([c[0]], [sel.id]), r => { const x = r.filas[0]; if (x) sumar(c[1], Object.assign({ id: x.id }, x.registro), x.puedeEditar); });
+}
+/* Lo mismo para una iniciativa completa (panel y ficha): ella, lo que cuelga de ella y aquellas de las que depende */
+export function pedirFicha(id) {
+  const svc = DataService.svc;
+  if (!id || !svc || !svc.paginas || byId(id)) return false;
+  return traer('ficha:' + id, () => svc.ficha(id), filas => { filas.forEach(x => sumar(x.coll, x.objeto, x.puedeEditar)); St.bitacora.sort((a, b) => (a.ts < b.ts ? 1 : -1)); });
 }
 function renderPanel() {
   const p = $('#panel'); if (!p) return; const s = UI.sel; let h = '';
@@ -279,7 +288,7 @@ function renderPanel() {
     else if (s && s.t === 'risk' && St.riesgos.find(r => r.id === s.id)) h = panelRisk(St.riesgos.find(r => r.id === s.id));
     else if (s && s.t === 'hito' && St.hitos.find(r => r.id === s.id)) h = panelHito(St.hitos.find(r => r.id === s.id));
     else if (s && s.t === 'dec' && St.decisiones.find(r => r.id === s.id)) h = panelDec(St.decisiones.find(r => r.id === s.id));
-    else if (pedirSuelto(s)) h = '<div class="empty" aria-live="polite">Cargando…</div>';
+    else if (s && (s.t === 'ini' ? pedirFicha(s.id) : pedirSuelto(s))) h = '<div class="empty" aria-live="polite">Cargando…</div>';
     else h = panelHome();
   } catch (e) { console.error(e); h = `<div class="empty">${esc(e.message)}</div>`; }
   const sc = $('.pn-b', p) ? $('.pn-b', p).scrollTop : 0;
