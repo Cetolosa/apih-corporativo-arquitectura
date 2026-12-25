@@ -53,7 +53,24 @@ export type Cambio =
   | { t: 'audit_campos'; lista: string; id: string; campos: string[] }
   | { t: 'meta_claves'; claves: string[] }
   | { t: 'meta_dominios'; dominios: string[] }
-  | { t: 'operacion'; email: string; op: string };
+  | { t: 'operacion'; email: string; op: string }
+  | { t: 'resumen'; id: string; r: Resumen | null };
+
+/** Resumen guardado de una iniciativa (V019) */
+export interface Resumen {
+  lista: string; titulo_orden: string; lider: string; tini: string; fase: string; estado: string; rag: string; prioridad: string; fase_n: number; estado_n: number; rag_n: number; prio_n: number;
+  es_prop: boolean; hecho: boolean; avance: number; afase: number; listos: number; total_hitos: number; hitos_r: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null;
+  fc: string | null; sube: boolean; fin_plan: string | null; inicio: string; fin: string; presupuesto: number; gastado: number; moneda: string; texto: string;
+}
+/** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
+export interface ConsultaPortafolio {
+  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; tipo: string; q: string; fase: string; estado: string; rag: string; tini: string; prio: string; resp: string; hideDone: boolean;
+  orden: string; dir: 1 | -1; hoy: string; cursor: [string | number, string] | null; limite: number;
+}
+export interface PaginaPortafolio {
+  filas: { id: string; datos: string; avance: number; afase: number; desv: number; listos: number; total_hitos: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null; v: string | number }[];
+  total: number; universo: { proyectos: number; propuestas: number; responsables: string[] }; totales: { presupuesto: Record<string, number>; gastado: Record<string, number> };
+}
 
 /** Buscador de iniciativas de los filtros; filas trae hasta limite + 1 */
 export interface ConsultaIniciativas { alcance: ConsultaHitos['alcance']; area: string; tipo: string; persona: string; q: string; cursor: string; limite: number }
@@ -113,6 +130,10 @@ export interface Backend {
   exclusivo<T>(fn: () => Promise<T>): Promise<T>;
   ping(): Promise<boolean>;
   /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
+  /** iniciativas sin resumen al día (marca todas si cambiaron las fases de la metodología) */
+  resumenPendiente?(n: number, fases: string): Promise<string[]>;
+  /** null = quedan resúmenes pendientes: usar el cálculo completo */
+  portafolioPagina?(c: ConsultaPortafolio): Promise<PaginaPortafolio | null>;
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
   iniciativasPagina?(q: ConsultaIniciativas): Promise<PaginaIniciativas>;
   tramitesPagina?(c: ConsultaTramites): Promise<PaginaTramites>;

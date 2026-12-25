@@ -26,6 +26,8 @@ export class UnitOfWork {
   private cambios: Cambio[] = [];
   private auditPend: Audit[] = [];
   private undo: (() => void)[] = [];
+  /** datos derivados que se recalculan en la misma transacción del guardado (lo registra domain/resumen.ts) */
+  static derivar: ((backend: Backend) => Promise<unknown>) | null = null;
   constructor(readonly backend: Backend, readonly clock: Clock) {}
 
   ts(): string { return marcaTiempo(this.clock); }
@@ -172,6 +174,8 @@ export class UnitOfWork {
     // el último cambio de cada fila es el que queda; el almacén recibe la secuencia completa por si necesita el orden de auditoría
     const c = this.cambios; this.cambios = [];
     await this.backend.commit(c);
+    const deriva = c.some(x => { const l = x.t === 'put' ? x.row.lista : x.t === 'del' ? x.lista : ''; return l === 'APIH_Proyectos' || l === 'APIH_Propuestas' || l === 'APIH_Hitos' || l === 'APIH_Config'; });
+    if (deriva) await UnitOfWork.derivar?.(this.backend);
   }
   get pendientes(): number { return this.cambios.length; }
 }

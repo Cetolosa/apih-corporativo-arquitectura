@@ -24,7 +24,7 @@ describe('apih_lista_portafolio', () => {
   it('entrega por fila las mismas cifras que apih_calculos, el conteo de hitos y el próximo', async () => {
     const r = await pedir(ADMIN), base: any = await m.como(ADMIN, ctx => calculosBase(ctx));
     expect(ids(r)).toEqual(['PRJ-001', 'PRJ-002', 'PRJ-003', 'PRO-001']);
-    for (const x of r.filas) expect(x.calc).toEqual(base.ini[x.id]);
+    for (const x of r.filas) expect(x.calc).toEqual({ avance: base.ini[x.id].avance, desv: base.ini[x.id].desv });
     expect(r.filas[0].hitos).toEqual({ listos: 1, total: 2, proximo: { id: 'h1', nombre: 'H h1', fecha: '2026-12-15' } });
     expect(r.totales.presupuesto).toEqual({ CLP: 100, USD: 50 });
     expect(r.universo).toEqual({ proyectos: 3, propuestas: 1, responsables: ['Ada Admin', 'Omar Op'] });

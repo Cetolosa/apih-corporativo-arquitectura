@@ -6,6 +6,8 @@ import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
+import { listaPortafolio } from '../src/commands/listaPortafolio.js';
+import { ponerAlDia } from '../src/domain/resumen.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
@@ -74,6 +76,37 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
     expect(conFilas).toBeGreaterThan(10);
   }, 120_000);
+
+  it('portafolio: el resumen guardado da lo mismo que el cálculo completo, por perfil, filtro y orden, y sigue a los cambios', async () => {
+    const extra: any[] = [
+      { inicioPlan: '2026-01-05', finPlan: dia(-30), avance: 40, fase: 'Ejecución', rag: 'Rojo', prioridad: 'Alta', presupuesto: 100, gastado: 10, moneda: 'USD', sponsor: 'Sonia Sponsor', tipoIni: 'Mejora' },
+      { inicioPlan: '2026-03-01', finPlan: dia(90), finEst: dia(120), fase: 'Planificación', rag: 'Verde', prioridad: 'Baja', presupuesto: 500, proveedor: 'Acme', desc: 'integración de menús', avanceManual: 70 },
+      { estado: 'Finalizado', fase: 'Cierre', finPlan: dia(-100), finReal: dia(-80), rag: 'Ámbar', presupuesto: 50 },
+    ];
+    for (const [k, e] of extra.entries()) await poner('APIH_Proyectos', `V10-P${k + 1}`, { titulo: `Cartera ${3 - k}`, area: k === 1 ? 'V10B' : 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: k ? 'Omar Op' : 'Ada Admin', ...e });
+    await poner('APIH_Propuestas', 'V10-Q1', { titulo: 'Cartera propuesta', area: 'V10A', tipo: 'Propuesta', estado: 'Vigente', fase: 'Evaluación', lider: 'Ada Admin' });
+    await poner('APIH_Hitos', 'v10-p1', { ini: 'V10-P1', nombre: 'Uno', fase: 'Ejecución', fecha: dia(-3) });
+    await poner('APIH_Hitos', 'v10-p2', { ini: 'V10-P1', nombre: 'Dos', fase: 'Ejecución', fecha: dia(20), completado: true });
+    await poner('APIH_Hitos', 'v10-p3', { ini: 'V10-P2', nombre: 'Tres', fase: 'Planificación', fecha: dia(200) });
+    await como(null, async () => { while (await ponerAlDia(b)) { /* lo que ya existía antes de V019 */ } }, true);
+    const todo = async (email: string, f: any, referencia: boolean) => {
+      const out: any[] = []; let cursor: string | null = null, primera: any = null, vueltas = 0;
+      do { const r: any = await como(email, c => listaPortafolio(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor && ++vueltas < 100);
+      return { filas: out, total: primera.total, universo: primera.universo, totales: primera.totales };
+    };
+    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, hoy: dia(0), cursor: null, limite: 1 }));
+    expect(await indexada(), 'no quedan pendientes: se usa el resumen').not.toBeNull();
+    const filtros: any[] = [{}, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { q: 'acme' }, { q: 'menús integr' }, { q: 'v10-p1' }, { fase: 'Ejecución' }, { estado: 'En curso' }, { rag: 'Rojo' }, { tini: 'Mejora' }, { prio: 'Alta' }, { resp: 'Omar Op' }, { hideDone: true }, { area: 'V10A' },
+      ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
+    const comparar = async (emails: string[], fs: any[]) => { for (const email of emails) for (const f of fs) expect(await todo(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true)); };
+    await comparar([ADM], filtros);
+    await comparar([ED, RES, TODO], [{}, { orden: 'desv', dir: -1 }, { orden: 'presupuesto', dir: -1 }, { q: 'cartera' }, { area: 'V10A' }]);
+    await poner('APIH_Hitos', 'v10-p3', { ini: 'V10-P1', nombre: 'Movido', fase: 'Ejecución', fecha: dia(300) });   // cambia de iniciativa
+    await como(null, c => borrarFila(c, 'APIH_Hitos', 'v10-p1'), true);
+    await poner('APIH_Proyectos', 'V10-P2', { titulo: 'Zeta', area: 'V10A', tipo: 'Proyecto', estado: 'Pausado', lider: 'Ada Admin' });
+    await comparar([ADM, ED], [{}, { orden: 'desv', dir: -1 }, { orden: 'hitosn' }, { orden: 'afase', dir: -1 }, { q: 'zeta' }]);
+    expect(await indexada()).not.toBeNull();
+  }, 600_000);
 
   it('la copia indexada sigue a los cambios y borrados', async () => {
     await poner('APIH_Hitos', 'v10-h02', { ini: 'V10-1', nombre: 'Renombrado', fecha: dia(3) });
@@ -260,6 +293,32 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
     expect([...lentos, ...lentas]).toEqual([]);
   }, 3_000_000);
+
+  it(`con ${VOL.toLocaleString('es-CL')} iniciativas una página de la tabla responde en menos de 3 s`, async () => {
+    // carga directa en el resumen (lo que mide es la lectura); el costo por guardado lo cubre la prueba anterior
+    await pool.request().input('v', sql.Int, VOL).query(`
+      WITH n AS (SELECT TOP (@v) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_objects a CROSS JOIN sys.all_objects b CROSS JOIN sys.all_objects c)
+      SELECT k, CONCAT(N'vol-r', RIGHT(CONCAT(N'0000000', k), 7)) AS id INTO #n FROM n;
+      INSERT INTO apih.iniciativa_resumen (id, lista, titulo_orden, lider, tini, fase, estado, rag, prioridad, fase_n, estado_n, rag_n, prio_n, es_prop, hecho, avance, afase, listos, total_hitos, hitos_r, fc, sube, fin_plan, inicio, fin, presupuesto, gastado, moneda, texto)
+      SELECT id, N'APIH_Proyectos', CONCAT(N'iniciativa ', k % 100000), CONCAT(N'Persona ', k % 500), N'', N'Ejecución', N'En curso', N'Verde', N'Media', 5, 0, k % 3, k % 3, 0, 0, k % 101, k % 101, k % 4, 4, (k % 4) / 4.0,
+             DATEADD(day, k % 700 - 350, CAST(SYSUTCDATETIME() AS date)), 1, CAST(SYSUTCDATETIME() AS date), N'2026-01-01', N'2026-12-31', k % 1000, 0, N'CLP', CONCAT(N'Iniciativa ', k % 100000)
+      FROM #n;
+      INSERT INTO apih.registros (lista, id, datos, actualizado) SELECT N'APIH_Bitacora_vol', id, N'p1.{}', SYSUTCDATETIME() FROM #n;
+      UPDATE apih.iniciativa_resumen SET lista = N'APIH_Bitacora_vol' WHERE id LIKE N'vol-r%';
+      DROP TABLE #n;`);
+    await como(null, async () => { while (await ponerAlDia(b)) { /* lo que marcaron las cargas directas anteriores */ } }, true);
+    try {
+      for (const f of [{}, { orden: 'desv', dir: -1 }, { orden: 'avance' }, { orden: 'titulo' }, { q: '4321' }, { resp: 'Persona 7' }]) {
+        const t0 = Date.now(), r: any = await como(ADM, c => listaPortafolio(c, { p_filtros: f }));
+        const ms = Date.now() - t0;
+        console.log(`volumen portafolio ${VOL} ${JSON.stringify(f)}: ${ms} ms, total ${r.total}`);
+        expect(r.filas.length).toBeGreaterThan(0);
+        expect(ms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+      }
+    } finally {
+      await pool.request().query("DELETE FROM apih.registros WHERE lista = N'APIH_Bitacora_vol'; DELETE FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'; DELETE FROM apih.resumen_palabras WHERE id LIKE N'vol-r%'");
+    }
+  }, 900_000);
 
   it(`con ${VOL.toLocaleString('es-CL')} riesgos una página responde en menos de 1 s`, async () => {
     await iniciativasDeVolumen();
