@@ -159,7 +159,7 @@ Chg.iniq = async el => {
   if (gen && t === gen) return poner('__gen');
   const dl = $('#dl-' + v), op = dl && [...dl.options].find(o => o.value === t);
   if (op && op.dataset.id) return poner(op.dataset.id);
-  const r = await DataService.svc.rpc('apih_lista_iniciativas', { p_filtros: Object.assign(filtrosGlobales(), { q: t }), p_limite: 20 });
+  const r = await DataService.svc.buscarIni(Object.assign(filtrosGlobales(), { q: t }));
   if (el.value.trim() !== t || !dl || !dl.isConnected) return;   // ya siguió escribiendo o cambió de pantalla
   dl.replaceChildren(...r.filas.map(x => { const o = document.createElement('option'); o.value = x.id + ' · ' + (x.titulo || ''); o.dataset.id = x.id; return o; }));
 };

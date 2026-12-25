@@ -169,7 +169,8 @@ export class ApiService {
     Object.keys(ESQUEMA).forEach(e => this.ids[e] = {}); this.ids.settings = {}; this.ids.roles = {};
   }
   get mode() { return 'servidor'; }
-  get paginas() { return true; }   // la API resuelve las tablas por página (apih_lista_*)
+  get paginas() { return true; }
+  buscarIni(p_filtros) { return this.rpc('apih_lista_iniciativas', { p_filtros, p_limite: 20 }); }   // la API resuelve las tablas por página (apih_lista_*)
   get api() { return this.cfg.api || {}; }
   listName(ent) { return ent === 'settings' ? this.cfg.settingsList : ent === 'roles' ? (this.cfg.rolesList || 'APIH_Roles') : this.cfg[ESQUEMA[ent].cfg]; }
   /* --- API de dominio (lectura) --- */
