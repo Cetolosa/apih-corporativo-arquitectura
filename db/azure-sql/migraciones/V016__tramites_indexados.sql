@@ -19,6 +19,7 @@ CREATE TABLE apih.tramites (
   comun    bit NOT NULL,
   ficha    nvarchar(100) COLLATE Latin1_General_BIN2 NOT NULL,
   libre    bit NOT NULL,
+  areas    nvarchar(200) COLLATE Latin1_General_BIN2 NOT NULL,   -- áreas de la iniciativa del punto (filtro por área)
   sb       bit NOT NULL,
   -- abiertos primero, por fecha
   clave    AS CAST(CONCAT(CASE WHEN abierto = 1 THEN N'0|' ELSE N'1|' END, CASE WHEN fecha = N'' AND clase <> N'cam' THEN N'9' ELSE fecha END, N'|', id, N'|', reg, N'|', k, N'|', pos) AS nvarchar(300)) COLLATE Latin1_General_BIN2 PERSISTED NOT NULL,
@@ -27,13 +28,13 @@ CREATE TABLE apih.tramites (
   consec   AS TRY_CONVERT(bigint, CASE WHEN CHARINDEX(N'-', id) > 0 THEN SUBSTRING(id, CHARINDEX(N'-', id) + 1, 100) END) PERSISTED,
   CONSTRAINT pk_tramites PRIMARY KEY (origen, reg, k, pos)
 );
-CREATE INDEX ix_tramites_clave ON apih.tramites (clase, clave) INCLUDE (ini, tipo, estado, abierto, persona, de, fecha, alcance, comun, libre, sb, ficha);
-CREATE INDEX ix_tramites_estado ON apih.tramites (clase, estado, clave) INCLUDE (ini, tipo, abierto, persona, de, alcance, comun, libre, sb, ficha);
-CREATE INDEX ix_tramites_tipo ON apih.tramites (clase, tipo, clave) INCLUDE (ini, estado, abierto, persona, alcance, comun, libre, sb, ficha);
-CREATE INDEX ix_tramites_ini ON apih.tramites (ini, clase, clave) INCLUDE (tipo, estado, abierto, persona, de, alcance, comun, libre, sb);
-CREATE INDEX ix_tramites_persona ON apih.tramites (clase, persona, clave) INCLUDE (ini, tipo, estado, abierto, de, fecha, alcance, comun, libre, sb);
-CREATE INDEX ix_tramites_de ON apih.tramites (clase, de, clave) INCLUDE (ini, estado, abierto, persona, fecha, alcance, comun, libre, sb);
-CREATE INDEX ix_tramites_ficha ON apih.tramites (clase, ficha, clave) INCLUDE (ini, tipo, estado, abierto, persona, de, fecha, alcance, comun, libre, sb);
+CREATE INDEX ix_tramites_clave ON apih.tramites (clase, clave) INCLUDE (ini, tipo, estado, abierto, persona, de, fecha, alcance, comun, libre, areas, sb, ficha);
+CREATE INDEX ix_tramites_estado ON apih.tramites (clase, estado, clave) INCLUDE (ini, tipo, abierto, persona, de, alcance, comun, libre, areas, sb, ficha);
+CREATE INDEX ix_tramites_tipo ON apih.tramites (clase, tipo, clave) INCLUDE (ini, estado, abierto, persona, alcance, comun, libre, areas, sb, ficha);
+CREATE INDEX ix_tramites_ini ON apih.tramites (ini, clase, clave) INCLUDE (tipo, estado, abierto, persona, de, alcance, comun, libre, areas, sb);
+CREATE INDEX ix_tramites_persona ON apih.tramites (clase, persona, clave) INCLUDE (ini, tipo, estado, abierto, de, fecha, alcance, comun, libre, areas, sb);
+CREATE INDEX ix_tramites_de ON apih.tramites (clase, de, clave) INCLUDE (ini, estado, abierto, persona, fecha, alcance, comun, libre, areas, sb);
+CREATE INDEX ix_tramites_ficha ON apih.tramites (clase, ficha, clave) INCLUDE (ini, tipo, estado, abierto, persona, de, fecha, alcance, comun, libre, areas, sb);
 CREATE INDEX ix_tramites_num ON apih.tramites (origen, pre, consec DESC);
 CREATE TABLE apih.tramites_palabras (
   palabra nvarchar(60) COLLATE Latin1_General_BIN2 NOT NULL,
@@ -78,25 +79,25 @@ BEGIN
     FROM item i CROSS APPLY OPENJSON(i.doc) WITH (id nvarchar(max), ini nvarchar(max), tipo nvarchar(max), estado nvarchar(max), solicita nvarchar(max), resp nvarchar(max), de nvarchar(max), limite nvarchar(max), creada nvarchar(max),
       titulo nvarchar(max), recomendacion nvarchar(max), [desc] nvarchar(max), motivo nvarchar(max), texto nvarchar(max), tema nvarchar(max)) j
   )
-  INSERT INTO apih.tramites (origen, reg, k, pos, clase, id, ini, tipo, estado, abierto, persona, de, fecha, busca, alcance, comun, ficha, libre, sb)
+  INSERT INTO apih.tramites (origen, reg, k, pos, clase, id, ini, tipo, estado, abierto, persona, de, fecha, busca, alcance, comun, ficha, libre, areas, sb)
   SELECT c.origen, c.reg, c.k, c.pos, c.clase, LEFT(c.id, 100), LEFT(c.ini, 100), LEFT(c.tipo, 100), LEFT(c.estado, 40),
          CASE WHEN (c.clase = N'dec' AND c.estado = N'Pendiente') OR (c.clase = N'cam' AND c.estado = N'Solicitado') OR (c.clase = N'acu' AND c.estado = N'Abierto') THEN 1 ELSE 0 END,
          LEFT(c.persona, 200), LEFT(c.de, 200), LEFT(c.fecha, 40), c.busca,
          ISNULL((SELECT LEFT(STRING_AGG(CAST(TRIM(s.value) AS nvarchar(max)), N',') WITHIN GROUP (ORDER BY TRIM(s.value)), 200) FROM STRING_SPLIT(c.area, N',') s WHERE TRIM(s.value) <> N'' AND LEFT(TRIM(s.value), 1) <> N'@'), N''),
          CASE WHEN EXISTS (SELECT 1 FROM STRING_SPLIT(c.area, N',') s WHERE TRIM(s.value) <> N'' AND (LEFT(TRIM(s.value), 1) <> N'@' OR TRIM(s.value) = N'@__huerfano')) THEN 0 ELSE 1 END,
          ISNULL((SELECT TOP (1) LEFT(SUBSTRING(TRIM(s.value), 2, 400), 100) FROM STRING_SPLIT(c.area, N',') s WHERE LEFT(TRIM(s.value), 1) = N'@'), N''),
-         CASE WHEN n.id IS NULL THEN 1 ELSE 0 END, CASE WHEN n.estado = N'Stand By' THEN 1 ELSE 0 END
+         CASE WHEN n.id IS NULL THEN 1 ELSE 0 END, ISNULL(n.alcance, N''), CASE WHEN n.estado = N'Stand By' THEN 1 ELSE 0 END
   FROM campos c LEFT JOIN apih.iniciativas n ON n.id = LEFT(c.ini, 100) COLLATE Latin1_General_BIN2;
 END
 GO
 CREATE OR ALTER TRIGGER apih.tr_iniciativas_tramites ON apih.iniciativas AFTER INSERT, UPDATE, DELETE AS
 BEGIN
   SET NOCOUNT ON;
-  UPDATE r SET libre = CASE WHEN i.id IS NULL THEN 1 ELSE 0 END, sb = CASE WHEN i.estado = N'Stand By' THEN 1 ELSE 0 END
+  UPDATE r SET libre = CASE WHEN i.id IS NULL THEN 1 ELSE 0 END, sb = CASE WHEN i.estado = N'Stand By' THEN 1 ELSE 0 END, areas = ISNULL(i.alcance, N'')
   FROM apih.tramites r
   JOIN (SELECT id FROM inserted UNION SELECT id FROM deleted) x ON x.id = r.ini
   LEFT JOIN apih.iniciativas i ON i.id = r.ini
-  WHERE r.libre <> CASE WHEN i.id IS NULL THEN 1 ELSE 0 END OR r.sb <> CASE WHEN i.estado = N'Stand By' THEN 1 ELSE 0 END;
+  WHERE r.libre <> CASE WHEN i.id IS NULL THEN 1 ELSE 0 END OR r.sb <> CASE WHEN i.estado = N'Stand By' THEN 1 ELSE 0 END OR r.areas <> ISNULL(i.alcance, N'');
 END
 GO
 CREATE OR ALTER TRIGGER apih.tr_tramites_palabras ON apih.tramites AFTER INSERT, DELETE AS
@@ -110,6 +111,6 @@ GO
 UPDATE apih.registros SET datos = datos WHERE lista IN (N'APIH_Decisiones', N'APIH_Cambios', N'APIH_Compromisos', N'APIH_Comites');
 GO
 CREATE VIEW apih.v_tramites_resumen WITH SCHEMABINDING AS
-SELECT clase, alcance, comun, libre, sb, tipo, estado, abierto, fkpi, COUNT_BIG(*) AS n FROM apih.tramites GROUP BY clase, alcance, comun, libre, sb, tipo, estado, abierto, fkpi;
+SELECT clase, alcance, comun, libre, areas, sb, tipo, estado, abierto, fkpi, COUNT_BIG(*) AS n FROM apih.tramites GROUP BY clase, alcance, comun, libre, areas, sb, tipo, estado, abierto, fkpi;
 GO
-CREATE UNIQUE CLUSTERED INDEX ix_v_tramites_resumen ON apih.v_tramites_resumen (clase, alcance, comun, libre, sb, tipo, estado, abierto, fkpi);
+CREATE UNIQUE CLUSTERED INDEX ix_v_tramites_resumen ON apih.v_tramites_resumen (clase, alcance, comun, libre, areas, sb, tipo, estado, abierto, fkpi);

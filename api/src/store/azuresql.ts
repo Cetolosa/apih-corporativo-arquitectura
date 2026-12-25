@@ -280,7 +280,7 @@ export class AzureSqlBackend implements Backend {
     const permiso = c.alcance.todo || porFicha ? [] : [`(h.comun = 1 OR ${enAlcance(`s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))`)})`];
     const vivos = ['h.clase = @clase', ...permiso, 'h.sb = 0'];
     const universo = [...vivos];
-    if (c.area) universo.push(`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`);
+    if (c.area) universo.push(`(h.libre = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.areas, N',') s WHERE s.value ${bin} = @area))`);
     if (c.persona) universo.push(`h.num IN (SELECT num FROM apih.tramites WHERE clase = @clase AND persona = @persona UNION ALL SELECT x.num FROM apih.iniciativas y JOIN apih.tramites x ON x.ini = y.id AND x.clase = @clase AND x.persona = N'' WHERE y.lider = @persona)`);
     const deMi = 'h.persona = @yo', meDeben = 'h.de = @yo AND h.persona <> @yo';
 
