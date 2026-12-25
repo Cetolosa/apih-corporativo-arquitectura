@@ -22,6 +22,21 @@ describe('unidad de trabajo sin carga completa', () => {
     await u.commit();
     expect((await b.loadList('L')).map(r => r.id).sort()).toEqual(['L-2', 'L-3']);
   });
+  it('el índice por iniciativa refleja lo escrito y lo deshecho', async () => {
+    const b = new MemoriaBackend();
+    await b.commit([{ t: 'put', row: fila('L-1', 1), nuevo: true }]);
+    const u = new UnitOfWork(b, relojReal), ids = async () => (await u.rowsDe1('L', 'I')).map(r => r.id);
+    await u.rows('L');
+    expect(await ids()).toEqual(['L-1']);
+    const marca = u.mark();
+    await u.put(fila('L-2', 2), true);
+    expect(await ids()).toEqual(['L-1', 'L-2']);
+    await u.del('L', 'L-1');
+    expect(await ids()).toEqual(['L-2']);
+    u.rollback(marca);
+    expect(await ids()).toEqual(['L-1']);
+    expect(await u.rowsDe1('L', 'otra')).toEqual([]);
+  });
   it('deshacer un cambio hecho antes de cargar la lista vuelve a leerla', async () => {
     const b = new MemoriaBackend();
     await b.commit([{ t: 'put', row: fila('L-1', 1), nuevo: true }]);
