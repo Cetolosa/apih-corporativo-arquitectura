@@ -167,6 +167,8 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await comparar('base');
     expect((await todo('dec', ADM, { estado: '' }, false)).total).toBeGreaterThan(20);
     expect((await todo('acu', ADM, { vista: 'todos', q: 'revisar contr' }, false)).total).toBeGreaterThan(0);
+    await poner('APIH_Proyectos', 'V10-2', { titulo: 'Título V10-2', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin' });
+    await comparar('cambio de área');
     await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'Stand By', lider: 'Ada Admin' });
     await comparar('stand by');
     await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin' });

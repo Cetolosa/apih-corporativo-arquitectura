@@ -284,6 +284,9 @@ export class AzureSqlBackend implements Backend {
     if (c.persona) universo.push(`h.num IN (SELECT num FROM apih.tramites WHERE clase = @clase AND persona = @persona UNION ALL SELECT x.num FROM apih.iniciativas y JOIN apih.tramites x ON x.ini = y.id AND x.clase = @clase AND x.persona = N'' WHERE y.lider = @persona)`);
     const deMi = 'h.persona = @yo', meDeben = 'h.de = @yo AND h.persona <> @yo';
 
+    // un punto de acta puede nombrar una iniciativa que la persona no ve: ni su título se entrega ni se busca por él
+    const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `i.id IN (SELECT value ${bin} FROM OPENJSON(@proy))`
+      : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND (g.area = N'Transversal' OR g.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     const tabla = [...universo];
     if (c.clase === 'acu' && c.vista !== 'todos') tabla.push(c.vista === 'debo' ? deMi : meDeben);
     // en compromisos el filtro es abierto/cerrado, que es el primer carácter de la clave
@@ -292,7 +295,8 @@ export class AzureSqlBackend implements Backend {
     if (c.ini) tabla.push(c.ini === '__gen' ? "h.ini = N''" : 'h.ini = @ini');
     const busca = terminos(c.q), deTitulo: string[] = [];
     for (const [k, t] of busca.entries()) {
-      const inis = (await (await this.req()).input('p', sql.NVarChar(61), t + '%').query('SELECT i.id FROM apih.iniciativas i WHERE EXISTS (SELECT 1 FROM apih.palabras(i.titulo) t WHERE t.palabra LIKE @p)')).recordset.map((x: any) => x.id);
+      const inis = (await (await this.req()).input('p', sql.NVarChar(61), t + '%').input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+        .query(`SELECT i.id FROM apih.iniciativas i WHERE ${veIni} AND EXISTS (SELECT 1 FROM apih.palabras(i.titulo) t WHERE t.palabra LIKE @p)`)).recordset.map((x: any) => x.id);
       deTitulo.push(JSON.stringify(inis));
       const propias = `SELECT w.num FROM apih.tramites_palabras w WHERE w.palabra LIKE @q${k}`;
       tabla.push(inis.length ? `h.num IN (${propias} UNION ALL SELECT b.num FROM apih.tramites b WHERE b.ini IN (SELECT value ${bin} FROM OPENJSON(@i${k})))` : `h.num IN (${propias})`);
@@ -313,7 +317,7 @@ export class AzureSqlBackend implements Backend {
       ? `SELECT TOP (@n) x.* FROM ${fichas} CROSS APPLY (SELECT TOP (@n) ${cols} FROM ${unaFicha} ${donde(['h.clase = @clase', 'h.ficha = p.f', ...pag])} ORDER BY h.clave) x ORDER BY x.clave`
       : `SELECT TOP (@n) ${cols} FROM apih.tramites h ${donde(pag)} ORDER BY h.clave`;
     // primero se eligen las filas por índice y recién después se lee el registro de cada una
-    const filas = await q(`SELECT e.origen, e.reg, e.k, e.pos, e.id, e.clave, r.datos, (SELECT i.titulo FROM apih.iniciativas i WHERE i.id = e.ini) AS iniTitulo
+    const filas = await q(`SELECT e.origen, e.reg, e.k, e.pos, e.id, e.clave, r.datos, (SELECT i.titulo FROM apih.iniciativas i WHERE i.id = e.ini AND ${veIni}) AS iniTitulo
       FROM (${elegidas}) e JOIN apih.registros r ON r.lista = e.origen COLLATE DATABASE_DEFAULT AND r.id = e.reg COLLATE DATABASE_DEFAULT ORDER BY e.clave OPTION (RECOMPILE)`);
 
     // contadores: desde los conteos mantenidos; las vistas propias («debo», «me deben») salen del índice por persona

@@ -2,7 +2,7 @@
  * Azure SQL las resuelve con apih.tramites (V016); el almacén en memoria calcula sobre las filas y sirve de referencia. */
 import { T, isObj, isArr, type Obj } from '../lib/j.js';
 import { add } from '../lib/fecha.js';
-import type { Ctx } from '../domain/ctx.js';
+import { jd, type Ctx } from '../domain/ctx.js';
 import type { ClaseTramite, ConsultaTramites, GrupoTramites, PaginaTramites } from '../store/types.js';
 import { vis } from '../domain/lectura.js';
 import { sinMontos } from '../domain/registros.js';
@@ -83,13 +83,15 @@ export async function listaTramites(ctx: Ctx, clase: ClaseTramite, a: Obj, refer
 
 /** El mismo resultado calculado sobre las filas: almacén en memoria y comparación */
 async function deReferencia(ctx: Ctx, c: ConsultaTramites): Promise<PaginaTramites> {
-  const inis: Record<string, Obj> = {};
-  for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis[r.id] = r.j;
+  // para filtrar se usa la iniciativa real; el título solo se entrega (y se busca) si la persona la puede ver
+  const inis: Record<string, Obj> = {}, titulos: Record<string, string | null> = {};
+  for (const l of ['APIH_Proyectos', 'APIH_Propuestas']) for (const r of await ctx.uow.rows(l)) { const j = jd(r); if (j) inis[r.id] = j; }
+  for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) titulos[r.id] = T(r.j, 'titulo');
   type Item = PaginaTramites['filas'][number] & { ini: string; tipo: string; estado: string; abierto: boolean; persona: string; de: string; fecha: string; busca: string };
   const items: Item[] = [];
   const agregar = (origen: string, reg: string, k: string, pos: number, j: Obj, datos: string, campos: Pick<Item, 'id' | 'estado' | 'persona' | 'de' | 'fecha' | 'busca'>) => {
     const ini = T(j, 'ini') ?? '', abierto = campos.estado === ESTADO_DEF[c.clase];
-    items.push({ origen, reg, k, pos, datos, ini, tipo: T(j, 'tipo') ?? '', abierto, iniTitulo: inis[ini] ? T(inis[ini], 'titulo') : null, ...campos,
+    items.push({ origen, reg, k, pos, datos, ini, tipo: T(j, 'tipo') ?? '', abierto, iniTitulo: titulos[ini] ?? null, ...campos,
       clave: `${abierto ? 0 : 1}|${campos.fecha === '' && c.clase !== 'cam' ? '9' : campos.fecha}|${campos.id}|${reg}|${k}|${pos}` });
   };
   for (const r of await vis(ctx, LISTA[c.clase])) {
