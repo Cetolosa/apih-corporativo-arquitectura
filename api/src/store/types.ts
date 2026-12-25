@@ -66,6 +66,14 @@ export interface PaginaHitos {
   total: number; totales: { over: number; soon: number; ok: number; done: number }; semanas: number[];
 }
 
+export interface ConsultaBitacora {
+  alcance: ConsultaHitos['alcance']; veMontos: boolean; tipos: string[]; ini: string; tema: string; q: string; area: string; cursor: string; limite: number;
+}
+export interface PaginaBitacora {
+  filas: { id: string; ini: string; tipo: string; tema: string; autor: string; ts: string; texto: string; meta: string | null; inPres: boolean; clave: string }[];
+  total: number; temas: string[];
+}
+
 /** Contrato que implementan los almacenes (memoria para pruebas, Azure SQL en producción). */
 export interface Backend {
   loadList(lista: string): Promise<Row[]>;
@@ -82,6 +90,7 @@ export interface Backend {
   ping(): Promise<boolean>;
   /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
+  bitacoraPagina?(q: ConsultaBitacora): Promise<PaginaBitacora>;
   /** filas que cuelgan de una iniciativa; null si esa lista no tiene índice */
   hijas?(lista: string, ini: string): Promise<Row[] | null>;
   /** mayor n de los ids «PRE-n»; null si esa lista no tiene índice */

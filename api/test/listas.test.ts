@@ -1,7 +1,7 @@
 /* Lecturas por pantalla: página, totales, filtros y permisos de la lista de hitos */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Mundo, ADMIN, RESTR } from './helpers.js';
-import { listaHitos } from '../src/commands/listas.js';
+import { listaHitos, listaBitacora } from '../src/commands/listas.js';
 
 const m = new Mundo();   // hoy = 2026-10-28
 const ini = (id: string, area: string, extra = {}) => ({ lista: 'APIH_Proyectos', id, j: { titulo: 'T ' + id, area, tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin', ...extra } });
@@ -37,5 +37,21 @@ describe('apih_lista_hitos', () => {
     const r = await pedir(RESTR);
     expect(new Set(r.filas.map((x: any) => x.ini))).toEqual(new Set(['PRJ-001']));
     expect(r.total).toBe(3); expect((await pedir('sin@perfil.cl')).total).toBe(0);
+  });
+});
+
+describe('apih_lista_bitacora', () => {
+  const b = new Mundo();
+  const leer = (who: string, a: any = {}) => b.como(who, ctx => listaBitacora(ctx, a)) as Promise<any>;
+  beforeAll(async () => {
+    await b.sembrar([ini('PRJ-001', 'TI'), ini('PRJ-002', 'Operaciones'),
+      ...[1, 2, 3].map(n => ({ lista: 'APIH_Bitacora', id: 'b' + n, j: { ini: n === 3 ? 'PRJ-002' : 'PRJ-001', tipo: 'Cambio', ts: `2026-10-0${n}T10:00`, texto: 'Presupuesto: ' + n + '000', autor: 'Ada' } }))]);
+  });
+  it('pagina de lo más nuevo a lo más antiguo y no muestra montos a quien no los ve', async () => {
+    const r = await leer(ADMIN, { p_limite: 2 });
+    expect(r.filas.map((x: any) => x.id)).toEqual(['b3', 'b2']); expect((await leer(ADMIN, { p_cursor: r.cursor })).filas.map((x: any) => x.id)).toEqual(['b1']);
+    const v = await leer(RESTR);
+    expect(v.total).toBe(2); expect(v.filas[0].texto).toBe('Presupuesto: (reservado)');
+    expect((await leer(RESTR, { p_filtros: { q: '2000' } })).total).toBe(0);
   });
 });

@@ -1,14 +1,16 @@
 /* Lecturas por pantalla (docs/contrato-lectura.md): devuelven solo la página pedida y los totales, no la lista completa.
  * Azure SQL la resuelve con tablas indexadas (V010); el almacén en memoria calcula sobre las filas y sirve de referencia. */
-import { T, isObj, type Obj } from '../lib/j.js';
+import { T, err, isObj, type Obj } from '../lib/j.js';
 import { add } from '../lib/fecha.js';
 import { Ctx, restringido } from '../domain/ctx.js';
 import type { ConsultaHitos, PaginaHitos } from '../store/types.js';
 import { vis } from '../domain/lectura.js';
+import { textoSinMontos } from '../domain/montos.js';
 import { estadoHito } from './calculos.js';
 import { cmdLectura } from './tipos.js';
 
-export const LIMITE_DEF = 100, LIMITE_MAX = 200;
+export const LIMITE_DEF = 100, LIMITE_MAX = 200, LIMITE_BIT = 60;
+const TIPOS_BIT = ['Cambio', 'Actualización', 'Riesgo', 'Comentario', 'Decisión'];
 
 /** Con un almacén indexado la página se resuelve en la base; `referencia` fuerza el cálculo sobre las filas (para compararlos) */
 export async function listaHitos(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
@@ -74,4 +76,35 @@ async function respuesta(ctx: Ctx, r: PaginaHitos, lim: number, hoy: string): Pr
   };
 }
 
-export const listas = { apih_lista_hitos: cmdLectura(listaHitos) };
+/** Bitácora: de lo más nuevo a lo más antiguo, por página */
+export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+  if (s('persona')) err('la bitácora todavía no filtra por persona en el servidor', 'p_filtros');
+  const lim = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE_BIT) || LIMITE_BIT)));
+  const tipos = Array.isArray(f.tipos) ? f.tipos.map(String) : TIPOS_BIT;
+  const area = s('area') === 'Todas' ? '' : s('area'), ini = s('ini'), tema = s('tema'), q = s('q').toLowerCase(), cursor = typeof a.p_cursor === 'string' ? a.p_cursor : '';
+  if ((await ctx.rol()) === null) return { filas: [], cursor: null, total: 0, temas: [] };
+  const indexada = referencia ? undefined : ctx.uow.backend.bitacoraPagina?.bind(ctx.uow.backend);
+  if (indexada) {
+    const ve = await ctx.veMontos(), r = await indexada({ ...(await alcance(ctx)), veMontos: ve, tipos, ini, tema, q, area, cursor, limite: lim });
+    const filas = r.filas.slice(0, lim);
+    return { filas: filas.map(({ clave: _, texto, ini: i, ...x }) => ({ ...x, ini: i || null, texto: ve ? texto : textoSinMontos(texto) })), cursor: r.filas.length > lim ? filas[filas.length - 1].clave : null, total: r.total, temas: r.temas };
+  }
+  const inis: Record<string, Obj> = {};
+  for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis[r.id] = r.j;
+  const universo = (await vis(ctx, 'APIH_Bitacora')).map(r => ({ id: r.id, b: r.j, ini: T(r.j, 'ini') ?? '', clave: `${T(r.j, 'ts') ?? ''}|${r.id}` }));
+  const temas = [...new Set(universo.map(x => T(x.b, 'tema') ?? '').filter(Boolean))].sort();
+  const filtradas = universo.filter(x => tipos.includes(T(x.b, 'tipo') ?? '') &&
+    (!area || !inis[x.ini] || (T(inis[x.ini], 'area') ?? '').split(',').map(v => v.trim()).includes(area)) &&
+    (!ini || (ini === '__gen' ? !x.ini : x.ini === ini)) && (!tema || T(x.b, 'tema') === tema) &&
+    (!q || ((T(x.b, 'texto') ?? '') + (T(x.b, 'autor') ?? '') + (T(x.b, 'tema') ?? '') + (inis[x.ini] ? T(inis[x.ini], 'titulo') ?? '' : '—')).toLowerCase().includes(q)))
+    .sort((x, y) => (x.clave < y.clave ? 1 : x.clave > y.clave ? -1 : 0));
+  const desde = cursor ? filtradas.filter(x => x.clave < cursor) : filtradas, pag = desde.slice(0, lim);
+  return {
+    filas: pag.map(x => ({ id: x.id, ini: x.ini || null, tipo: x.b.tipo ?? '', tema: x.b.tema ?? '', autor: x.b.autor ?? '', ts: x.b.ts ?? '', texto: x.b.texto ?? '', meta: x.b.meta ?? null, inPres: x.b.inPres !== false })),
+    cursor: desde.length > pag.length ? pag[pag.length - 1].clave : null, total: filtradas.length, temas,
+  };
+}
+
+export const listas = { apih_lista_hitos: cmdLectura(listaHitos), apih_lista_bitacora: cmdLectura(listaBitacora) };

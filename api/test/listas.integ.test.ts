@@ -5,7 +5,7 @@ import { AzureSqlBackend } from '../src/store/azuresql.js';
 import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
-import { listaHitos } from '../src/commands/listas.js';
+import { listaHitos, listaBitacora } from '../src/commands/listas.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
 
@@ -75,6 +75,47 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       for (const e of [ADM, ED]) expect(await soloV10(e, {}, false), `${estado} ${area} ${e}`).toEqual(await soloV10(e, {}, true));
     }
   }, 120_000);
+
+  it('bitácora: mismas entradas, totales, temas, permisos y montos que el cálculo de referencia', async () => {
+    const tipos = ['Cambio', 'Actualización', 'Riesgo', 'Comentario', 'Edición'];
+    let n = 0;
+    for (const i of ['V10-1', 'V10-2', 'V10-4', 'V10-5', '', 'NO-EXISTE']) for (let k = 0; k < 4; k++) {
+      n++; await poner('APIH_Bitacora', `v10-b${String(n).padStart(2, '0')}`, { ini: i || null, tipo: tipos[n % 5], tema: n % 3 ? 'Tema ' + (n % 3) : '', autor: 'Ada Admin', ts: dia(-k) + 'T10:0' + (n % 10), texto: n % 4 ? 'Nota ' + n : `Presupuesto: ${n}000; nota ${n}`, inPres: n % 6 !== 0 });
+    }
+    const todo = async (email: string, f: any, referencia: boolean) => {
+      const out: any[] = []; let cursor: string | null = null, primera: any = null;
+      do { const r: any = await como(email, c => listaBitacora(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor);
+      return { filas: out, total: primera.total, temas: primera.temas };
+    };
+    const casos: any[] = [{}, { tipos: ['Cambio'] }, { tipos }, { ini: 'V10-2' }, { ini: '__gen' }, { tema: 'Tema 1' }, { area: 'V10A' }, { q: 'nota 1' }, { q: '8000' }, { q: 'presupuesto' }, { q: 'título v10-5' }];
+    let distintas = 0;
+    for (const email of [ADM, ED, RES, TODO]) for (const f of casos) {
+      const [sqlr, ref] = [await todo(email, f, false), await todo(email, f, true)];
+      expect(sqlr, `${email} ${JSON.stringify(f)}`).toEqual(ref);
+      if (ref.total) distintas++;
+    }
+    expect(distintas).toBeGreaterThan(20);
+    expect((await todo(ED, { q: '8000' }, false)).total).toBe(0);   // sin permiso de montos no se encuentran buscando
+    expect((await todo(ADM, { q: '8000' }, false)).total).toBeGreaterThan(0);
+  }, 300_000);
+
+  it(`bitácora con ${VOL.toLocaleString('es-CL')} entradas: una página en menos de 1 s`, async () => {
+    for (let d = 0; d < VOL; d += 100_000) await pool.request().query(`WITH n AS (SELECT TOP (${Math.min(100_000, VOL - d)}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)
+      INSERT INTO apih.registros (lista, id, datos, area)
+      SELECT N'APIH_Bitacora', CONCAT(N'v10-bvol', k), CONCAT(N'p1.{"ini":"v10-ini', 1 + k % 2000, N'","tipo":"', CASE k % 3 WHEN 0 THEN N'Cambio' WHEN 1 THEN N'Comentario' ELSE N'Edición' END, N'","tema":"', CASE WHEN k % 7 = 0 THEN CONCAT(N'Tema ', k % 40) ELSE N'' END,
+        N'","autor":"Ada","ts":"', CONVERT(nvarchar(19), DATEADD(second, -k * 30, SYSUTCDATETIME()), 126), N'","texto":"Entrada ', k, N'"}'), CONCAT(CASE k % 3 WHEN 0 THEN N'V10A,' WHEN 1 THEN N'V10B,' ELSE N'' END, N'@v10-ini', 1 + k % 2000) FROM n`);
+    const lentas: string[] = [];
+    const guardado = Date.now(); await como(ADM, c => COMANDOS.apih_comentar.run(c, { p_ini: null, p_texto: 'Comentario de volumen' })); const g = Date.now() - guardado;
+    console.log(`volumen ${VOL}: publicar un comentario: ${g} ms`); if (g >= 1500) lentas.push('comentar ' + g);
+    for (const [email, f, exigir] of [[ADM, {}, true], [ED, {}, true], [ED, { tema: 'Tema 7' }, true], [ED, { ini: 'v10-ini5' }, true], [ED, { area: 'V10A' }, false], [RES, {}, false], [ED, { q: 'entrada' }, false], [ED, { q: `entrada ${VOL - 1}` }, false]] as [string, any, boolean][]) {
+      const t0 = Date.now(); let texto: string, ms = 0;
+      try { const r: any = await como(email, c => listaBitacora(c, { p_filtros: f })); ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; if (exigir) expect(r.total).toBeGreaterThan(0); }
+      catch (e: any) { if (e?.name === 'AssertionError') throw e; ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 80)}`; }
+      if (exigir && (ms >= 1000 || texto.startsWith('FALLÓ'))) lentas.push(`${email} ${JSON.stringify(f)} ${texto}`);
+      console.log(`volumen bitácora ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
+    }
+    expect(lentas).toEqual([]);
+  }, 3_000_000);
 
   it(`con ${VOL.toLocaleString('es-CL')} hitos una página sigue respondiendo en menos de 1 s`, async () => {
     const areasCaso = "CASE k % 6 WHEN 0 THEN N'V10A' WHEN 1 THEN N'V10B' WHEN 2 THEN N'V10C' WHEN 3 THEN N'V10D,V10A' WHEN 4 THEN N'' ELSE N'Transversal' END";
