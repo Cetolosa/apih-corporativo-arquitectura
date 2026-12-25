@@ -362,16 +362,29 @@ export function panelDec(d) {
 export const asignar_panelDec = v => (panelDec = v);
 
 /* ---------- búsqueda global ---------- */
+let gsTurno = 0, gsEspera = 0;
+/* Subfases: viven dentro de la iniciativa y el servidor aún no las busca; salen de lo que el navegador tenga cargado */
+const gsSubfases = q => St.ini.flatMap(i => (i.subfases || []).filter(sf => String(sf.nombre || '').toLowerCase().includes(q)).map(sf => ({ t: 'ini', id: i.id, l: sf.nombre, s: 'Subfase · ' + i.titulo, ic: 'list' })));   /* N-U-16 */
+const GS_IC = { ini: 'list', risk: 'shield', hito: 'flag', dec: 'gavel' };
+function gsPinta(m) {
+  const box = $('#gsres'); if (!box) return;
+  box.innerHTML = m.slice(0, 9).map(x => `<button data-act="gsel" data-t="${x.t}" data-id="${esc(x.id)}">${icon(x.ic || GS_IC[x.t], 15)}<span><b>${esc(x.l)}</b><small>${esc(x.s)}</small></span></button>`).join('') || '<div class="empty-s">Sin resultados</div>';
+  box.classList.add('open');
+}
 function gsearch(q) {
-  const box = $('#gsres'); q = (q || '').trim().toLowerCase(); if (!q) { box.classList.remove('open'); return; }
+  clearTimeout(gsEspera);
+  const box = $('#gsres'), turno = ++gsTurno; q = (q || '').trim().toLowerCase(); if (!q) { box.classList.remove('open'); return; }
+  const svc = DataService.svc;
+  if (svc && svc.paginas) {   // el servidor busca: no necesita la cartera en el navegador
+    gsEspera = setTimeout(() => svc.buscar(q).then(m => { if (turno === gsTurno) gsPinta(m.concat(gsSubfases(q))); }).catch(e => { if (turno === gsTurno) toast(e.detalle || e.message, 'err'); }), 200);   // una consulta al dejar de escribir
+    return;
+  }
   const m = [];
   St.ini.forEach(i => { if ((i.titulo + ' ' + i.id + ' ' + i.lider + ' ' + i.sponsor + ' ' + i.proveedor).toLowerCase().includes(q)) m.push({ t: 'ini', id: i.id, l: i.titulo, s: i.id + ' · ' + i.fase, ic: 'list' }); });
   St.riesgos.forEach(r => { if ((r.desc + ' ' + r.id).toLowerCase().includes(q)) m.push({ t: 'risk', id: r.id, l: r.desc, s: r.id + ' · riesgo ' + expo(r), ic: 'shield' }); });
   HITOS().forEach(h => { if (h.nombre.toLowerCase().includes(q)) m.push({ t: 'hito', id: h.id, l: h.nombre, s: 'Hito · ' + nameOf(h.ini), ic: 'flag' }); });
   DECS().forEach(d => { if ((d.titulo + d.id).toLowerCase().includes(q)) m.push({ t: 'dec', id: d.id, l: d.titulo, s: d.id + ' · decisión ' + d.tipo, ic: 'gavel' }); });
-  St.ini.forEach(i => (i.subfases || []).forEach(sf => { if (String(sf.nombre || '').toLowerCase().includes(q)) m.push({ t: 'ini', id: i.id, l: sf.nombre, s: 'Subfase · ' + i.titulo, ic: 'list' }); }));   /* N-U-16 */
-  box.innerHTML = m.slice(0, 9).map(x => `<button data-act="gsel" data-t="${x.t}" data-id="${x.id}">${icon(x.ic, 15)}<span><b>${esc(x.l)}</b><small>${esc(x.s)}</small></span></button>`).join('') || '<div class="empty-s">Sin resultados</div>';
-  box.classList.add('open');
+  gsPinta(m.concat(gsSubfases(q)));
 }
 
 /* ---------- eventos globales ---------- */

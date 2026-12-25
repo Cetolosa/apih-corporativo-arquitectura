@@ -70,3 +70,7 @@ Lo que una pantalla cita sin tener la lista completa. `p_filtros`: `listas` (Pro
 ## `apih_lista_ficha` (panel y ficha de una iniciativa)
 
 `p_filtros.ini`. Devuelve en `filas` la iniciativa, todos sus hitos, riesgos, decisiones, cambios y compromisos, sus 25 entradas de bitácora más recientes y las iniciativas de las que depende, con los permisos y montos de las listas. Si la iniciativa no es visible, no devuelve nada. Pendiente: «Habilita a» (dependencia inversa) usa lo que el navegador tenga.
+
+## Búsqueda global
+
+La barra superior la responde el servidor con las lecturas de portafolio, riesgos, hitos y decisiones (9 por lista), por inicio de palabra; un código exacto se pide con `apih_lista_registros`. Las subfases se buscan solo en lo cargado en el navegador. Los hitos de iniciativas en Stand By o canceladas no aparecen por nombre (sí por código).

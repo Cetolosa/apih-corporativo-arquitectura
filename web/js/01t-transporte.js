@@ -175,6 +175,17 @@ export class ApiService {
   /* Registros por código, ya con la misma forma que los de la carga completa: [{ coll, objeto, puedeEditar }] */
   _sueltos(r) { return r.filas.map(x => { const ent = ENT_DE[x.lista]; return { coll: ESQUEMA[ent].coll, objeto: MapaDatos.objOf(ent, { [this._idCol(ent)]: x.id, [DATOS_COL.n]: JSON.stringify(x.registro) }), puedeEditar: x.puedeEditar }; }); }
   async ficha(ini) { return this._sueltos(await this.rpc('apih_lista_ficha', { p_filtros: { ini }, p_cursor: null, p_limite: 1 })); }
+  /* Búsqueda global en el servidor: por inicio de palabra, con las lecturas de cada tabla; un código exacto se pide directo. Devuelve [{ t, id, l, s }] */
+  async buscar(q) {
+    const lee = (cmd, filtros) => this.rpc(cmd, { p_filtros: filtros, p_cursor: null, p_limite: 9 }).then(r => r.filas);
+    const ini = x => ({ t: 'ini', id: x.id, l: x.registro.titulo, s: x.id + ' · ' + (x.registro.fase || '') }), risk = (id, x) => ({ t: 'risk', id, l: x.desc, s: id + ' · riesgo ' + (x.expo ?? (+x.prob || 0) * (+x.imp || 0)) });
+    const hito = (id, x, de) => ({ t: 'hito', id, l: x.nombre, s: 'Hito' + (de ? ' · ' + de : '') }), dec = (id, x) => ({ t: 'dec', id, l: x.titulo, s: id + ' · decisión ' + (x.tipo || '') });
+    const codigo = /^[a-z]+-?\d+$/i.test(q) ? this.porCodigo(['APIH_Proyectos', 'APIH_Propuestas', 'APIH_Riesgos', 'APIH_Hitos', 'APIH_Decisiones'], [...new Set([q, q.toUpperCase(), q.toLowerCase()])]) : null;
+    const [exactos, is, rs, hs, ds] = await Promise.all([codigo, lee('apih_lista_portafolio', { q }), lee('apih_lista_riesgos', { q }), lee('apih_lista_hitos', { q }), lee('apih_lista_decisiones', { q, estado: '' })]);
+    const de = { APIH_Proyectos: x => ini(x), APIH_Propuestas: x => ini(x), APIH_Riesgos: x => risk(x.id, x.registro), APIH_Hitos: x => hito(x.id, x.registro), APIH_Decisiones: x => dec(x.id, x.registro) };
+    const todos = [...(exactos ? exactos.filas.map(x => de[x.lista](x)) : []), ...is.map(ini), ...rs.map(x => risk(x.id, x)), ...hs.map(x => hito(x.id, x, x.iniTitulo)), ...ds.map(x => dec(x.id, x))];
+    return todos.filter((x, k) => todos.findIndex(y => y.t === x.t && y.id === x.id) === k);
+  }
   porCodigo(listas, ids) { return this.rpc('apih_lista_registros', { p_filtros: { listas, ids }, p_cursor: null, p_limite: ids.length }); }   // solo lo visible de esos códigos
   get api() { return this.cfg.api || {}; }
   listName(ent) { return ent === 'settings' ? this.cfg.settingsList : ent === 'roles' ? (this.cfg.rolesList || 'APIH_Roles') : this.cfg[ESQUEMA[ent].cfg]; }
