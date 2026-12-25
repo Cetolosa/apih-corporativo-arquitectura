@@ -18,6 +18,7 @@ export class UnitOfWork {
   private listas = new Map<string, Map<string, Row>>();
   private todoCargado = false;
   private deBase = new Map<string, Row[] | null>();   // hijas ya pedidas en esta solicitud
+  private porIni = new Map<string, Map<string, Row[]>>();   // lista cargada → sus filas por iniciativa (se descarta al escribir en la lista)
   /** cambios sin confirmar por lista (null = borrada): permite escribir una fila sin cargar la lista */
   private parches = new Map<string, Map<string, Row | null>>();
   private _perfiles: Map<string, Perfil> | null = null;
@@ -68,7 +69,20 @@ export class UnitOfWork {
         return [...base.filter(r => !p?.has(r.id)), ...[...(p?.values() ?? [])].filter((r): r is Row => !!r)].filter(deIni).sort(porId);
       }
     }
-    return (await this.rows(l)).filter(deIni);
+    // Lista ya en memoria: se indexa una vez; recorrerla en cada llamada crecía con iniciativas × filas.
+    let idx = this.porIni.get(l);
+    if (!idx) {
+      idx = new Map();
+      for (const r of await this.rows(l)) {
+        let k: unknown;
+        try { k = JSON.parse(r.datos.slice(3))?.ini; } catch { continue; }
+        if (typeof k !== 'string') continue;
+        const g = idx.get(k);
+        if (g) g.push(r); else idx.set(k, [r]);
+      }
+      this.porIni.set(l, idx);
+    }
+    return [...(idx.get(ini) ?? [])];
   }
   /** Mayor número de los ids «PRE-n» de una lista */
   async maxNum(l: string, pre: string): Promise<number> {
@@ -89,6 +103,7 @@ export class UnitOfWork {
       const todas = await this.backend.loadAll();
       for (const r of todas) { let m = this.listas.get(r.lista); if (!m) { m = new Map(); this.listas.set(r.lista, m); } if (!m.has(r.id)) m.set(r.id, r); }
       for (const l of this.parches.keys()) { let m = this.listas.get(l); if (!m) { m = new Map(); this.listas.set(l, m); } this.aplicar(l, m); }
+      this.porIni.clear();
       this.todoCargado = true;
     }
     return [...this.listas.values()].flatMap(m => [...m.values()]);
@@ -98,7 +113,9 @@ export class UnitOfWork {
     if (!p) { p = new Map(); this.parches.set(l, p); }
     const habia = p.has(id), antes = p.get(id), prev = this.listas.get(l)?.get(id);
     const cargada = this.listas.has(l);
+    this.porIni.delete(l);
     this.undo.push(() => {
+      this.porIni.delete(l);
       if (habia) p.set(id, antes!); else p.delete(id);
       const m = this.listas.get(l);
       if (!m) return;
