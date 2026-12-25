@@ -12,7 +12,7 @@ import type { GrupoTablero, PaginaPortafolio, Tolerancia } from '../store/types.
 import type { Ctx } from '../domain/ctx.js';
 import { cmdLectura } from './tipos.js';
 
-type Fila = { id: string; registro: Obj; calc: { avance: number; desv: number }; atrasado: boolean; hitos: { listos: number; total: number; proximo: Obj | null }; prop: boolean; afase: number };
+type Fila = { id: string; registro: Obj; calc: { avance: number; desv: number }; atrasado: boolean; hitos: { listos: number; total: number; proximo: Obj | null }; prop: boolean; afase: number; fin: string };
 type Valor = string | number;
 /** Órdenes de la tabla. Los de catálogo (fase, estado, RAG, prioridad) usan el orden del catálogo, no el alfabético. */
 const ORDEN: Record<string, (x: Fila, cat: (k: string, v: string | null) => number) => Valor> = {
@@ -39,7 +39,7 @@ async function filasCartera(ctx: Ctx): Promise<Fila[]> {
     const pendientes = hs.filter(h => T(h, 'completado') !== 'true' && T(h, 'fecha')).sort((x, y) => (String(x.fecha) < String(y.fecha) ? -1 : String(x.fecha) > String(y.fecha) ? 1 : String(x.id) < String(y.id) ? -1 : 1));
     const actual = (isArr(c.ventanas) ? (c.ventanas as Obj[]) : []).find(v => v.fase === T(r.j, 'fase'));
     const p = pendientes[0];
-    return { id: r.id, registro: r.j, calc: { avance: Number(c.avance) || 0, desv: Number(c.desv) || 0 }, atrasado: c.atrasado === true, prop: esPropuesta(r.lista, r.j),
+    return { id: r.id, registro: r.j, calc: { avance: Number(c.avance) || 0, desv: Number(c.desv) || 0 }, fin: String(c.forecast || T(r.j, 'finEst') || T(r.j, 'finPlan') || '').slice(0, 10), atrasado: c.atrasado === true, prop: esPropuesta(r.lista, r.j),
       afase: actual?.unidades ? Number(actual.avance) : Math.round(Number(c.avance) || 0),
       hitos: { listos: hs.filter(h => T(h, 'completado') === 'true').length, total: hs.length, proximo: p ? { id: p.id, nombre: p.nombre ?? '', fecha: p.fecha } : null } };
   });
@@ -208,4 +208,59 @@ export async function listaCronograma(ctx: Ctx, a: Obj, referencia = false): Pro
   return { filas: vistas.map(({ x }) => ({ id: x.id, registro: x.registro })), cursor: resto.length > vistas.length ? JSON.stringify(vistas[vistas.length - 1].k) : null, total: todas.length };
 }
 
-export const listasPortafolio = { apih_lista_cronograma: cmdLectura(listaCronograma), apih_lista_portafolio: cmdLectura(listaPortafolio), apih_lista_tablero: cmdLectura(listaTablero) };
+/* Roadmap: entregas por trimestre (fin proyectado) en una ventana de cuatro; los totales por carril y por trimestre son de todo lo filtrado. */
+export async function listaRoadmap(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+  const limite = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE_DEF) || LIMITE_DEF)));
+  const nada: Obj = { filas: [], cursor: null, total: 0, carriles: [], entregas: [0, 0, 0, 0], antes: 0, despues: 0 };
+  const m = /^(\d{4})-(01|04|07|10)-01$/.exec(s('desde'));
+  if ((await ctx.rol()) === null || !m) return nada;
+  const cortes = [0, 1, 2, 3, 4].map(k => { const mes = Number(m[2]) - 1 + 3 * k; return `${Number(m[1]) + Math.floor(mes / 12)}-${String(mes % 12 + 1).padStart(2, '0')}-01`; });
+  const area = s('area') === 'Todas' ? '' : s('area'), tipo = s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '';
+  const carril = ['area', 'lider', 'fase'].includes(s('lane')) ? s('lane') : '', hideDone = f.hideDone === true;
+  let cur: [string, string, string] | null = null;
+  try { const c = JSON.parse(typeof a.p_cursor === 'string' && a.p_cursor ? a.p_cursor : 'null'); if (isArr(c) && c.length === 3) cur = [String(c[0]), String(c[1]), String(c[2])]; } catch { cur = null; }
+  const ve = await ctx.veMontos(), indexada = referencia ? undefined : ctx.uow.backend.roadmapPagina?.bind(ctx.uow.backend);
+  if (indexada) {
+    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), hideDone, carril, cortes, hoy: await ctx.hoy(), veMontos: ve, cursor: cur, limite });
+    if (r) {
+      const claves = (await ctx.uow.meta()).claves_monto, vistas = r.filas.slice(0, limite), u = vistas[vistas.length - 1];
+      return {
+        filas: vistas.map(x => {
+          let registro: Obj = {}; try { registro = JSON.parse(x.datos.slice(3)); } catch { /* fila ilegible */ }
+          return { id: x.id, registro: ve ? registro : sinMontos('APIH_Proyectos', registro, claves) };
+        }),
+        cursor: r.filas.length > limite ? JSON.stringify([u.carril, u.fin, u.id]) : null, total: r.total,
+        carriles: r.carriles.sort((a, b) => (a.carril < b.carril ? -1 : 1)), entregas: r.entregas, antes: r.antes, despues: r.despues,
+      };
+    }
+  }
+  const busca = terminos(s('q'));
+  const todas = (await filasCartera(ctx)).filter(x => {
+    const t = (k: string) => T(x.registro, k) ?? '';
+    return t('estado') !== 'Stand By' && t('estado') !== 'Cancelado' && !(area && !t('area').split(',').map(v => v.trim()).includes(area)) &&
+      !(tipo === 'prj' && x.prop) && !(tipo === 'prop' && !x.prop) && !(hideDone && estaHecha(x.prop, t('estado'))) &&
+      (!busca.length || (hay => busca.every(b => hay.some(p => p.startsWith(b))))(palabras([x.id, ...['titulo', 'lider', 'sponsor', 'proveedor', 'desc'].map(t)].join(' '))));
+  });
+  type Clave = [string, string, string];
+  const clave = (x: Fila): Clave => [carril ? (T(x.registro, carril) ?? '').slice(0, carril === 'lider' ? 200 : carril === 'fase' ? 100 : 400) : '', x.fin, x.id];
+  const orden = (a: Clave, b: Clave): number => { for (let k = 0; k < 3; k++) if (a[k] !== b[k]) return a[k] < b[k] ? -1 : 1; return 0; };
+  const carriles = new Map<string, { carril: string; n: number; presupuesto: Record<string, number> }>(), entregas = [0, 0, 0, 0];
+  let antes = 0, despues = 0;
+  for (const x of todas) {
+    const [l, fin] = clave(x), g = carriles.get(l) ?? { carril: l, n: 0, presupuesto: {} as Record<string, number> };
+    g.n++;
+    const v = ve ? num(x.registro, 'presupuesto') : 0, mon = MONEDAS.includes(T(x.registro, 'moneda') ?? '') ? T(x.registro, 'moneda')! : 'CLP';
+    if (v) g.presupuesto[mon] = (g.presupuesto[mon] ?? 0) + v;
+    carriles.set(l, g);
+    if (!fin) continue;
+    if (fin < cortes[0]) antes++; else if (fin >= cortes[4]) despues++; else entregas[cortes.filter(c => c <= fin).length - 1]++;
+  }
+  const dentro = todas.filter(x => x.fin >= cortes[0] && x.fin < cortes[4]).map(x => ({ x, k: clave(x) })).sort((a, b) => orden(a.k, b.k));
+  const resto = cur ? dentro.filter(o => orden(o.k, cur) > 0) : dentro, vistas = resto.slice(0, limite);
+  return { filas: vistas.map(({ x }) => ({ id: x.id, registro: x.registro })), cursor: resto.length > vistas.length ? JSON.stringify(vistas[vistas.length - 1].k) : null, total: dentro.length,
+    carriles: [...carriles.values()].sort((a, b) => (a.carril < b.carril ? -1 : 1)), entregas, antes, despues };
+}
+
+export const listasPortafolio = { apih_lista_roadmap: cmdLectura(listaRoadmap), apih_lista_cronograma: cmdLectura(listaCronograma), apih_lista_portafolio: cmdLectura(listaPortafolio), apih_lista_tablero: cmdLectura(listaTablero) };

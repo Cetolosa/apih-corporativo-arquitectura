@@ -6,7 +6,7 @@ import { UnitOfWork, relojReal } from '../src/store/uow.js';
 import { Ctx } from '../src/domain/ctx.js';
 import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
-import { listaPortafolio, listaTablero, listaCronograma } from '../src/commands/listaPortafolio.js';
+import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
@@ -108,6 +108,15 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         return { out, total };
       };
       expect(await leer(false), `cronograma ${email} ${JSON.stringify(f)}`).toEqual(await leer(true));
+    }
+    const roads: any[] = [{}, { lane: 'area' }, { lane: 'lider', hideDone: true }, { lane: 'fase', tipo: 'prj' }, { lane: 'area', q: 'cartera' }, { area: 'V10A', lane: 'lider' }];
+    for (const email of [ADM, ED, RES, TODO]) for (const f of roads) for (const desde of ['2026-01-01', '2026-10-01']) {
+      const leer = async (ref: boolean) => {
+        const out: any[] = []; let cursor: string | null = null, resto: any = {}, vueltas = 0;
+        do { const r: any = await como(email, c => listaRoadmap(c, { p_filtros: { ...f, desde }, p_limite: 2, p_cursor: cursor }, ref)); out.push(...r.filas); const { filas: _f, cursor: c2, ...tot } = r; resto = tot; cursor = c2; } while (cursor && ++vueltas < 100);
+        return { out, resto };
+      };
+      expect(await leer(false), `roadmap ${email} ${desde} ${JSON.stringify(f)}`).toEqual(await leer(true));
     }
     const tableros: any[] = [{}, { hideDone: true }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { resp: 'Omar Op' }, { area: 'V10A' }, { limites: { 'Ejecución': 1, 'Cierre': 1 } }];
     for (const email of [ADM, ED, RES, TODO]) for (const f of tableros) {
@@ -338,6 +347,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       for (const fc of [{}, { group: 'area' }, { group: 'fase', fases: 'act' }]) {
         const t2 = Date.now(), g: any = await como(ADM, c => listaCronograma(c, { p_filtros: fc })), gms = Date.now() - t2;
         console.log(`volumen cronograma ${VOL} ${JSON.stringify(fc)}: ${gms} ms, total ${g.total}`);
+        expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+      }
+      for (const lane of ['area', 'lider']) {
+        const t2 = Date.now(), g: any = await como(ADM, c => listaRoadmap(c, { p_filtros: { lane, desde: '2026-01-01' } })), gms = Date.now() - t2;
+        console.log(`volumen roadmap ${VOL} ${lane}: ${gms} ms, total ${g.total}, carriles ${g.carriles.length}`);
         expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
       }
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;

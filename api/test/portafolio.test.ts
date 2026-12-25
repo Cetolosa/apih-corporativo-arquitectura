@@ -1,7 +1,7 @@
 /* Tabla de Iniciativas por página: mismas cifras que apih_calculos, filtros, orden por cifras calculadas, cursor y permisos */
 import { describe, it, expect, beforeAll } from 'vitest';
 import { Mundo, ADMIN, ED_TI, RESTR } from './helpers.js';
-import { listaPortafolio, listaTablero, listaCronograma } from '../src/commands/listaPortafolio.js';
+import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { calculosBase } from '../src/commands/calculos.js';
 
 const m = new Mundo();   // hoy = 2026-10-28
@@ -98,5 +98,20 @@ describe('apih_lista_cronograma', () => {
     }
     expect(ids(await crono({ fases: 'act' }))).not.toContain('PRJ-003');
     expect(ids(await crono({ group: 'area' }))[0]).toBe('PRJ-002');
+  });
+});
+
+describe('apih_lista_roadmap', () => {
+  const road = (f: any = {}, lim = 100, cursor: string | null = null) => m.como(ADMIN, ctx => listaRoadmap(ctx, { p_filtros: { desde: '2026-01-01', ...f }, p_limite: lim, p_cursor: cursor })) as Promise<any>;
+  it('pagina la ventana sin saltar y cuadra entregas, antes y después', async () => {
+    for (const lane of ['', 'area', 'lider', 'fase']) {
+      const entero = await road({ lane }), por1: string[] = [];
+      let cursor: string | null = null;
+      do { const r: any = await road({ lane }, 1, cursor); por1.push(...ids(r)); cursor = r.cursor; } while (cursor);
+      expect(por1, lane).toEqual(ids(entero));
+      expect(entero.entregas.reduce((a: number, b: number) => a + b, 0)).toBe(entero.total);
+      expect(entero.carriles.reduce((a: number, c: any) => a + c.n, 0)).toBeGreaterThanOrEqual(entero.total + entero.antes + entero.despues);
+    }
+    expect((await road({ desde: 'x' })).filas).toEqual([]);
   });
 });

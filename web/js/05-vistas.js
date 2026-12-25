@@ -1,5 +1,5 @@
 import { ENLACES } from './00-registro.js';
-import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASES_ACT, FASES_PIPE, FASES_PRJ, FASES_PROP, FASE_COLOR, HITOS, MES3, RAGS, RAG_C, RIESGOS, St, addD, avatar, by, byId, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtBig, fmtD, fmtDL, fmtMon, fmtN, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, inArea, isActive, isDone, isLive, kpis, monKeys, monMain, monOf, nameOf, nivelRiesgo, pD, pad, pct, pctMon, planSeg, porTipo, quarter, rel, restTxt, riesgoAbierto, riesgosCriticos, riesgosDe, roiTxt, scope, scopeAll, scopeP, sumM, toISO, uniq, tonoOnTrack } from './01-nucleo.js';
+import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASES_ACT, FASES_PIPE, FASES_PRJ, FASES_PROP, FASE_COLOR, HITOS, MES3, RAGS, RAG_C, RIESGOS, St, addD, avatar, by, byId, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtBig, fmtD, fmtDL, fmtMon, fmtN, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, inArea, isActive, isDone, isLive, kpis, monKeys, monMain, monOf, nameOf, nivelRiesgo, pD, pad, pct, pctMon, planSeg, respSel, planTipo, porTipo, quarter, rel, restTxt, riesgoAbierto, riesgosCriticos, riesgosDe, roiTxt, scope, scopeAll, scopeP, sumM, toISO, uniq, tonoOnTrack } from './01-nucleo.js';
 import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, download, empty, estPill, fasePill, go, iniLink, openForm, pageHead, prioPill, prog, ragPill, render, selOpts, stackBar, toCSV, toast } from './03-interfaz.js';
 import { cmdServidor, myWork, priorScore, semFase } from './04-flujos.js';
 import { CALC, ventanasSrv } from './01-nucleo.js';
@@ -150,29 +150,34 @@ Views.propuestas = {
 Views.roadmap = {
   render() {
     const t0 = pD(hoy()), f = F('road', { y0: t0.getFullYear(), q0: quarter(hoy()), lane: 'area', q: '', hideDone: false });
-    let rows = scopeAll().filter(i => porTipo(i) && i.estado !== 'Cancelado'); if (f.hideDone) rows = rows.filter(isLive);
-    if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(i => (i.titulo + i.lider).toLowerCase().includes(q)); }
     const W = [0, 1, 2, 3].map(k => { const n = f.y0 * 4 + (f.q0 - 1) + k; return { y: Math.floor(n / 4), q: n % 4 + 1, n }; });
-    const qs = w => `${w.y}-${pad((w.q - 1) * 3 + 1)}-01`, qe = w => toISO(new Date(w.y, w.q * 3, 0, 12));
+    const qs = w => `${w.y}-${pad((w.q - 1) * 3 + 1)}-01`;
+    const p = (0, ENLACES.porPagina)() && f.lane !== 'categoria' && !respSel() && !ENLACES.PRES_MIO ? (0, ENLACES.pagina)('roadmap', 'apih_lista_roadmap', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), hideDone: f.hideDone, lane: f.lane, desde: qs(W[0]) }) : null;
+    const d = p && p.d;
+    let rows = p ? (d ? d.filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)) : []) : scopeAll().filter(i => porTipo(i) && i.estado !== 'Cancelado');
+    if (!p && f.hideDone) rows = rows.filter(isLive);
+    if (!p && f.q) { const q = f.q.toLowerCase(); rows = rows.filter(i => (i.titulo + i.lider).toLowerCase().includes(q)); }
+    const  qe = w => toISO(new Date(w.y, w.q * 3, 0, 12));
     const qn = d => +d.slice(0, 4) * 4 + quarter(d) - 1;   // índice absoluto de trimestre
     const inQ = (i, w) => { const f2 = forecast(i), s = i.inicioPlan; return f2 && s && s <= qe(w) && f2 >= qs(w); };
     const endN = i => { const f2 = forecast(i); return f2 ? qn(f2) : null; };
     const planN = i => i.finPlan ? qn(i.finPlan) : null;
-    const lanes = f.lane ? uniq(rows.map(i => f.lane === 'area' ? i.area : i[f.lane])).sort() : ['Todos los proyectos'];
+    const lanes = f.lane ? (d ? d.carriles.map(c => c.carril) : uniq(rows.map(i => f.lane === 'area' ? i.area : i[f.lane])).sort()) : ['Todos los proyectos'];
     const curN = qn(hoy());
     const card = i => { const eq = endN(i), pq = planN(i), slip = eq != null && pq != null && eq > pq; return `<button class="rcard ${UI.sel && UI.sel.id === i.id ? 'sel' : ''}" data-act="sel" data-t="ini" data-id="${i.id}" style="--c:${RAG_C[i.rag]}"><div class="rc-t"><b>${esc(i.titulo)}</b></div><div class="rc-s">${fasePill(i.fase)}${i.estado !== 'En curso' ? estPill(i.estado) : ''}</div><div class="qspan">${W.map(w => `<i class="${inQ(i, w) ? 'on' : ''}">Q${w.q}</i>`).join('')}</div><div class="rc-m">${prog(i.avance, i.rag, 4)}<small>${pct(i.avance)} · fin ${fmtD(forecast(i))}${slip ? ` <b class="neg" title="Pronóstico posterior a la línea base">⚠ +${eq - pq} trim.</b>` : ''}</small></div></button>`; };
     const grid = lanes.map(l => {
       const li = f.lane ? rows.filter(i => (f.lane === 'area' ? i.area : i[f.lane]) === l) : rows;
-      return `<div class="r-lane"><div class="r-lh"><b>${esc(l)}</b><small>${li.length} · ${fmtTot(sumM(li, i => i.presupuesto))}</small></div>${W.map(w => { const it = li.filter(i => endN(i) === w.n).sort(by(i => -critScore(i))); return `<div class="r-cell ${w.n === curN ? 'cur' : ''}">${it.map(card).join('')}</div>`; }).join('')}</div>`;
+      const t = d && d.carriles.find(c => !f.lane || c.carril === l);
+      return `<div class="r-lane"><div class="r-lh"><b>${esc(l)}</b><small>${d ? (t ? t.n : 0) : li.length} · ${fmtTot(d ? (t && t.presupuesto) || {} : sumM(li, i => i.presupuesto))}</small></div>${W.map(w => { const it = li.filter(i => endN(i) === w.n).sort(by(i => -critScore(i))); return `<div class="r-cell ${w.n === curN ? 'cur' : ''}">${it.map(card).join('')}</div>`; }).join('')}</div>`;
     }).join('');
-    const before = rows.filter(i => endN(i) != null && endN(i) < W[0].n).length, after = rows.filter(i => endN(i) != null && endN(i) > W[3].n).length;
+    const before = d ? d.antes : rows.filter(i => endN(i) != null && endN(i) < W[0].n).length, after = d ? d.despues : rows.filter(i => endN(i) != null && endN(i) > W[3].n).length;
     return pageHead('Roadmap ejecutivo', 'Entregas por trimestre según fecha de fin proyectada (ventana móvil de 4 trimestres). Las barras Q muestran el periodo que abarca cada proyecto.', btn('Exportar CSV', 'roadcsv', { ic: 'down' })) + `
     <div class="toolbar">${planSeg()}<div class="seg"><button data-act="rshift" data-d="-1" aria-label="Trimestre anterior">${icon('chevl', 14)}</button><span class="seg-l" style="min-width:150px">Q${W[0].q} ${W[0].y} – Q${W[3].q} ${W[3].y}</span><button data-act="rshift" data-d="1" aria-label="Trimestre siguiente">${icon('chev', 14)}</button></div>${btn('Hoy', 'rshift', { d: { d: 0 } })}
       <div class="search"><span>${icon('search', 14)}</span><input data-key="rd-q" data-chg="flt" data-v="road" data-f="q" type="search" placeholder="Buscar…" value="${esc(f.q)}"></div>
       <label class="tb-l">Carriles<select data-chg="flt" data-v="road" data-f="lane">${selOpts([{ v: 'area', t: 'Por área' }, { v: 'categoria', t: 'Por categoría' }, { v: 'lider', t: 'Por responsable' }, { v: 'fase', t: 'Por fase' }, { v: '', t: 'Sin carriles' }], f.lane)}</select></label>
       <label class="chk tb-c"><input type="checkbox" ${f.hideDone ? 'checked' : ''} data-chg="flt" data-v="road" data-f="hideDone" data-bool="1"> <span>Ocultar cerrados</span></label>
       <span class="mut" style="margin-left:auto;font-size:12px">${before ? before + ' entregadas antes · ' : ''}${after ? after + ' después de la ventana' : ''}</span></div>
-    <div class="road" data-keep="rd"><div class="r-head"><div class="r-lh">Carril</div>${W.map(w => `<div class="${w.n === curN ? 'cur' : ''}"><b>Q${w.q} ${w.y}</b><small>${MES3[(w.q - 1) * 3]}–${MES3[w.q * 3 - 1]} · ${rows.filter(i => endN(i) === w.n).length} entregas</small></div>`).join('')}</div>${grid}</div>`;
+    <div class="road" data-keep="rd"><div class="r-head"><div class="r-lh">Carril</div>${W.map(w => `<div class="${w.n === curN ? 'cur' : ''}"><b>Q${w.q} ${w.y}</b><small>${MES3[(w.q - 1) * 3]}–${MES3[w.q * 3 - 1]} · ${d ? d.entregas[w.n - W[0].n] : rows.filter(i => endN(i) === w.n).length} entregas</small></div>`).join('')}</div>${grid}</div>${p ? (0, ENLACES.piePagina)(p) : ''}`;
   }
 };
 Acts.rshift = d => { const f = F('road', {}); if (+d.d === 0) { f.y0 = +hoy().slice(0, 4); f.q0 = quarter(hoy()); } else { const n = f.y0 * 4 + (f.q0 - 1) + +d.d; f.y0 = Math.floor(n / 4); f.q0 = n % 4 + 1; } render(); };
