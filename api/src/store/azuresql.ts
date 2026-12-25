@@ -73,6 +73,11 @@ export class AzureSqlBackend implements Backend {
     const r = await (await this.req()).input('l', sql.NVarChar(40), lista).input('i', sql.NVarChar(100), id).query(`SELECT ${AzureSqlBackend.COLS} FROM apih.registros WHERE lista = @l AND id = @i`);
     return r.recordset[0] ? this.fila(r.recordset[0]) : null;
   }
+  async porIds(lista: string, ids: string[]): Promise<Row[]> {
+    const r = await (await this.req()).input('l', sql.NVarChar(40), lista).input('ids', sql.NVarChar(sql.MAX), JSON.stringify(ids))
+      .query(`SELECT ${AzureSqlBackend.COLS} FROM apih.registros WHERE lista = @l AND id IN (SELECT CONVERT(nvarchar(100), value) FROM OPENJSON(@ids))`);
+    return r.recordset.map(this.fila);
+  }
   async loadAll(): Promise<Row[]> { return (await (await this.req()).query(`SELECT ${AzureSqlBackend.COLS} FROM apih.registros`)).recordset.map(this.fila); }
   async loadPerfiles(): Promise<Perfil[]> {
     const r = await (await this.req()).query('SELECT * FROM apih.perfiles');

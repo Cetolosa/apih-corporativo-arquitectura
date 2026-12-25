@@ -52,6 +52,16 @@ export class UnitOfWork {
     if (this.todoCargado) return null;
     return this.backend.loadRow(l, id);
   }
+  /** Las filas pedidas por código que existan, con una sola consulta y sin cargar la lista */
+  async porIds(l: string, ids: string[]): Promise<Row[]> {
+    if (!this.listas.has(l) && !this.todoCargado && this.backend.porIds) {
+      const p = this.parches.get(l), base = await this.backend.porIds(l, ids.filter(id => !p?.has(id)));
+      return [...base, ...ids.map(id => p?.get(id)).filter((r): r is Row => !!r)];
+    }
+    const out: Row[] = [];
+    for (const id of ids) { const r = await this.row(l, id); if (r) out.push(r); }
+    return out;
+  }
   /** Filas de una lista ordenadas por id */
   async rows(l: string): Promise<Row[]> {
     const m = await this.lista(l);

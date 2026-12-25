@@ -19,6 +19,14 @@ export async function listar(ctx: Ctx, lista: string, offset = 0, limit = 1000):
   }
   return out.slice(offset, offset + limit);
 }
+/** registros_v de unos pocos códigos: mismas reglas de fila y de montos que la lista completa */
+export async function porCodigo(ctx: Ctx, lista: string, ids: string[]): Promise<FilaVista[]> {
+  if ((await ctx.rol()) === null || !ids.length) return [];
+  const claves = (await ctx.uow.meta()).claves_monto, ve = await ctx.veMontos();
+  const out: FilaVista[] = [];
+  for (const r of await ctx.uow.porIds(lista, ids)) if (await ctx.ve(r)) out.push(await vista(ctx, r, claves, ve));
+  return out;
+}
 /** apih_datos_sin_montos: además de las claves de monto, la línea base anidada y el texto de la bitácora */
 export function sinMontos(lista: string, j: Obj, claves: string[] = []): Obj {
   const o: Obj = { ...omit(j, claves) }, sinPres = (b: any) => (isObj(b) ? omit(b, ['pres']) : b);
