@@ -20,8 +20,8 @@ export async function listar(ctx: Ctx, lista: string, offset = 0, limit = 1000):
   return out.slice(offset, offset + limit);
 }
 /** apih_datos_sin_montos: además de las claves de monto, la línea base anidada y el texto de la bitácora */
-function sinMontos(lista: string, j: Obj): Obj {
-  const o: Obj = { ...j }, sinPres = (b: any) => (isObj(b) ? omit(b, ['pres']) : b);
+export function sinMontos(lista: string, j: Obj, claves: string[] = []): Obj {
+  const o: Obj = { ...omit(j, claves) }, sinPres = (b: any) => (isObj(b) ? omit(b, ['pres']) : b);
   if (isObj(o.base)) o.base = sinPres(o.base);
   if (Array.isArray(o.baseHist)) o.baseHist = o.baseHist.map(sinPres);
   if (lista === 'APIH_Bitacora' && typeof o.texto === 'string') o.texto = textoSinMontos(o.texto);
@@ -31,7 +31,7 @@ async function vista(ctx: Ctx, r: Row, claves: string[], ve: boolean): Promise<F
   let datos = r.datos;
   if (!ve) {
     const j = jraw(r);
-    if (isObj(j)) datos = 'p1.' + JSON.stringify(sinMontos(r.lista, omit(j, claves)));
+    if (isObj(j)) datos = 'p1.' + JSON.stringify(sinMontos(r.lista, j, claves));
     else if (Array.isArray(j)) datos = 'p1.' + JSON.stringify(j.filter(x => !(typeof x === 'string' && claves.includes(x))));
   }
   return { lista: r.lista, id: r.id, datos, actualizado: r.actualizado, modificado_por: r.modificado_por, area: r.area, puede_editar: (await ctx.escribe(r.lista, r.id, r.area)) && (await ctx.esDueno(r.lista, r.id, r.propietario)) };

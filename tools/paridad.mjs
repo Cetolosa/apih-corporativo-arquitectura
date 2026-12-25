@@ -30,7 +30,7 @@ const SOLO_TRANSPORTE = ['apih_arranque', 'apih_indicadores', 'apih_cambios'];
 
 /* Rediseño para 1 millón (24-12-2026): se hace primero en el Corporativo; el Prototipo se iguala cuando esté comprobado.
    Al traspasar un comando hay que sacarlo de esta lista (la paridad lo exige). */
-const PENDIENTES_PROTOTIPO = ['apih_lista_hitos', 'apih_lista_bitacora', 'apih_lista_riesgos'];
+const PENDIENTES_PROTOTIPO = ['apih_lista_hitos', 'apih_lista_bitacora', 'apih_lista_riesgos', 'apih_lista_decisiones', 'apih_lista_cambios', 'apih_lista_compromisos'];
 /* Despliegue (Cetolosa/APIH, datos reales de Sistemas BISE): copia exacta del Prototipo Arquitectura en SPA, pruebas y servidor.
    Solo difieren apih-config.js, la línea connect-src de la CSP y lo que no es aplicación (README, workflows, tools propios). */
 const esDesp = r => { try { return /Prototipo Despliegue/.test(fs.readFileSync(path.join(r, 'apih-config.js'), 'utf8')); } catch (e) { return false; } };

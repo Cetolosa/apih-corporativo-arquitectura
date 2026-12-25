@@ -60,7 +60,7 @@ export async function listaHitos(ctx: Ctx, a: Obj, referencia = false): Promise<
 }
 
 /** Qué iniciativas ve la persona, como parámetros de la consulta (la misma regla que Ctx.veArea) */
-async function alcance(ctx: Ctx): Promise<{ alcance: ConsultaHitos['alcance'] }> {
+export async function alcance(ctx: Ctx): Promise<{ alcance: ConsultaHitos['alcance'] }> {
   const p = await ctx.perfil();
   if (!p) return { alcance: { todo: false, proyectos: null, areas: [] } };
   if (p.rol !== 'admin' && restringido(p)) return { alcance: { todo: false, proyectos: p.proyectos, areas: [] } };

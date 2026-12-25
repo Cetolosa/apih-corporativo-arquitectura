@@ -66,6 +66,16 @@ export interface PaginaHitos {
   total: number; totales: { over: number; soon: number; ok: number; done: number }; semanas: number[];
 }
 
+export type ClaseTramite = 'dec' | 'cam' | 'acu';
+export interface ConsultaTramites {
+  clase: ClaseTramite; alcance: ConsultaHitos['alcance']; area: string; persona: string; q: string; ini: string; tipo: string; estado: string; vista: string; yo: string; hoy: string; cursor: string; limite: number;
+}
+export interface GrupoTramites { tipo: string; estado: string; abierto: boolean; fecha: string; n: number }
+export interface PaginaTramites {
+  filas: { origen: string; reg: string; k: string; pos: number; id: string; datos: string; iniTitulo: string | null; clave: string }[];
+  grupos: GrupoTramites[]; debo: GrupoTramites[]; deben: GrupoTramites[]; total: number | null;
+}
+
 export interface ConsultaRiesgos {
   alcance: ConsultaHitos['alcance']; area: string; tipo: string; persona: string; q: string; ini: string; estado: string; cat: string; dueno: string; nivel: string; prob: number; imp: number; abiertos: boolean;
   umbral: number; propios: { lider: string; u: number }[]; cursor: string; limite: number;
@@ -101,6 +111,7 @@ export interface Backend {
   ping(): Promise<boolean>;
   /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
+  tramitesPagina?(c: ConsultaTramites): Promise<PaginaTramites>;
   riesgosPagina?(c: ConsultaRiesgos): Promise<PaginaRiesgos>;
   bitacoraPagina?(q: ConsultaBitacora): Promise<PaginaBitacora>;
   /** filas que cuelgan de una iniciativa; null si esa lista no tiene índice */
