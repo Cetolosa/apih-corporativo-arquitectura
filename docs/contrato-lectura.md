@@ -62,3 +62,7 @@ Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden:
 - El filtro «Todas las iniciativas» es un buscador (`apih_lista_iniciativas`, V018): `q` por inicio de palabra del código o título, filtros `area`, `tipo`, `persona` (líder), sin Stand By; 20 por consulta, total hasta 10.000. **Sin medir** con volumen.
 - Etapa 4, trámites (V016), medida a 1.000.000 de compromisos más 100.000 decisiones y 100.000 cambios: guardar 58 ms (primero en frío, 4 s); lecturas 44–792 ms. **Deuda:** «lo que debo» 1,6 s (primera lectura tras la carga) y filtro por persona 1,2 s.
 - Búsqueda de hitos (V017), medida a 1.000.000: 241–428 ms (antes 5,6 s); el resto de las páginas 46–544 ms; editar 68 ms, crear 85 ms, primero en frío 2,0 s. La deuda de texto de la etapa 3 queda resuelta.
+
+## `apih_lista_registros` (registros por código)
+
+Lo que una pantalla cita sin tener la lista completa. `p_filtros`: `listas` (Proyectos, Propuestas, Hitos, Riesgos, Decisiones, Cambios, Compromisos) e `ids` (hasta 200). Devuelve `filas` `{ id, lista, registro, puedeEditar }` solo de lo visible para quien llama, sin montos para quien no los ve; lo inexistente u oculto simplemente no viene. Sin cursor. Primer uso: decisiones del acta en Comité.

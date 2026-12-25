@@ -105,7 +105,11 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     r.comite = completa.length > 0 && pide.some(x => x.c === 'apih_lista_portafolio' && x.f.fase === 'Aprobación') && JSON.stringify(desdeServidor) === JSON.stringify(completa);
     if (!r.comite) console.log('comite', JSON.stringify({ desdeServidor, completa }));
     console.log('sugerencias comité:', completa.length);
-    await p.evaluate(() => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E'); render(); });
+    // decisiones del acta que el navegador no tiene: llegan por código (se cita la creada más arriba en esta prueba)
+    const citada = await p.evaluate(() => { const d = St.decisiones.find(x => x.titulo === 'Decisión paginada'); St.comites.push({ id: 'COM-E2E2', nombre: 'Acta', fecha: hoy(), hora: '10:00', lugar: 'Sala', estado: 'Programado', participantes: [], temas: [], decisiones: [d.id], acciones: [], compromisos: [] }); F('comite', {}).sel = 'COM-E2E2'; St.decisiones = St.decisiones.filter(x => x !== d); go('comite'); render(); return d.id; });
+    r.actaPorCodigo = await p.waitForFunction(id => document.querySelector('[data-t="dec"][data-id="' + id + '"]')?.textContent.includes('Decisión paginada'), citada, { timeout: 10000 }).then(() => true, () => false);
+    r.actaPorCodigo = r.actaPorCodigo && pide.some(x => x.c === 'apih_lista_registros' && x.f.ids.includes(citada));
+    await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
   await p.evaluate(() => go('hitos')); await p.fill('input[data-key="iniq-hitos"]', 'Pagin');

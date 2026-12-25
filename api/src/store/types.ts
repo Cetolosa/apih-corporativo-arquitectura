@@ -171,6 +171,8 @@ export interface Backend {
   bitacoraPagina?(q: ConsultaBitacora): Promise<PaginaBitacora>;
   /** filas que cuelgan de una iniciativa; null si esa lista no tiene índice */
   hijas?(lista: string, ini: string): Promise<Row[] | null>;
+  /** filas de una lista con esos ids, en una sola consulta */
+  porIds?(lista: string, ids: string[]): Promise<Row[]>;
   /** mayor n de los ids «PRE-n»; null si esa lista no tiene índice */
   maxNum?(lista: string, pre: string): Promise<number | null>;
   /** ¿esta persona ya aplicó esta operación? */

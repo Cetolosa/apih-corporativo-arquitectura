@@ -1,4 +1,6 @@
 /* V010: la lista de hitos resuelta en Azure SQL debe dar lo mismo que el cálculo sobre las filas, por perfil y filtro; y sostener volumen. */
+import { listaRegistros } from '../src/commands/listaRegistros.js';
+import { listar } from '../src/domain/registros.js';
 import { listaCalendario } from '../src/commands/listaCalendario.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import sql from 'mssql';
@@ -228,6 +230,16 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await como(null, c => borrarFila(c, 'APIH_Config', 'cfgU:' + ADM), true);
   }, 600_000);
 
+  it('registros por código: mismas filas, permisos y montos que la lista completa', async () => {
+    const listas = ['APIH_Proyectos', 'APIH_Hitos'], ids = ['V10-1', 'V10-2', 'V10-3', 'V10-4', 'V10-5', 'v10-h01', 'v10-h05', 'no-existe'];
+    for (const email of [ADM, ED, RES, TODO]) {
+      const ref: any[] = [];
+      for (const l of listas) for (const r of await como(email, c => listar(c, l, 0, 1_000_000))) if (ids.includes(r.id)) ref.push({ id: r.id, lista: l, registro: JSON.parse(r.datos.slice(3)), puedeEditar: r.puede_editar });
+      ref.sort((x, y) => (x.id < y.id ? -1 : 1));
+      const r: any = await como(email, c => listaRegistros(c, { p_filtros: { listas, ids } }));
+      expect(r.filas).toEqual(ref);
+    }
+  });
   it('decisiones, cambios y compromisos: mismas filas, contadores y permisos que el cálculo de referencia', async () => {
     const quien = ['Ada Admin', 'Omar Op', 'v10.ed', ''];
     let n = 0;
