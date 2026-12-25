@@ -92,6 +92,21 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     r.calendario = pide.some(x => x.c === 'apih_lista_calendario') && JSON.stringify(desdeServidor) === JSON.stringify(completa);
     if (!r.calendario) console.log('calendario', JSON.stringify({ desdeServidor, completa }));
   }
+  // Comité: las mismas sugerencias que con la carga completa
+  {
+    const lee = () => p.evaluate(() => [...document.querySelectorAll('[data-act="csug"]')].map(x => x.dataset.ini));
+    await p.evaluate(async () => { const r = await cmdServidor('apih_guardar_iniciativa', { p_tipo: 'Proyecto', p_datos: { titulo: 'En rojo', lider: miUsuario(), area: 'BISE', motivoAlta: 'prueba', rag: 'Rojo', inicioPlan: hoy(), finPlan: addD(hoy(), 90) } }); await DataService.refresh(false, true); return r; });
+    await p.evaluate(() => { St.comites.push({ id: 'COM-E2E', nombre: 'Prueba', fecha: hoy(), hora: '10:00', lugar: 'Sala', estado: 'Programado', participantes: [], temas: [], decisiones: [], acciones: [], compromisos: [] }); F('comite', {}).sel = 'COM-E2E'; go('comite'); });
+    await p.waitForTimeout(1500);
+    const desdeServidor = await lee();
+    await p.evaluate(() => { Object.defineProperty(DataService.svc, 'paginas', { get: () => false, configurable: true }); render(); });
+    const completa = await lee();
+    await p.evaluate(() => { delete DataService.svc.paginas; render(); });
+    r.comite = completa.length > 0 && pide.some(x => x.c === 'apih_lista_portafolio' && x.f.fase === 'Aprobación') && JSON.stringify(desdeServidor) === JSON.stringify(completa);
+    if (!r.comite) console.log('comite', JSON.stringify({ desdeServidor, completa }));
+    console.log('sugerencias comité:', completa.length);
+    await p.evaluate(() => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E'); render(); });
+  }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
   await p.evaluate(() => go('hitos')); await p.fill('input[data-key="iniq-hitos"]', 'Pagin');
   await p.waitForFunction(() => document.querySelector('#dl-hitos option[data-id]'), null, { timeout: 10000 });
