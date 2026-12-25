@@ -17,6 +17,7 @@ export function marcaTiempo(c: Clock): string {
 export class UnitOfWork {
   private listas = new Map<string, Map<string, Row>>();
   private todoCargado = false;
+  private deBase = new Map<string, Row[] | null>();   // hijas ya pedidas en esta solicitud
   /** cambios sin confirmar por lista (null = borrada): permite escribir una fila sin cargar la lista */
   private parches = new Map<string, Map<string, Row | null>>();
   private _perfiles: Map<string, Perfil> | null = null;
@@ -57,7 +58,9 @@ export class UnitOfWork {
   async rowsDe1(l: string, ini: string): Promise<Row[]> {
     const deIni = (r: Row): boolean => { try { return JSON.parse(r.datos.slice(3))?.ini === ini; } catch { return false; } };
     if (!this.listas.has(l) && !this.todoCargado) {
-      const base = await this.backend.hijas?.(l, ini);
+      const k = l + '|' + ini;
+      if (!this.deBase.has(k)) this.deBase.set(k, (await this.backend.hijas?.(l, ini)) ?? null);
+      const base = this.deBase.get(k);
       if (base) {
         const p = this.parches.get(l);
         return [...base.filter(r => !p?.has(r.id)), ...[...(p?.values() ?? [])].filter((r): r is Row => !!r)].filter(deIni).sort(porId);

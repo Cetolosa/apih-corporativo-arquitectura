@@ -27,6 +27,7 @@ Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden:
 
 ## Estado y límites
 - Ninguna pantalla usa todavía esta lectura.
-- Etapa 2 (V010): en Azure SQL la consulta usa las tablas indexadas `apih.hitos`, `apih.iniciativas` e `apih.iniciativa_areas`, mantenidas por disparador. Deuda: totales, conteo y búsqueda por texto aún recorren las filas visibles (etapa 3); solo medido a 100.000.
+- Etapa 2 (V010): en Azure SQL la consulta usa las tablas indexadas `apih.hitos`, `apih.iniciativas` e `apih.iniciativa_areas`, mantenidas por disparador. 
+- Etapa 3 (V011): totales y semanas salen de la vista indexada `apih.v_hitos_resumen`; con filtro de persona, iniciativa, responsable o texto, o con perfil restringido a proyectos, se cuentan las filas filtradas. Medido a 1.000.000: páginas 60–700 ms; guardar un hito 150–160 ms (primero en frío, 1,9 s). **Deuda:** buscar un texto poco frecuente recorre todo (5,6 s): requiere índice de texto completo. La CI corre 100.000 (`APIH_VOLUMEN=1000000` para repetir el millón).
 - El almacén en memoria calcula sobre todas las filas; es la referencia contra la que se compara Azure SQL.
 - Falta en la respuesta la lista de iniciativas del filtro «Todas las iniciativas»: se resolverá con un buscador paginado.
