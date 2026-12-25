@@ -236,7 +236,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await como(null, c => borrarFila(c, 'APIH_Hitos', nuevoHito), true);
     const lentas: string[] = [];
     const casos: [string, any, boolean][] = [[ADM, {}, true], [ADM, { est: 'over' }, true], [ADM, { est: 'ok' }, true], [ED, {}, true], [ED, { est: 'soon' }, true], [ED, { area: 'V10A', cat: 'Pago' }, true], [ED, { est: 'done' }, true],
-      [ADM, { persona: 'Persona 7' }, true], [ED, { ini: 'v10-ini6' }, true], [ADM, { resp: 'Persona 3' }, true], [RES, {}, true], [ED, { q: 'volumen' }, true], [ED, { q: `volumen ${VOL - 1}` }, true]];
+      [ADM, { persona: 'Persona 7' }, true], [ED, { ini: 'v10-ini6' }, true], [ADM, { resp: 'Persona 3' }, true], [RES, {}, true], [ED, { q: 'volumen' }, true], [ED, { q: `volumen ${VOL - 1995}` }, true]];   // un hito de un área que ED ve (ini 6)
     for (const [email, f, exigir] of casos) {
       const t0 = Date.now(); let texto: string;
       try { const r: any = await como(email, c => listaHitos(c, { p_filtros: f })); const ms = Date.now() - t0; texto = `${ms} ms, total ${r.total}`; if (exigir && ms >= 1000) lentas.push(`${email} ${JSON.stringify(f)} ${ms}`); if (exigir) expect(r.total).toBeGreaterThan(0); }
