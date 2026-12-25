@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -99,6 +99,66 @@ export class AzureSqlBackend implements Backend {
     return Number(r.recordset[0]?.num ?? 0);
   }
   /** Página y totales de hitos desde las tablas indexadas (V010). Los permisos se resuelven dentro de la consulta. */
+  async resumenPendiente(n: number, fases: string): Promise<string[]> {
+    const r = await (await this.req()).input('f', sql.NVarChar(sql.MAX), fases).input('n', sql.Int, n).query(`
+      IF NOT EXISTS (SELECT 1 FROM apih.resumen_config WHERE fases = @f)
+      BEGIN
+        IF EXISTS (SELECT 1 FROM apih.resumen_config)
+          INSERT INTO apih.resumen_pendiente (id) SELECT i.id FROM apih.iniciativas i WHERE NOT EXISTS (SELECT 1 FROM apih.resumen_pendiente p WHERE p.id = i.id);
+        DELETE FROM apih.resumen_config; INSERT INTO apih.resumen_config (fases) VALUES (@f);
+      END
+      SELECT TOP (@n) id FROM apih.resumen_pendiente ORDER BY id`);
+    return r.recordset.map((x: any) => x.id);
+  }
+
+  async portafolioPagina(c: ConsultaPortafolio): Promise<PaginaPortafolio | null> {
+    if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
+    // fin proyectado: si la iniciativa sigue viva no puede quedar antes de hoy
+    const desv = 'ISNULL(CASE WHEN DATEDIFF(day, r.fin_plan, CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < @hoy) THEN @hoy ELSE r.fc END) > 0 THEN DATEDIFF(day, r.fin_plan, CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < @hoy) THEN @hoy ELSE r.fc END) END, 0)';
+    const COL: Record<string, string> = { id: 'r.id', titulo: 'r.titulo_orden', lider: 'r.lider', fase: 'r.fase_n', estado: 'r.estado_n', rag: 'r.rag_n', prioridad: 'r.prio_n', avance: 'r.avance', afase: 'r.afase',
+      desv, hitosn: 'r.hitos_r', inicioPlan: 'r.inicio', finPlan: 'r.fin', presupuesto: c.veMontos ? 'r.presupuesto' : 'CAST(0 AS float)' };
+    const col = COL[c.orden] ?? 'r.id', sentido = c.dir === -1 ? 'DESC' : 'ASC', mas = c.dir === -1 ? '<' : '>';
+    const universo = ['1 = 1'];
+    const conIni = !c.alcance.todo;
+    if (!c.alcance.todo) universo.push(c.alcance.proyectos
+      ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
+      : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    if (c.area) universo.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)');
+    const tabla = [...universo];
+    if (c.tipo) tabla.push(`r.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
+    for (const [v, k] of [[c.fase, 'fase'], [c.estado, 'estado'], [c.rag, 'rag'], [c.tini, 'tini'], [c.prio, 'prioridad'], [c.resp, 'lider']]) if (v) tabla.push(`r.${k} = @f_${k}`);
+    if (c.hideDone) tabla.push('r.hecho = 0');
+    const busca = terminos(c.q);
+    for (const k of busca.keys()) tabla.push(`r.id IN (SELECT w.id FROM apih.resumen_palabras w WHERE w.palabra LIKE @q${k})`);
+    const desde = `FROM apih.iniciativa_resumen r ${conIni ? 'JOIN apih.iniciativas i ON i.id = r.id ' : ''}WHERE `;
+    const pedir = async (): Promise<sql.Request> => {
+      const q = busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
+        .input('hoy', sql.Date, c.hoy).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+        .input('area', sql.NVarChar(200), c.area).input('f_fase', sql.NVarChar(100), c.fase).input('f_estado', sql.NVarChar(40), c.estado).input('f_rag', sql.NVarChar(40), c.rag)
+        .input('f_tini', sql.NVarChar(200), c.tini).input('f_prioridad', sql.NVarChar(40), c.prio).input('f_lider', sql.NVarChar(200), c.resp).input('n', sql.Int, c.limite + 1);
+      if (c.cursor) q.input('cv', typeof c.cursor[0] === 'number' ? sql.Float : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(100), c.cursor[1]);
+      return q;
+    };
+    // sin permiso de montos el presupuesto es una constante, que SQL Server no admite en ORDER BY: ahí queda el orden por id
+    const porId = c.orden === 'id' ? `${col} ${sentido}` : c.orden === 'presupuesto' && !c.veMontos ? 'r.id' : `${col} ${sentido}, r.id`;
+    // en secuencia: dentro de una transacción todo comparte una sola conexión
+    const despues = !c.cursor ? [] : [c.orden === 'id' ? `r.id ${mas} @ci` : `(${col} ${mas} @cv OR (${col} = @cv AND r.id > @ci))`];
+    const filas = (await (await pedir()).query(`SELECT e.*, x.datos FROM (
+        SELECT TOP (@n) r.id, r.lista, r.avance, r.afase, ${desv} AS desv, r.listos, r.total_hitos, r.prox_id, r.prox_nombre, r.prox_fecha, ${col} AS v ${desde}${[...tabla, ...despues].join(' AND ')}
+        ORDER BY ${porId}) e
+      JOIN apih.registros x ON x.lista = e.lista COLLATE DATABASE_DEFAULT AND x.id = e.id COLLATE DATABASE_DEFAULT
+      ORDER BY e.v ${sentido}, e.id OPTION (RECOMPILE)`)).recordset;
+    const tipos = (await (await pedir()).query(`SELECT r.es_prop AS p, COUNT_BIG(*) AS n ${desde}${universo.join(' AND ')} GROUP BY r.es_prop OPTION (RECOMPILE)`)).recordset;
+    const responsables = (await (await pedir()).query(`SELECT DISTINCT r.lider AS l ${desde}${[...universo, "r.lider <> N''"].join(' AND ')} ORDER BY r.lider OPTION (RECOMPILE)`)).recordset.map((x: any) => x.l as string);
+    const sumas = (await (await pedir()).query(`SELECT r.moneda, COUNT_BIG(*) AS n, SUM(r.presupuesto) AS p, SUM(CASE WHEN r.es_prop = 0 THEN r.gastado ELSE 0 END) AS g ${desde}${tabla.join(' AND ')} GROUP BY r.moneda OPTION (RECOMPILE)`)).recordset;
+    const por = (k: 'p' | 'g'): Record<string, number> => Object.fromEntries(c.veMontos ? sumas.filter((x: any) => x[k]).map((x: any) => [x.moneda, Number(x[k])]) : []);
+    const deTipo = (p: boolean): number => Number(tipos.find((x: any) => !!x.p === p)?.n ?? 0);
+    return {
+      filas, total: sumas.reduce((s: number, x: any) => s + Number(x.n), 0),
+      universo: { proyectos: deTipo(false), propuestas: deTipo(true), responsables }, totales: { presupuesto: por('p'), gastado: por('g') },
+    };
+  }
+
   async iniciativasPagina(c: ConsultaIniciativas): Promise<PaginaIniciativas> {
     const w = ["i.estado <> N'Stand By'"], busca = terminos(c.q);
     if (!c.alcance.todo) w.push(c.alcance.proyectos
@@ -418,6 +478,15 @@ export class AzureSqlBackend implements Backend {
             await rq().input('l', sql.NVarChar(40), c.lista).input('i', sql.NVarChar(100), c.id).input('cm', sql.NVarChar(sql.MAX), JSON.stringify(c.campos))
               .query(`UPDATE apih.auditoria SET campos=@cm WHERE n = (SELECT MAX(n) FROM apih.auditoria WHERE lista=@l AND id_registro=@i AND accion='update')`);
             break;
+          case 'resumen': {
+            const q = rq().input('i', sql.NVarChar(100), c.id), x = c.r;
+            if (!x) { await q.query('DELETE FROM apih.iniciativa_resumen WHERE id=@i; DELETE FROM apih.resumen_pendiente WHERE id=@i'); break; }
+            const campos = Object.entries(x);
+            for (const [k, v] of campos) q.input(k, typeof v === 'boolean' ? sql.Bit : typeof v === 'number' ? (/_n$|listos|total_hitos/.test(k) ? sql.Int : sql.Float) : sql.NVarChar(sql.MAX), v);
+            await q.query(`DELETE FROM apih.iniciativa_resumen WHERE id=@i; INSERT INTO apih.iniciativa_resumen (id, ${campos.map(([k]) => k).join(', ')}) VALUES (@i, ${campos.map(([k]) => '@' + k).join(', ')});
+              DELETE FROM apih.resumen_pendiente WHERE id=@i`);
+            break;
+          }
           case 'meta_claves':
             await rq().query('DELETE FROM apih.claves_monto');
             for (const k of c.claves) await rq().input('k', sql.NVarChar(80), k).query('INSERT INTO apih.claves_monto(clave) VALUES(@k)');
