@@ -112,6 +112,16 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     r.agendaPorCodigo = await p.waitForFunction(() => [...document.querySelectorAll('.com-d .card')].some(x => /Proyectos en seguimiento/.test(x.textContent) && /Tema citado/.test(x.textContent) && x.querySelector('[data-t="ini"]')?.textContent === 'Paginada'), null, { timeout: 10000 }).then(() => true, () => false);
     r.agendaPorCodigo = r.agendaPorCodigo && pide.some(x => x.c === 'apih_lista_registros' && x.f.listas.includes('APIH_Proyectos'));
     r.actaPorCodigo = r.actaPorCodigo && pide.some(x => x.c === 'apih_lista_registros' && x.f.ids.includes(citada));
+    // el panel de una decisión, un hito y un riesgo que el navegador no tiene: se piden y se pueden editar
+    r.panelPorCodigo = true;
+    for (const [t, coll, campo] of [['dec', 'decisiones', 'titulo'], ['hito', 'hitos', 'nombre'], ['risk', 'riesgos', 'desc']]) {
+      await p.evaluate(async () => { await DataService.refresh(false, true); });
+      const x = await p.evaluate(([t, coll, campo]) => { const x = St[coll][0]; St[coll] = St[coll].filter(y => y !== x); Acts.sel({ t, id: x.id }); return { id: x.id, txt: x[campo] }; }, [t, coll, campo]);
+      r.panelPorCodigo = r.panelPorCodigo && await p.waitForFunction(x => document.querySelector('#panel .pn-h h3')?.textContent === x.txt, x, { timeout: 10000 }).then(() => true, () => false);
+      await p.click('#panel [data-act="edit"]');
+      r.panelPorCodigo = r.panelPorCodigo && await p.waitForSelector('#modal', { timeout: 5000 }).then(() => true, () => false);
+      await p.evaluate(() => { Acts.mclose(); Acts.panelx(); });
+    }
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra

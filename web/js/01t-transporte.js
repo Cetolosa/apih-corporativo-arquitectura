@@ -171,6 +171,7 @@ export class ApiService {
   get mode() { return 'servidor'; }
   get paginas() { return true; }
   buscarIni(p_filtros) { return this.rpc('apih_lista_iniciativas', { p_filtros, p_limite: 20 }); }   // la API resuelve las tablas por página (apih_lista_*)
+  porCodigo(listas, ids) { return this.rpc('apih_lista_registros', { p_filtros: { listas, ids }, p_cursor: null, p_limite: ids.length }); }   // solo lo visible de esos códigos
   get api() { return this.cfg.api || {}; }
   listName(ent) { return ent === 'settings' ? this.cfg.settingsList : ent === 'roles' ? (this.cfg.rolesList || 'APIH_Roles') : this.cfg[ESQUEMA[ent].cfg]; }
   /* --- API de dominio (lectura) --- */
