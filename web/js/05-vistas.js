@@ -63,6 +63,8 @@ Views.dashboard = {
 
 /* ---- V10 · Salud del portfolio: un cuadro por proyecto (color + figura = estado, altura = avance, etiqueta = atraso) ---- */
 const RAG_SHAPE = { 'Verde': '<circle cx="7" cy="7" r="6"/>', 'Ámbar': '<path d="M7 1.5 13 12.5H1z"/>', 'Rojo': '<path d="M7 1 13 7 7 13 1 7z"/>' };
+/* Con mucho volumen un cuadro por proyecto no se puede leer ni dibujar: van los peores; el porcentaje y los conteos siguen siendo de todos */
+const TOPE_SALUD = 200;
 function ragMosaic(live) {
   const L = live.filter(i => !esProp(i)), n = L.length, cnt = r => L.filter(i => i.rag === r).length;
   if (!n) return '<div class="empty"><p>Sin proyectos vivos</p></div>';
@@ -70,12 +72,12 @@ function ragMosaic(live) {
   const S = L.slice().sort((a, b) => (ord[a.rag] ?? 3) - (ord[b.rag] ?? 3) || desv(b) - desv(a));
   const sano = Math.round(cnt('Verde') / n * 100);
   const bar = RAGS.filter(r => cnt(r)).map(r => `<i style="flex:${cnt(r)};background:${RAG_C[r]}"></i>`).join('');
-  const tiles = S.map(i => {
+  const tiles = S.slice(0, TOPE_SALUD).map(i => {
     const c = RAG_C[i.rag] || '#888', av = Math.round(i.avance || 0), dv = desv(i);
     const tip = `${i.id} · ${i.titulo} — ${i.rag} · avance ${av}%${dv ? ' · desv. +' + dv + ' d' : ''}${i.lider ? ' · ' + i.lider : ''}`;
     return `<span class="tw" data-tip="${esc(tip)}"><button class="tile" style="--c:${c}" data-act="sel" data-t="ini" data-id="${esc(i.id)}" aria-label="${esc(tip)}"><span class="fill" style="height:${av}%"></span><svg class="sh" viewBox="0 0 14 14" fill="${c}" aria-hidden="true">${RAG_SHAPE[i.rag] || ''}</svg><span class="pc">${av}%</span><span class="id">${esc(String(i.id).replace(/^[A-Z]+-/, ''))}</span>${dv ? `<span class="late">+${dv}d</span>` : ''}</button></span>`;
   }).join('');
-  return `<div class="hl"><b>${sano}%</b><span>saludable · ${cnt('Ámbar')} en ámbar, ${cnt('Rojo')} en rojo</span></div><div class="rbar" aria-hidden="true">${bar}</div><div class="mosaic">${tiles}</div>
+  return `<div class="hl"><b>${sano}%</b><span>saludable · ${cnt('Ámbar')} en ámbar, ${cnt('Rojo')} en rojo</span></div><div class="rbar" aria-hidden="true">${bar}</div><div class="mosaic">${tiles}</div>${n > TOPE_SALUD ? `<p class="mut" data-tope-salud="1">Se dibujan los ${TOPE_SALUD} peores; ${n - TOPE_SALUD} proyectos más cuentan en las cifras.</p>` : ''}
     <div class="rleg">${RAGS.map(r => `<span><svg viewBox="0 0 14 14" fill="${RAG_C[r]}" aria-hidden="true">${RAG_SHAPE[r]}</svg>${r} <b>${cnt(r)}</b></span>`).join('')}<span>Altura = avance</span><span><em class="late-k">+Nd</em> atraso</span></div>`;
 }
 export const PCELL = (c, i) => ((c.t === 'j' && esProp(i)) || (c.t === 'p' && !esProp(i))) ? '<span class="mut">—</span>' : c.r(i);
