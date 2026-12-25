@@ -61,16 +61,23 @@ export interface Resumen {
   lista: string; titulo_orden: string; lider: string; tini: string; fase: string; estado: string; rag: string; prioridad: string; fase_n: number; estado_n: number; rag_n: number; prio_n: number;
   es_prop: boolean; hecho: boolean; avance: number; afase: number; listos: number; total_hitos: number; hitos_r: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null;
   fc: string | null; sube: boolean; fin_plan: string | null; inicio: string; fin: string; presupuesto: number; gastado: number; moneda: string; texto: string;
+  beneficio: number; cuenta_atraso: boolean;
 }
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
   alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; tipo: string; q: string; fase: string; estado: string; rag: string; tini: string; prio: string; resp: string; hideDone: boolean;
   orden: string; dir: 1 | -1; hoy: string; cursor: [string | number, string] | null; limite: number;
+  tolerancia: Tolerancia;
 }
+/** Días de desviación tolerados: el de la organización y, por nombre de líder en minúsculas, el propio */
+export interface Tolerancia { org: number; lideres: Record<string, number> }
 export interface PaginaPortafolio {
   filas: { id: string; datos: string; avance: number; afase: number; desv: number; listos: number; total_hitos: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null; v: string | number }[];
-  total: number; universo: { proyectos: number; propuestas: number; responsables: string[] }; totales: { presupuesto: Record<string, number>; gastado: Record<string, number> };
+  total: number; universo: { proyectos: number; propuestas: number; responsables: string[] }; totales: TotalesPortafolio;
 }
+
+/** Pie de la tabla: montos por moneda, avance promedio de proyectos y cuántos están atrasados */
+export interface TotalesPortafolio { presupuesto: Record<string, number>; gastado: Record<string, number>; beneficio: Record<string, number>; avance: number; atrasados: number }
 
 /** Buscador de iniciativas de los filtros; filas trae hasta limite + 1 */
 export interface ConsultaIniciativas { alcance: ConsultaHitos['alcance']; area: string; tipo: string; persona: string; q: string; cursor: string; limite: number }

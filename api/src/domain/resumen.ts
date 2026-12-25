@@ -44,6 +44,7 @@ export async function resumenDe(ctx: Ctx, lista: string, j: Obj, id: string): Pr
     prox_id: prox ? String(prox.id ?? '') : null, prox_nombre: prox ? String(prox.nombre ?? '').slice(0, 400) : null, prox_fecha: prox ? String(prox.fecha).slice(0, 40) : null,
     fc: fecha(fc), sube: estado !== 'Finalizado' && !hecho && estado !== 'Stand By' && enFases && num(j, 'avance') < 100, fin_plan: fecha(finPlan),
     inicio: t('inicioPlan').slice(0, 40), fin: t('finPlan').slice(0, 40), presupuesto: num(j, 'presupuesto'), gastado: num(j, 'gastado'),
+    beneficio: num(j, 'beneficio'), cuenta_atraso: !hecho && estado !== 'Stand By' && enFases,
     moneda: MONEDAS.includes(t('moneda')) ? t('moneda') : 'CLP', texto: [id, t('titulo'), t('lider'), t('sponsor'), t('proveedor'), t('desc')].join(' '),
   };
 }

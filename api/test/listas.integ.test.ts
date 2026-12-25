@@ -79,7 +79,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
 
   it('portafolio: el resumen guardado da lo mismo que el cálculo completo, por perfil, filtro y orden, y sigue a los cambios', async () => {
     const extra: any[] = [
-      { inicioPlan: '2026-01-05', finPlan: dia(-30), avance: 40, fase: 'Ejecución', rag: 'Rojo', prioridad: 'Alta', presupuesto: 100, gastado: 10, moneda: 'USD', sponsor: 'Sonia Sponsor', tipoIni: 'Mejora' },
+      { inicioPlan: '2026-01-05', finPlan: dia(-30), avance: 40, fase: 'Ejecución', rag: 'Rojo', prioridad: 'Alta', presupuesto: 100, gastado: 10, beneficio: 30, moneda: 'USD', sponsor: 'Sonia Sponsor', tipoIni: 'Mejora' },
       { inicioPlan: '2026-03-01', finPlan: dia(90), finEst: dia(120), fase: 'Planificación', rag: 'Verde', prioridad: 'Baja', presupuesto: 500, proveedor: 'Acme', desc: 'integración de menús', avanceManual: 70 },
       { estado: 'Finalizado', fase: 'Cierre', finPlan: dia(-100), finReal: dia(-80), rag: 'Ámbar', presupuesto: 50 },
     ];
@@ -94,13 +94,16 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       do { const r: any = await como(email, c => listaPortafolio(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor && ++vueltas < 100);
       return { filas: out, total: primera.total, universo: primera.universo, totales: primera.totales };
     };
-    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, hoy: dia(0), cursor: null, limite: 1 }));
+    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, hoy: dia(0), cursor: null, limite: 1, tolerancia: { org: 7, lideres: {} } }));
     expect(await indexada(), 'no quedan pendientes: se usa el resumen').not.toBeNull();
     const filtros: any[] = [{}, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { q: 'acme' }, { q: 'menús integr' }, { q: 'v10-p1' }, { fase: 'Ejecución' }, { estado: 'En curso' }, { rag: 'Rojo' }, { tini: 'Mejora' }, { prio: 'Alta' }, { resp: 'Omar Op' }, { hideDone: true }, { area: 'V10A' },
       ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
     const comparar = async (emails: string[], fs: any[]) => { for (const email of emails) for (const f of fs) expect(await todo(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true)); };
     await comparar([ADM], filtros);
     await comparar([ED, RES, TODO], [{}, { orden: 'desv', dir: -1 }, { orden: 'presupuesto', dir: -1 }, { q: 'cartera' }, { area: 'V10A' }]);
+    // quien lidera fija su propia tolerancia: cambia los atrasados sin recalcular resúmenes
+    await poner('APIH_Config', 'cfgU:' + ADM, { v: { cfg: { tolDesv: 365 } } });
+    await comparar([ADM, ED], [{}, { resp: 'Ada Admin' }, { resp: 'Omar Op' }]);
     await poner('APIH_Hitos', 'v10-p3', { ini: 'V10-P1', nombre: 'Movido', fase: 'Ejecución', fecha: dia(300) });   // cambia de iniciativa
     await como(null, c => borrarFila(c, 'APIH_Hitos', 'v10-p1'), true);
     await poner('APIH_Proyectos', 'V10-P2', { titulo: 'Zeta', area: 'V10A', tipo: 'Proyecto', estado: 'Pausado', lider: 'Ada Admin' });
@@ -302,9 +305,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await pool.request().input('v', sql.Int, VOL).query(`
       WITH n AS (SELECT TOP (@v) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_objects a CROSS JOIN sys.all_objects b CROSS JOIN sys.all_objects c)
       SELECT k, CONCAT(N'vol-r', RIGHT(CONCAT(N'0000000', k), 7)) AS id INTO #n FROM n;
-      INSERT INTO apih.iniciativa_resumen (id, lista, titulo_orden, lider, tini, fase, estado, rag, prioridad, fase_n, estado_n, rag_n, prio_n, es_prop, hecho, avance, afase, listos, total_hitos, hitos_r, fc, sube, fin_plan, inicio, fin, presupuesto, gastado, moneda, texto)
+      INSERT INTO apih.iniciativa_resumen (id, lista, titulo_orden, lider, tini, fase, estado, rag, prioridad, fase_n, estado_n, rag_n, prio_n, es_prop, hecho, avance, afase, listos, total_hitos, hitos_r, fc, sube, fin_plan, inicio, fin, presupuesto, gastado, moneda, texto, beneficio, cuenta_atraso)
       SELECT id, N'APIH_Proyectos', CONCAT(N'iniciativa ', k % 100000), CONCAT(N'Persona ', k % 500), N'', N'Ejecución', N'En curso', N'Verde', N'Media', 5, 0, k % 3, k % 3, 0, 0, k % 101, k % 101, k % 4, 4, (k % 4) / 4.0,
-             DATEADD(day, k % 700 - 350, CAST(SYSUTCDATETIME() AS date)), 1, CAST(SYSUTCDATETIME() AS date), N'2026-01-01', N'2026-12-31', k % 1000, 0, N'CLP', CONCAT(N'Iniciativa ', k % 100000)
+             DATEADD(day, k % 700 - 350, CAST(SYSUTCDATETIME() AS date)), 1, CAST(SYSUTCDATETIME() AS date), N'2026-01-01', N'2026-12-31', k % 1000, 0, N'CLP', CONCAT(N'Iniciativa ', k % 100000), k % 100, 1
       FROM #n;
       INSERT INTO apih.registros (lista, id, datos, actualizado) SELECT N'APIH_Bitacora_vol', id, N'p1.{}', SYSUTCDATETIME() FROM #n;
       UPDATE apih.iniciativa_resumen SET lista = N'APIH_Bitacora_vol' WHERE id LIKE N'vol-r%';
