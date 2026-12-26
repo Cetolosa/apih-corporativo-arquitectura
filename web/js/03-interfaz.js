@@ -137,6 +137,8 @@ export const NAV = [
 ];
 const NAV_GRUPO = ['proyectos', 'propuestas', 'hitos', 'riesgos'];   // «Iniciativas»: un solo bloque de menú
 export function navBadge(k) {
+  const srv = ENLACES.contador ? ENLACES.contador(k) : null;
+  if (srv !== null) return srv;
   const L = scope();
   if (k === 'propuestas') return scopeP().filter(isLive).length;
   if (k === 'riesgos') return riesgosCriticos().length;

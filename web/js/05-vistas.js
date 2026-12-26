@@ -8,65 +8,94 @@ import { CALC, ventanasSrv } from './01-nucleo.js';
 /* ======================= DASHBOARD ======================= */
 Views.dashboard = {
   render() {
-    const K = kpis(), L = scope(), live = L.filter(isLive), al = (0, ENLACES.motorAlertas)();
-    const crit = live.filter(i => FASES_ACT.includes(i.fase) || i.fase === 'Cierre').sort(by(i => -critScore(i))).slice(0, 6);
-    const risks = riesgosCriticos().length ? RIESGOS().filter(r => riesgoAbierto(r) && (!byId(r.ini) || inArea(byId(r.ini)))).sort(by(r => -expo(r))).slice(0, 6) : RIESGOS().filter(riesgoAbierto).sort(by(r => -expo(r))).slice(0, 6);
-    const hs = HITOS().filter(h => !h.completado && byId(h.ini) && inArea(byId(h.ini)) && isLive(byId(h.ini))).sort(by('fecha'));
-    const hv = hs.filter(h => h.fecha < hoy()).length, hp = hs.filter(h => h.fecha >= hoy()).slice(0, 6);
-    const dp = DECS().filter(d => d.estado === 'Pendiente').sort(by('limite')).slice(0, 5);
-    const rag = RAGS.map(r => ({ l: r, v: live.filter(i => i.rag === r).length, c: RAG_C[r] }));
+    const srv = (0, ENLACES.cifrasInicio)();   // null = se calcula en el navegador
+    const titulo = () => pageHead('Dashboard ejecutivo', `<span class="ph-s2"><span>Portafolio TI · ${esc(St.cfg.areaGlobal === 'Todas' ? 'Todas las áreas' : St.cfg.areaGlobal)}</span><span>al ${fmtDL(hoy())}</span></span>`, btn('Presentación<br>ejecutiva', 'go', { d: { v: 'presentaciones' }, ic: 'slides', cls: 'pri v22-main ph-2l', title: 'Presentación ejecutiva' }));
+    if (srv && !(srv.d && srv.d.kpis)) return titulo() + (srv.error ? `<div class="strip" role="alert">${icon('warn', 16)}<span>No se pudo leer: ${esc(srv.error)}</span>${btn('Reintentar', 'cifrasotra', { d: { v: 'inicio' } })}</div>` : `<div class="strip" role="status">${icon('spark', 16)}<span>Calculando indicadores…</span></div>`);
+    const m = srv ? delServidor(srv.d) : delNavegador();
+    const { K, risks, crit, hv, hp, dp, nDec, qs, salud } = m, al = (0, ENLACES.motorAlertas)();
     const work = myWork();
-    const yr = +hoy().slice(0, 4), qs = [1, 2, 3, 4].map(q => ({ q, items: live.filter(i => { const f = forecast(i); return f && +f.slice(0, 4) === yr && quarter(f) === q; }).sort(by(i => -critScore(i))) }));
+    const yr = +hoy().slice(0, 4);
     const curQ = quarter(hoy());
-    const phaseMax = Math.max(1, ...FASES_PRJ.map(f => L.filter(i => i.fase === f && isLive(i)).length)), phaseMaxP = Math.max(1, ...FASES_PROP.map(f => scopeP().filter(i => i.fase === f && isLive(i)).length));
+    const phaseMax = Math.max(1, ...FASES_PRJ.map(m.proy)), phaseMaxP = Math.max(1, ...FASES_PROP.map(m.prop));
     const kp = (cls, ic, lbl, val, sub, extra = '', go = '') => `<div class="kpi ${cls}" ${go ? `data-act="go" data-v="${go}" tabindex="0" role="button"` : ''}><div class="k-top"><span class="k-ic">${icon(ic, 16)}</span><span class="k-l">${lbl}</span></div><div class="k-v">${val}</div><div class="k-s">${sub}</div>${extra}</div>`;
     const pc = !!CALC.pendCalc, calc = x => pc ? '…' : x, sub = x => pc ? 'Calculando…' : x;   // mientras llegan los cálculos no se muestran ceros falsos
     const roiG = K.pres ? Math.round((K.beneficio - K.pres) / K.pres * 100) : 0;
-    return pageHead('Dashboard ejecutivo', `<span class="ph-s2"><span>Portafolio TI · ${esc(St.cfg.areaGlobal === 'Todas' ? 'Todas las áreas' : St.cfg.areaGlobal)}</span><span>al ${fmtDL(hoy())}</span></span>`, btn('Presentación<br>ejecutiva', 'go', { d: { v: 'presentaciones' }, ic: 'slides', cls: 'pri v22-main ph-2l', title: 'Presentación ejecutiva' })) + `
-    ${pc ? '' : (() => { const nDec = DECS().filter(d => d.estado === 'Pendiente').length, nRojo = live.filter(i => i.rag === 'Rojo').length; if (!nDec && !hv && !nRojo) return ''; const go = nDec ? ['decisiones', 'Resolver decisiones →'] : hv ? ['hitos', 'Revisar hitos vencidos →'] : ['portfolio', 'Ver proyectos en rojo →']; return `<div class="foco" role="status"><b>Requiere tu atención hoy</b>${nDec ? `<span class="foco-c">${nDec} decisión${nDec === 1 ? '' : 'es'} pendiente${nDec === 1 ? '' : 's'}</span>` : ''}${hv ? `<span class="foco-c r">${hv} hito${hv === 1 ? '' : 's'} vencido${hv === 1 ? '' : 's'}</span>` : ''}${nRojo ? `<span class="foco-c r">${nRojo} proyecto${nRojo === 1 ? '' : 's'} en rojo</span>` : ''}<span style="flex:1"></span><button class="btn pri" data-act="go" data-v="${go[0]}">${go[1]}</button></div>`; })()}
+    return titulo() + `
+    ${pc ? '' : (() => { const nRojo = salud.rag.Rojo; if (!nDec && !hv && !nRojo) return ''; const go = nDec ? ['decisiones', 'Resolver decisiones →'] : hv ? ['hitos', 'Revisar hitos vencidos →'] : ['portfolio', 'Ver proyectos en rojo →']; return `<div class="foco" role="status"><b>Requiere tu atención hoy</b>${nDec ? `<span class="foco-c">${nDec} decisión${nDec === 1 ? '' : 'es'} pendiente${nDec === 1 ? '' : 's'}</span>` : ''}${hv ? `<span class="foco-c r">${hv} hito${hv === 1 ? '' : 's'} vencido${hv === 1 ? '' : 's'}</span>` : ''}${nRojo ? `<span class="foco-c r">${nRojo} proyecto${nRojo === 1 ? '' : 's'} en rojo</span>` : ''}<span style="flex:1"></span><button class="btn pri" data-act="go" data-v="${go[0]}">${go[1]}</button></div>`; })()}
     <section class="kpis" aria-label="Indicadores clave">
-      ${kp('', 'play', 'Proyectos Activos', K.activos, `${K.total} proyectos · ${K.cerradas} finalizados`, stackBar(FASES_ACT.map(f => ({ l: f, v: L.filter(i => i.fase === f && isActive(i)).length, c: FASE_COLOR[f] })), 6), 'proyectos')}
+      ${kp('', 'play', 'Proyectos Activos', K.activos, `${K.total} proyectos · ${K.cerradas} finalizados`, stackBar(FASES_ACT.map(f => ({ l: f, v: m.activos(f), c: FASE_COLOR[f] })), 6), 'proyectos')}
       ${kp(K.atrasados ? 'bad' : 'good', 'clock', 'Atrasados', calc(K.atrasados), pc ? sub() : K.atrasados ? `${Math.round(K.atrasados / Math.max(1, K.activos) * 100)}% de los activos · desv. &gt; ${(0, ENLACES.cfgMi)('tolDesv')} d` : (hv ? `Proyectos sin desvío, pero ${hv} ${hv === 1 ? 'hito vencido' : 'hitos vencidos'}` : 'Sin desviaciones relevantes'), '', 'gantt')}
-      ${kp(K.riesgosCrit ? 'bad' : 'good', 'shield', 'Riesgos Críticos', calc(K.riesgosCrit), sub(`Exposición ≥ ${(0, ENLACES.cfgMi)('umbralCritico')} · ${RIESGOS().filter(riesgoAbierto).length} riesgos abiertos`), '', 'riesgos')}
+      ${kp(K.riesgosCrit ? 'bad' : 'good', 'shield', 'Riesgos Críticos', calc(K.riesgosCrit), sub(`Exposición ≥ ${(0, ENLACES.cfgMi)('umbralCritico')} · ${m.nRiesgos} riesgos abiertos`), '', 'riesgos')}
       ${kp(tonoOnTrack(K.ontrackPct).nivel, 'check', '% On Track', calc(pct(K.ontrackPct)), sub(`${K.ontrack} de ${K.activos} activos en verde y a tiempo`), pc ? '' : prog(K.ontrackPct, K.ontrackPct >= 60 ? 'Verde' : K.ontrackPct >= 35 ? 'Ámbar' : 'Rojo', 6), 'portfolio')}
     </section>
     <section class="kpis kpis2" aria-label="Indicadores secundarios">
-      ${kp('prop', 'bulb', 'Propuestas en Pipeline', K.pipe, `${K.propAprob} listas para aprobación · valor ${fmtTot(K.M.valorPipe)}`, stackBar(FASES_PROP.map(f => ({ l: f, v: scopeP().filter(i => i.fase === f && isLive(i)).length, c: FASE_COLOR[f] })), 6), 'propuestas')}
+      ${kp('prop', 'bulb', 'Propuestas en Pipeline', K.pipe, `${K.propAprob} listas para aprobación · valor ${fmtTot(K.M.valorPipe)}`, stackBar(FASES_PROP.map(f => ({ l: f, v: m.prop(f), c: FASE_COLOR[f] })), 6), 'propuestas')}
       ${kp('', 'money', 'Presupuesto Total', fmtBig(K.M.pres), `${restTxt(K.M.pres)}proyectos · pipeline aparte: ${fmtTot(K.M.presPipe)}`, '', 'portfolio')}
       ${kp('', 'trend', 'Presupuesto Consumido', fmtBig(K.M.gas), `${restTxt(K.M.gas)}${pctMon(K.M.gas, K.M.pres)}% del presupuesto${monKeys(K.M.pres).length > 1 ? ' en ' + monMain(K.M.pres) : ''}`, prog(pctMon(K.M.gas, K.M.pres), pctMon(K.M.gas, K.M.pres) > 100 ? 'Rojo' : 'Verde', 6), 'portfolio')}
       ${kp(monKeys(K.M.beneficio).length ? 'good' : '', 'target', 'Beneficio Esperado', monKeys(K.M.beneficio).length ? fmtBig(K.M.beneficio) : '<span class="nd">Sin dato</span>', monKeys(K.M.beneficio).length ? `${restTxt(K.M.beneficio)}ROI de proyectos ${roiG}%${monKeys(K.M.pres).length > 1 ? ' (solo CLP)' : ''} <sup class="est">est.</sup>` : 'Ningún proyecto declara beneficio', '', 'portfolio')}
     </section>
     ${pc ? `<div class="strip" role="status">${icon('spark', 16)}<span>Calculando semáforos, riesgos e indicadores…</span></div>` : al.length ? `<div class="strip" role="status">${icon('spark', 16)}<span><b>${al.filter(a => a.sev === 3).length} ${al.filter(a => a.sev === 3).length === 1 ? 'alerta crítica' : 'alertas críticas'}</b> (${al.length} ${al.length === 1 ? 'hallazgo' : 'hallazgos'} de revisión automática): ${al.slice(0, 2).map(a => esc(a.titulo)).join(' · ')}…</span><a class="lnk" data-act="go" data-v="analisis">Revisar →</a></div>` : ''}
     <div class="dgrid fit dfill${pc ? ' pcalc' : ''}">
-      <section class="card dc s2"><header><h2>Estado del portfolio</h2><small>${live.length} proyectos vivos · ${K.pipe} propuestas en pipeline</small></header>
+      <section class="card dc s2"><header><h2>Estado del portfolio</h2><small>${K.live} proyectos vivos · ${K.pipe} propuestas en pipeline</small></header>
         <div class="sub" style="margin:0 0 4px"><span class="pill tp prj">Proyectos</span> por fase</div>
-        <div class="funnel f4" style="grid-template-columns:repeat(${FASES_PRJ.length},minmax(0,1fr))">${FASES_PRJ.map(f => { const n = L.filter(i => i.fase === f && isLive(i)).length; return `<div class="fn" data-act="go" data-v="proyectos"><span class="fn-n">${n}</span><span class="fn-b"><b style="height:${n / phaseMax * 100}%;background:${FASE_COLOR[f]}"></b></span><span class="fn-l">${f}</span></div>`; }).join('')}</div>
-        <div class="legend-row">${ESTADOS_PRJ.map(e => `<span>${estPill(e)} <b>${L.filter(i => i.estado === e).length}</b></span>`).join('')}</div>
+        <div class="funnel f4" style="grid-template-columns:repeat(${FASES_PRJ.length},minmax(0,1fr))">${FASES_PRJ.map(f => { const n = m.proy(f); return `<div class="fn" data-act="go" data-v="proyectos"><span class="fn-n">${n}</span><span class="fn-b"><b style="height:${n / phaseMax * 100}%;background:${FASE_COLOR[f]}"></b></span><span class="fn-l">${f}</span></div>`; }).join('')}</div>
+        <div class="legend-row">${ESTADOS_PRJ.map(e => `<span>${estPill(e)} <b>${m.estProy(e)}</b></span>`).join('')}</div>
         <div class="sub" style="margin:12px 0 4px"><span class="pill tp prop">Propuestas</span> por fase</div>
-        <div class="funnel f4 short" style="grid-template-columns:repeat(${FASES_PROP.length},minmax(0,1fr))">${FASES_PROP.map(f => { const n = scopeP().filter(i => i.fase === f && isLive(i)).length; return `<div class="fn" data-act="go" data-v="propuestas"><span class="fn-n">${n}</span><span class="fn-b"><b style="height:${n / phaseMaxP * 100}%;background:${FASE_COLOR[f]}"></b></span><span class="fn-l">${f}</span></div>`; }).join('')}</div>
-        <div class="legend-row">${ESTADOS_PROP.map(e => `<span>${estPill(e)} <b>${scopeP().filter(i => i.estado === e).length}</b></span>`).join('')}</div></section>
-      <section class="card dc dsal"><header><h2 title="altura = avance · +Nd = atraso">Salud del portfolio</h2><small>altura = avance · +Nd = atraso</small></header>${ragMosaic(live)}</section>
+        <div class="funnel f4 short" style="grid-template-columns:repeat(${FASES_PROP.length},minmax(0,1fr))">${FASES_PROP.map(f => { const n = m.prop(f); return `<div class="fn" data-act="go" data-v="propuestas"><span class="fn-n">${n}</span><span class="fn-b"><b style="height:${n / phaseMaxP * 100}%;background:${FASE_COLOR[f]}"></b></span><span class="fn-l">${f}</span></div>`; }).join('')}</div>
+        <div class="legend-row">${ESTADOS_PROP.map(e => `<span>${estPill(e)} <b>${m.estProp(e)}</b></span>`).join('')}</div></section>
+      <section class="card dc dsal"><header><h2 title="altura = avance · +Nd = atraso">Salud del portfolio</h2><small>altura = avance · +Nd = atraso</small></header>${ragMosaic(salud)}</section>
       <section class="card dc dcf"><header><h2>Top riesgos</h2><button class="lnk" data-act="go" data-v="riesgos">Matriz →</button></header>
-        ${risks.map(r => { const n = nivelRiesgo(r); return `<button class="row" data-act="sel" data-t="risk" data-id="${r.id}"><span class="expo" style="background:${n.c}">${expo(r)}</span><span class="r-m"><b>${esc(r.desc)}</b><small>${esc(nameOf(r.ini))} · ${esc(r.dueno || 'sin dueño')}</small></span><span class="pill soft">${r.estado}</span></button>`; }).join('') || empty('Sin riesgos', 'shield')}${risks.length ? `<button class="dfoot" data-act="go" data-v="riesgos">Ver los ${RIESGOS().filter(riesgoAbierto).length} riesgos →</button>` : ''}</section>
+        ${risks.map(r => { const n = nivelRiesgo(r); return `<button class="row" data-act="sel" data-t="risk" data-id="${r.id}"><span class="expo" style="background:${n.c}">${expo(r)}</span><span class="r-m"><b>${esc(r.desc)}</b><small>${esc(nameOf(r.ini))} · ${esc(r.dueno || 'sin dueño')}</small></span><span class="pill soft">${r.estado}</span></button>`; }).join('') || empty('Sin riesgos', 'shield')}${risks.length ? `<button class="dfoot" data-act="go" data-v="riesgos">Ver los ${m.nRiesgos} riesgos →</button>` : ''}</section>
       <section class="card dc s2 dcf"><header><h2>Top proyectos críticos</h2><button class="lnk" data-act="go" data-v="portfolio">Portfolio →</button></header>
-        <table class="mini"><thead><tr><th>Proyecto</th><th>RAG</th><th>Avance</th><th>Desv.</th><th>Riesgos</th><th>Líder</th></tr></thead><tbody>${crit.map(i => `<tr data-act="sel" data-t="ini" data-id="${i.id}"><td><b>${esc(i.titulo)}</b><small>${i.fase}</small></td><td>${ragPill(i.rag)}</td><td class="n">${pct(i.avance)}${prog(i.avance, i.rag, 4)}</td><td class="n ${desv(i) > St.cfg.tolDesv ? 'neg' : ''}">${desv(i) ? '+' + desv(i) + ' d' : '—'}</td><td class="n">${riesgosDe(i.id).filter(riesgoAbierto).length}</td><td>${avatar(i.lider, 22)}</td></tr>`).join('')}</tbody></table>${crit.length ? (() => { const c = { r: 0, a: 0, v: 0 }; crit.forEach(i => { if (i.rag === 'Rojo') c.r++; else if (i.rag === 'Ámbar') c.a++; else c.v++; }); return `<div class="mx-dist"><div class="bar"><i style="flex:${c.r};background:#D13438"></i><i style="flex:${c.a};background:#F2A100"></i><i style="flex:${c.v};background:#107C10"></i></div><div class="mx-lg"><span><b>${c.r}</b> rojo</span><span><b>${c.a}</b> ámbar</span><span><b>${c.v}</b> verde</span><span style="margin-left:auto">de los ${crit.length} más críticos</span></div></div>`; })() : ''}${crit.length ? `<button class="dfoot" data-act="go" data-v="portfolio">Ver los ${live.length} proyectos →</button>` : ''}</section>
+        <table class="mini"><thead><tr><th>Proyecto</th><th>RAG</th><th>Avance</th><th>Desv.</th><th>Riesgos</th><th>Líder</th></tr></thead><tbody>${crit.map(i => `<tr data-act="sel" data-t="ini" data-id="${i.id}"><td><b>${esc(i.titulo)}</b><small>${i.fase}</small></td><td>${ragPill(i.rag)}</td><td class="n">${pct(i.avance)}${prog(i.avance, i.rag, 4)}</td><td class="n ${desv(i) > St.cfg.tolDesv ? 'neg' : ''}">${desv(i) ? '+' + desv(i) + ' d' : '—'}</td><td class="n">${riesgosDe(i.id).filter(riesgoAbierto).length}</td><td>${avatar(i.lider, 22)}</td></tr>`).join('')}</tbody></table>${crit.length ? (() => { const c = { r: 0, a: 0, v: 0 }; crit.forEach(i => { if (i.rag === 'Rojo') c.r++; else if (i.rag === 'Ámbar') c.a++; else c.v++; }); return `<div class="mx-dist"><div class="bar"><i style="flex:${c.r};background:#D13438"></i><i style="flex:${c.a};background:#F2A100"></i><i style="flex:${c.v};background:#107C10"></i></div><div class="mx-lg"><span><b>${c.r}</b> rojo</span><span><b>${c.a}</b> ámbar</span><span><b>${c.v}</b> verde</span><span style="margin-left:auto">de los ${crit.length} más críticos</span></div></div>`; })() : ''}${crit.length ? `<button class="dfoot" data-act="go" data-v="portfolio">Ver los ${K.live} proyectos →</button>` : ''}</section>
       <section class="card dc tabsc t-${UI.dtab || 'hitos'}"><header><div class="tabs-h" role="tablist"><button role="tab" aria-selected="${(UI.dtab || 'hitos') === 'hitos'}" data-act="dtab" data-k="hitos">Hitos${hv ? ` <i class="bd">${hv}</i>` : ''}</button><button role="tab" aria-selected="${UI.dtab === 'dec'}" data-act="dtab" data-k="dec">Decisiones <i class="bd">${dp.length}</i></button><button role="tab" aria-selected="${UI.dtab === 'work'}" data-act="dtab" data-k="work">Mi trabajo <i class="bd">${work.length}</i></button></div></header>
         <div class="tb tb-hitos">${hv ? `<div class="note bad" style="margin-bottom:8px">${icon('warn', 14)} <span><b>${hv}</b> ${hv === 1 ? 'hito vencido sin completar' : 'hitos vencidos sin completar'}</span></div>` : ''}
         ${hp.map(h => { const e = hitoEstado(h); return `<button class="row" data-act="sel" data-t="hito" data-id="${h.id}"><span class="dt"><b>${pD(h.fecha).getDate()}</b>${MES3[pD(h.fecha).getMonth()]}</span><span class="r-m"><b>${esc(h.nombre)}</b><small>${esc(nameOf(h.ini))}</small></span><span class="pill" style="--c:${e.c}">${rel(h.fecha)}</span></button>`; }).join('') || empty('Sin hitos próximos', 'flag')}</div>
         <div class="tb tb-dec">${dp.map(d => `<button class="row" data-act="sel" data-t="dec" data-id="${d.id}"><span class="dtype" style="background:${DEC_C[d.tipo]}">${icon(DEC_ICON[d.tipo], 14)}</span><span class="r-m"><b>${esc(d.titulo)}</b><small>${d.ini ? esc(nameOf(d.ini)) : '—'}</small></span><span class="pill ${d.limite < hoy() ? 'bad' : 'soft'}">${d.limite < hoy() ? 'vencida' : rel(d.limite)}</span></button>`).join('') || empty('Sin decisiones pendientes', 'gavel')}</div>
         <div class="tb tb-work"><div class="chips" style="margin:0 0 8px">${btn('Ronda de actualización' + ((0, ENLACES.rondaIds)().length ? ' (' + (0, ENLACES.rondaIds)().length + ')' : ''), 'ronda', { ic: 'refresh', cls: 'sm pri' })}${btn('Resumen de mi semana', 'resumen', { ic: 'send', cls: 'sm' })}${btn('Nuevo compromiso', 'acunew', { ic: 'plus', cls: 'sm' })}</div>${work.slice(0, 7).map(w => `<div class="row w"><span class="w-i ${w.over ? 'over' : ''}">${icon(w.ic, 14)}</span><button class="r-m lnk0" data-act="${w.k === 'hito' ? 'sel' : w.k === 'risk' ? 'sel' : w.k === 'dec' ? 'sel' : w.k === 'upd' ? 'wk' : 'go'}" data-t="${w.k === 'hito' ? 'hito' : w.k === 'risk' ? 'risk' : w.k === 'dec' ? 'dec' : 'ini'}" data-id="${w.id}" data-v="${w.k === 'acu' ? 'compromisos' : 'comite'}"><b>${esc(w.t)}</b><small>${esc(w.s)} · <span class="${w.over ? 'neg' : ''}">${fmtD(w.when)}</span></small></button>${w.k === 'hito' ? `<input type="checkbox" data-chg="hitotoggle" data-id="${w.id}" aria-label="Completar hito">` : ''}</div>`).join('') || (CALC.pend ? '<p class="mut" role="status">Cargando tus pendientes…</p>' : empty('Todo al día', 'check'))}</div></section>
       <section class="card dc"><header><h2>Roadmap ${yr}</h2><button class="lnk" data-act="go" data-v="roadmap">Completo →</button></header>
-        <div class="qlist">${qs.map(q => `<button class="qrow ${q.q === curQ ? 'cur' : ''}" data-act="go" data-v="roadmap"><b>Q${q.q}</b><span ${q.items.length ? '' : 'class="mut"'}>${q.items.length ? q.items.length + ' entrega' + (q.items.length === 1 ? '' : 's') : 'Sin entregas'}${q.q === curQ ? ' · actual' : ''}</span><small>${q.items.slice(0, 2).map(i => esc(i.titulo)).join(' · ') || '—'}</small></button>`).join('')}</div></section>
+        <div class="qlist">${qs.map(q => `<button class="qrow ${q.q === curQ ? 'cur' : ''}" data-act="go" data-v="roadmap"><b>Q${q.q}</b><span ${q.n ? '' : 'class="mut"'}>${q.n ? q.n + ' entrega' + (q.n === 1 ? '' : 's') : 'Sin entregas'}${q.q === curQ ? ' · actual' : ''}</span><small>${q.primeros.map(i => esc(i.titulo)).join(' · ') || '—'}</small></button>`).join('')}</div></section>
     </div>`;
   }
 };
+
+/* Las mismas cifras y listas cortas, calculadas en el navegador (sin lecturas del servidor) o tomadas de apih_inicio */
+function delNavegador() {
+  const K = kpis(), L = scope(), P = scopeP(), live = L.filter(isLive);
+  const risks = riesgosCriticos().length ? RIESGOS().filter(r => riesgoAbierto(r) && (!byId(r.ini) || inArea(byId(r.ini)))).sort(by(r => -expo(r))).slice(0, 6) : RIESGOS().filter(riesgoAbierto).sort(by(r => -expo(r))).slice(0, 6);
+  const hs = HITOS().filter(h => !h.completado && byId(h.ini) && inArea(byId(h.ini)) && isLive(byId(h.ini))).sort(by('fecha'));
+  const pend = DECS().filter(d => d.estado === 'Pendiente').sort(by('limite'));
+  const yr = +hoy().slice(0, 4), en = (l, f) => l.filter(i => i.fase === f && isLive(i)).length;
+  return {
+    K, risks, nRiesgos: RIESGOS().filter(riesgoAbierto).length,
+    crit: live.filter(i => FASES_ACT.includes(i.fase) || i.fase === 'Cierre').sort(by(i => -critScore(i))).slice(0, 6),
+    hv: hs.filter(h => h.fecha < hoy()).length, hp: hs.filter(h => h.fecha >= hoy()).slice(0, 6), dp: pend.slice(0, 5), nDec: pend.length,
+    qs: [1, 2, 3, 4].map(q => { const items = live.filter(i => { const f = forecast(i); return f && +f.slice(0, 4) === yr && quarter(f) === q; }).sort(by(i => -critScore(i))); return { q, n: items.length, primeros: items.slice(0, 2) }; }),
+    proy: f => en(L, f), prop: f => en(P, f), activos: f => L.filter(i => i.fase === f && isActive(i)).length,
+    estProy: e => L.filter(i => i.estado === e).length, estProp: e => P.filter(i => i.estado === e).length,
+    salud: { items: live, n: live.filter(i => !esProp(i)).length, rag: Object.fromEntries(RAGS.map(r => [r, live.filter(i => !esProp(i) && i.rag === r).length])) }
+  };
+}
+function delServidor(d) {
+  const de = (lista, ids) => { const q = new Set(ids), mapa = new Map(); lista.forEach(x => { if (q.has(x.id)) mapa.set(x.id, x); }); return ids.map(id => mapa.get(id)).filter(Boolean); };
+  const inis = ids => ids.map(byId).filter(Boolean), M = d.montos, clp = k => (M[k] || {}).CLP || 0;
+  return {
+    K: Object.assign({}, d.kpis, { M, pres: clp('pres'), gas: clp('gas'), presPipe: clp('presPipe'), valorPipe: clp('valorPipe'), beneficio: clp('beneficio'), ontrackPct: d.kpis.activos ? d.kpis.ontrack / d.kpis.activos * 100 : 0 }),
+    risks: de(St.riesgos, d.riesgos.top), nRiesgos: d.riesgos.abiertos, crit: inis(d.criticos),
+    hv: d.hitos.vencidos, hp: de(St.hitos, d.hitos.proximos), dp: de(St.decisiones, d.decisiones.primeras), nDec: d.decisiones.pendientes,
+    qs: d.trimestres.map(t => ({ q: t.q, n: t.n, primeros: inis(t.primeros) })),
+    proy: f => d.fases.proyectos[f] || 0, prop: f => d.fases.propuestas[f] || 0, activos: f => d.fases.activos[f] || 0,
+    estProy: e => d.estados.proyectos[e] || 0, estProp: e => d.estados.propuestas[e] || 0,
+    salud: { items: inis(d.salud.ids), n: d.salud.total, rag: d.rag }
+  };
+}
 
 /* ---- V10 · Salud del portfolio: un cuadro por proyecto (color + figura = estado, altura = avance, etiqueta = atraso) ---- */
 const RAG_SHAPE = { 'Verde': '<circle cx="7" cy="7" r="6"/>', 'Ámbar': '<path d="M7 1.5 13 12.5H1z"/>', 'Rojo': '<path d="M7 1 13 7 7 13 1 7z"/>' };
 /* Con mucho volumen un cuadro por proyecto no se puede leer ni dibujar: van los peores; el porcentaje y los conteos siguen siendo de todos */
 const TOPE_SALUD = 200;
-function ragMosaic(live) {
-  const L = live.filter(i => !esProp(i)), n = L.length, cnt = r => L.filter(i => i.rag === r).length;
+function ragMosaic({ items, n, rag }) {
+  const L = items.filter(i => !esProp(i)), cnt = r => rag[r] || 0;
   if (!n) return '<div class="empty"><p>Sin proyectos vivos</p></div>';
   const ord = { 'Rojo': 0, 'Ámbar': 1, 'Verde': 2 };
   const S = L.slice().sort((a, b) => (ord[a.rag] ?? 3) - (ord[b.rag] ?? 3) || desv(b) - desv(a));

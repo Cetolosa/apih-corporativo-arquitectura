@@ -121,6 +121,30 @@ Acts.riskcsv = () => { download('APIH_riesgos_' + hoy() + '.csv', toCSV(RIESGOS(
 const PAG = {}, VERSION = new WeakMap(); let nVersion = 0;
 const version = () => { if (!VERSION.has(St)) VERSION.set(St, ++nVersion); return VERSION.get(St); };
 export const porPagina = () => !!(DataService.svc && DataService.svc.paginas);
+/* Cifras calculadas en el servidor (Inicio y contadores del menú). Se vuelven a pedir cuando cambian los datos en pantalla o el filtro;
+   mientras llega la relectura se muestra lo anterior, salvo que sea de otro filtro. */
+const CIFRAS = {};
+function cifras(nombre) {
+  const filtros = { area: St.cfg.areaGlobal, persona: respSel() || '' }, clave = JSON.stringify(filtros), v = version(); let p = CIFRAS[nombre];
+  if (!p || p.clave !== clave || p.v !== v) {
+    p = CIFRAS[nombre] = { nombre, clave, v, d: p && p.clave === clave ? p.d : null, error: '' };
+    (async q => {
+      const antes = JSON.stringify(q.d);
+      try { q.d = await DataService.svc[nombre](filtros); }
+      catch (e) { q.error = e.detalle || e.message; q.d = null; }
+      if (CIFRAS[nombre] === q && (q.error || JSON.stringify(q.d) !== antes)) render();
+    })(p);
+  }
+  return p;
+}
+ENLACES.cifrasInicio = () => (porPagina() ? cifras('inicio') : null);
+Acts.cifrasotra = d => { delete CIFRAS[d.v]; render(); };
+/* contadores del menú; null = contar en el navegador (sin lecturas del servidor, o si fallan) */
+ENLACES.contador = k => {
+  if (!porPagina() || !['propuestas', 'riesgos', 'hitos', 'compromisos', 'cambios', 'decisiones'].includes(k)) return null;
+  const p = cifras('contadores');
+  return p.error ? null : (p.d && p.d[k]) || 0;
+};
 const leerPagina = (p, cursor) => DataService.svc.rpc(p.cmd, { p_filtros: p.filtros, p_cursor: cursor, p_limite: 100 });
 const repintar = p => { if (PAG[p.vista] === p && UI.view === p.vista.split(':')[0]) render(); };   // «vista:sección» cuando una pantalla pide varias listas
 export function pagina(vista, cmd, filtros) {
