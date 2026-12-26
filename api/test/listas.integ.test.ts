@@ -256,7 +256,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     for (const [k, ini, mit] of [[1, 'V10-F', ''], [2, 'V10-2', 'Plan B'], [3, 'V10-2', '']] as const) await poner('APIH_Riesgos', `v10-rh${k}`, { ini, desc: 'Riesgo de regla ' + k, cat: 'Técnico', prob: 5, imp: 3, estado: 'Abierto', mit });
     const reglas = async (etapa: string) => {
       for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
-        const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'Riesgos' } }));
+        const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'Riesgos' } }, true));
         expect(ref.n, 'la referencia debe caber entera').toBeLessThan(200);
         const esperado = ref.filas.filter((x: any) => x.regla !== 'Dependencias críticas').map(({ uid, ...x }: any) => x);
         const r = (await como(email, c => hallazgosDeRiesgos(c, area)))!;
@@ -288,7 +288,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     for (const [id, ini, n, estado] of [['v10-da1', 'V10-1', -3, 'Pendiente'], ['v10-da2', 'V10-2', -40, 'Pendiente'], ['v10-da3', '', -40, 'Pendiente'], ['v10-da4', 'NO-EXISTE', -40, 'Pendiente'], ['v10-da5', 'V10-3', -2, 'Pendiente'], ['v10-da6', 'V10-1', 5, 'Pendiente'], ['v10-da7', 'V10-1', -40, 'Aprobada']] as const)
       await poner('APIH_Decisiones', id, { ini: ini || null, titulo: 'Decidir ' + id, tipo: 'Mantener', solicita: 'Omar Op', estado, limite: dia(n) });
     for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
-      const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'PMO' } }));
+      const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'PMO' } }, true));
       expect(ref.n, 'la referencia debe caber entera').toBeLessThan(200);
       const esperado = ref.filas.filter((x: any) => ['Hito vencido', 'Decisión vencida', 'Decisión escalada'].includes(x.regla)).map(({ uid, ...x }: any) => x);
       const r = (await como(email, c => hallazgosDeHitosYDecisiones(c, area)))!;
@@ -321,7 +321,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await cargarResumenes(b, 200);
     const reglas = ['Proyecto atrasado', 'Desempeño vs línea base', 'Sin actualización'];
     for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
-      const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'PMO' } }));
+      const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'PMO' } }, true));
       expect(ref.n, 'la referencia debe caber entera').toBeLessThan(200);
       const esperado = ref.filas.filter((x: any) => reglas.includes(x.regla)).map(({ uid, ...x }: any) => x);
       const r = (await como(email, c => hallazgosDeProyectos(c, area)))!;
@@ -358,7 +358,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
       const ref: any[] = [];
       for (const grupo of ['Riesgos', 'Roadmap']) {
-        const r: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo } }));
+        const r: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo } }, true));
         expect(r.n, 'la referencia debe caber entera').toBeLessThan(200);
         ref.push(...r.filas.filter((x: any) => nombres.includes(x.regla)).map(({ uid, ...x }: any) => x));
       }
@@ -368,6 +368,22 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       expect(Object.values(r.porSev).reduce((a, x) => a + x, 0)).toBe(ref.length);
       if (email === ADM && !area) expect([...new Set(ref.map((x: any) => x.regla))].sort()).toEqual([...nombres].sort());
     }
+  }, 600_000);
+
+  it('análisis: la pantalla indexada da lo mismo que la referencia, con filtros y con más hallazgos que el tope', async () => {
+    const comparar = async (emails: string[], filtros: any[]) => {
+      for (const email of emails) for (const f of filtros) {
+        const sinUid = (r: any) => ({ ...r, filas: r.filas.map(({ uid, ...x }: any) => x) });
+        const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: f }, true));
+        const r: any = await como(email, c => pantallaAnalisis(c, { p_filtros: f }));
+        expect(sinUid(r), `pantalla ${email} ${JSON.stringify(f)}`).toEqual(sinUid(ref));
+      }
+    };
+    const filtros = [{}, { area: 'V10A' }, { area: 'V10B' }, { grupo: 'PMO' }, { grupo: 'Riesgos' }, { grupo: 'Roadmap' }, { sev: 1 }, { sev: 2 }, { sev: 3 }, { grupo: 'Riesgos', sev: 2, area: 'V10A' }];
+    await comparar([ADM, ED, RES, TODO], filtros);
+    for (let k = 0; k < 210; k++) await poner('APIH_Riesgos', `v10-t${String(k).padStart(3, '0')}`, { ini: 'V10-R4', desc: 'Tope ' + k, prob: 5, imp: 5, estado: 'Abierto' });
+    await cargarResumenes(b, 200);
+    await comparar([ADM, ED], [{}, { grupo: 'Riesgos' }, { grupo: 'Roadmap' }, { sev: 3 }]);
   }, 600_000);
 
   it('ficha: en SQL trae lo mismo que filtrar las listas completas', async () => {
@@ -573,6 +589,10 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       const t7 = Date.now(), q = (await como(ADM, c => hallazgosDeRoadmap(c, '')))!, qms = Date.now() - t7;
       console.log(`volumen hallazgos de roadmap ${VOL}: ${qms} ms, ${JSON.stringify(q.porSev)}`);
       expect(qms).toBeLessThan(VOL > 100_000 ? 40_000 : 8000);
+      const t8 = Date.now(), an: any = await como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })), ams = Date.now() - t8;
+      console.log(`volumen análisis ${VOL}: ${ams} ms, total ${an.total}, filas ${an.filas.length}`);
+      expect(an.filas.length).toBe(200);
+      expect(ams).toBeLessThan(VOL > 100_000 ? 60_000 : 12_000);
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
       expect(k.filas.length).toBeLessThanOrEqual(8 * 50);

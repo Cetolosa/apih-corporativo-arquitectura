@@ -168,7 +168,7 @@ export interface Backend {
   tableroPagina?(c: ConsultaTablero): Promise<PaginaTablero | null>;
   inicio?(q: ConsultaInicio): Promise<Record<string, unknown> | null>;
   hallazgosPmo?(q: ConsultaHallazgosPmo): Promise<HallazgosPmo>;
-  hallazgosRoadmap?(q: ConsultaHallazgosRoadmap): Promise<{ porSev: Record<string, number>; filas: HallazgoRoadmap[] } | null>;
+  hallazgosRoadmap?(q: ConsultaHallazgosRoadmap): Promise<{ porSev: Record<string, number>; porSevDep: Record<string, number>; filas: HallazgoRoadmap[] } | null>;
   hallazgosProyectos?(q: ConsultaHallazgosProyectos): Promise<{ porSev: Record<string, number>; filas: HallazgoProyecto[] } | null>;
   hallazgosRiesgos?(q: ConsultaHallazgosRiesgos): Promise<{ porSev: Record<string, number>; filas: HallazgoRiesgo[] }>;
   hojaRuta?(q: ConsultaHojaRuta): Promise<{ ids: string[]; total: number } | null>;
