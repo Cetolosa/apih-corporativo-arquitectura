@@ -84,6 +84,7 @@ jobs:
       SQL_TEST_DB: apih_ci
       SQL_TEST_USER: sa
       SQL_TEST_PASSWORD: Apih-Ci-2026-x1
+      APIH_VOLUMEN: "1000000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
