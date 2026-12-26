@@ -125,9 +125,11 @@ export const porPagina = () => !!(DataService.svc && DataService.svc.paginas);
    mientras llega la relectura se muestra lo anterior, salvo que sea de otro filtro. */
 const CIFRAS = {};
 function cifras(nombre) {
-  const filtros = { area: St.cfg.areaGlobal, persona: respSel() || '' }, clave = JSON.stringify(filtros), v = version(); let p = CIFRAS[nombre];
+  const filtros = { area: St.cfg.areaGlobal, persona: respSel() || '' }, mismo = JSON.stringify(filtros);
+  if (nombre === 'capacidad') filtros.abierta = F('cap', {}).open || '';   // los proyectos de la persona desplegada
+  const clave = JSON.stringify(filtros), v = version(); let p = CIFRAS[nombre];
   if (!p || p.clave !== clave || p.v !== v) {
-    p = CIFRAS[nombre] = { nombre, clave, v, d: p && p.clave === clave ? p.d : null, error: '' };
+    p = CIFRAS[nombre] = { nombre, clave, mismo, v, d: p && p.mismo === mismo ? p.d : null, error: '' };
     (async q => {
       const antes = JSON.stringify(q.d);
       try { q.d = await DataService.svc[nombre](filtros); }

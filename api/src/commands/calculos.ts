@@ -135,12 +135,22 @@ export async function resumen(ctx: Ctx, c: Obj): Promise<Obj> {
 
 const sumaMes = (s: string, n: number): string => { const d = new Date(s + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 10); };
 
+/** los 12 meses desde el actual */
+export const mesesDesde = (hoy: string): { s: string; e: string }[] => { const m0 = hoy.slice(0, 8) + '01'; return Array.from({ length: 12 }, (_, k) => ({ s: sumaMes(m0, k), e: iso(dia(sumaMes(m0, k + 1)) - 1) })); };
+
+/** capacidad, color de cada mes, holgura y alerta de una persona según sus proyectos activos por mes */
+export function filaCapacidad(n: string, ns: number[], capp: Obj, capmax: number): Obj {
+  let cap = capmax;
+  for (const [k, v] of Object.entries(capp)) if (norm(k) === norm(n)) { const x = typeof v === 'number' ? v : Number(v); if (x && !isNaN(x)) cap = Math.round(x); break; }
+  const cls = ns.map(x => (x === 0 ? 'n' : x > cap ? 'r' : x >= cap * 0.8 ? 'y' : 'g')), prom3 = (ns[0] + ns[1] + ns[2]) / 3;
+  return { n, cap, ns, cls, prom3, hold: Math.max(0, cap - prom3), over: { '3': ns.slice(0, 3).some(x => x > cap), '6': ns.slice(0, 6).some(x => x > cap), '12': ns.some(x => x > cap) } };
+}
+
 /** apih_capacidad */
 export async function capacidad(ctx: Ctx, c: Obj): Promise<Obj> {
   const hoy = await ctx.hoy(), cfg = await ctx.cfg();
   const capmax = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
-  const m0 = hoy.slice(0, 8) + '01';
-  const meses = Array.from({ length: 12 }, (_, k) => ({ s: sumaMes(m0, k), e: iso(dia(sumaMes(m0, k + 1)) - 1) }));
+  const meses = mesesDesde(hoy);
   const capp = isObj(cfg.capPers) ? cfg.capPers : {};
   const porLider = new Map<string, { id: string; j: Obj }[]>();
   for (const r of await vis(ctx, 'APIH_Proyectos')) {
@@ -158,16 +168,8 @@ export async function capacidad(ctx: Ctx, c: Obj): Promise<Obj> {
       const e = a !== null && fc !== null ? (a > fc ? a : fc) : a ?? fc;
       return { id, s, e };
     });
-    let cap = capmax;
-    for (const [k, v] of Object.entries(capp)) if (norm(k) === norm(lid)) { const n = typeof v === 'number' ? v : Number(v); if (n && !isNaN(n)) cap = Math.round(n); break; }
-    const ns: number[] = [], cls: string[] = [];
-    for (const m of meses) {
-      const n = ps.filter(p => p.s <= m.e && (p.e === null || p.e >= m.s)).length;
-      ns.push(n);
-      cls.push(n === 0 ? 'n' : n > cap ? 'r' : n >= cap * 0.8 ? 'y' : 'g');
-    }
-    const prom3 = (ns[0] + ns[1] + ns[2]) / 3;
-    gente.push({ n: lid, cap, ns, cls, ps, prom3, hold: Math.max(0, cap - prom3), over: { '3': ns.slice(0, 3).some(x => x > cap), '6': ns.slice(0, 6).some(x => x > cap), '12': ns.some(x => x > cap) } });
+    const ns = meses.map(m => ps.filter(p => p.s <= m.e && (p.e === null || p.e >= m.s)).length);
+    gente.push({ ...filaCapacidad(lid, ns, capp, capmax), ps });
   }
   return { meses, gente };
 }
