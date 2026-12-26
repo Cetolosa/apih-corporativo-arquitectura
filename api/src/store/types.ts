@@ -156,6 +156,8 @@ export interface Backend {
   commit(cambios: Cambio[]): Promise<void>;
   /** Serializa las escrituras (bloqueo de aplicación en Azure SQL; cola en memoria) */
   exclusivo<T>(fn: () => Promise<T>): Promise<T>;
+  /** dentro de una transacción las consultas van de una en una (SQL Server no admite dos a la vez) */
+  enTransaccion?(): boolean;
   ping(): Promise<boolean>;
   /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
   /** iniciativas sin resumen al día (marca todas si cambiaron las fases de la metodología) */

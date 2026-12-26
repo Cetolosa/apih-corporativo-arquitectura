@@ -707,9 +707,13 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         for (const vez of [1, 2]) { const t = Date.now(), r = await f(), ms = Date.now() - t; console.log(`meta ${nombre} (${vez}): ${ms} ms`); if (vez === 2) { expect(r).toBeTruthy(); tiempos.push(`${nombre} ${ms}`); if (ms >= LIMITE) lentas.push(`${nombre} ${ms}`); } }
       };
       const tiempos: string[] = [], lentas: string[] = [], LIMITE = 3500;
-      for (const email of [ADM, ED]) await medir('inicio ' + email.split('@')[0], () => como(email, c => inicio(c, { p_filtros: {} })));
-      await medir('resumen', () => como(ADM, c => resumenEjecutivo(c, { p_filtros: {} })));
-      await medir('analisis', () => como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
+      // como el servidor: las lecturas van sin transacción
+      const leer = <T>(email: string, f: (c: Ctx) => Promise<T>): Promise<T> => f(new Ctx(new UnitOfWork(b, relojReal), { email, service: false }));
+      for (const email of [ADM, ED]) await medir('inicio ' + email.split('@')[0], () => leer(email, c => inicio(c, { p_filtros: {} })));
+      await medir('resumen', () => leer(ADM, c => resumenEjecutivo(c, { p_filtros: {} })));
+      await medir('analisis', () => leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
+      // en paralelo (sin transacción) y en fila (con ella) deben dar lo mismo
+      expect(await leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} }))).toEqual(await como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
       console.log(`meta ${VOL_INI}: ${tiempos.join(' · ')}`);
       expect(lentas).toEqual([]);
     } finally {
