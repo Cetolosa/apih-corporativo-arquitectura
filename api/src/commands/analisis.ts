@@ -103,8 +103,9 @@ export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porS
 
 /** Los hallazgos de las cuatro lecturas indexadas, mezclados en el orden de la referencia. `null` si alguna no está disponible. */
 async function indexado(ctx: Ctx, area: string, grupo: string, sev: number): Promise<Obj | null> {
-  const proyectos = await hallazgosDeProyectos(ctx, area), hitos = proyectos && await hallazgosDeHitosYDecisiones(ctx, area);
-  const riesgos = hitos && await hallazgosDeRiesgos(ctx, area), ruta = riesgos && await hallazgosDeRoadmap(ctx, area);
+  // las cuatro a la vez, cada una en su conexión; el perfil y la configuración se leen antes para no repetirlos
+  await ctx.rol(); await ctx.cfg();
+  const [proyectos, hitos, riesgos, ruta] = await Promise.all([hallazgosDeProyectos(ctx, area), hallazgosDeHitosYDecisiones(ctx, area), hallazgosDeRiesgos(ctx, area), hallazgosDeRoadmap(ctx, area)]);
   if (!proyectos || !hitos || !riesgos || !ruta) return null;
   // dentro de cada proyecto: atraso, línea base, sin actualización, pausa y sus hitos; después las decisiones
   const porIni = [...proyectos.filas, ...hitos.filas.filter(x => x.regla === 'Hito vencido')].sort((a, b) => ((a.ini as string) < (b.ini as string) ? -1 : (a.ini as string) > (b.ini as string) ? 1 : 0));
