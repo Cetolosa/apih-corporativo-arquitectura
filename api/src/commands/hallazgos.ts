@@ -32,6 +32,24 @@ export function puntajes(c: Obj, M: Record<string, Obj>, ids: string[], cap: num
   return pun;
 }
 
+/** hito vencido de un proyecto en curso: `hv` son sus vencidos, del más antiguo (bastan los tres primeros) y `nhv` cuántos hay */
+export function reglaHitoVencido(k: string, titulo: string | null, hv: Obj[], nhv: number, hoy: string): Obj {
+  const mx = dia(hoy) - dia(fechaDe(hv[0], 'fecha')!);
+  const lista = hv.slice(0, 3).map(h => cat('“', T(h, 'nombre'), '” (', fd(fechaDe(h, 'fecha')), ', hace ', dia(hoy) - dia(fechaDe(h, 'fecha')!), ' d)')).filter(x => x !== null);
+  return hf('PMO', 'Hito vencido', mx > 30 || nhv > 2 ? 3 : 2, k, [k], cat(nhv, ' hito(s) vencido(s) en ', titulo),
+    lista.length ? lista.join('; ') + (nhv > 3 ? '…' : '') : null,
+    [{ t: 'Replanificar primer hito', a: 'fxhito', id: T(hv[0], 'id') }, { t: 'Marcar completado', a: 'fxdone', id: T(hv[0], 'id') }]);
+}
+const deLaDecision = (j: Obj): [string | null, string[]] => [T(j, 'ini'), (T(j, 'ini') ?? '') !== '' ? [T(j, 'ini')!] : []];
+export function reglaDecisionVencida(id: string, j: Obj, d: number): Obj {
+  const [ii, inis] = deLaDecision(j);
+  return hf('PMO', 'Decisión vencida', 2, ii, inis, `Decisión vencida hace ${d} d: ${T(j, 'titulo') ?? ''}`, `${T(j, 'tipo') ?? ''} · solicitada por ${T(j, 'solicita') ?? ''}. Debe resolverse en comité.`, [{ t: 'Resolver ahora', a: 'resolvedec', id }]);
+}
+export function reglaDecisionEscalada(id: string, j: Obj, d: number, esc: number): Obj {
+  const [ii, inis] = deLaDecision(j);
+  return hf('PMO', 'Decisión escalada', 3, ii, inis, `Decisión escalada (${d} d de atraso): ${T(j, 'titulo') ?? ''}`, `Superó el plazo de escalamiento (${esc} d). Requiere resolución del rol Administra.`, [{ t: 'Resolver ahora', a: 'resolvedec', id }]);
+}
+
 /** reglas de un riesgo abierto: el de su exposición (crítico, impacto o probabilidad) y el de mitigación faltante. `enM`: quien llama ve la iniciativa */
 export function reglasRiesgo(rid: string, j: Obj, ii: string | null, enM: boolean, critico: boolean, e: number): Obj[] {
   const out: Obj[] = [], inis = enM ? [ii!] : [], fx = (t: string) => [{ t, a: 'fxrisk', id: rid }];
@@ -117,14 +135,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     if (!hecho && estado === 'En curso') {
       const hv = hitos.map(h => h.j).filter(h => T(h, 'ini') === k && T(h, 'completado') !== 'true' && fechaDe(h, 'fecha') !== null && fechaDe(h, 'fecha')! < hoy)
         .sort((a, b) => (fechaDe(a, 'fecha')! < fechaDe(b, 'fecha')! ? -1 : fechaDe(a, 'fecha')! > fechaDe(b, 'fecha')! ? 1 : (T(a, 'id') ?? '') < (T(b, 'id') ?? '') ? -1 : 1));
-      const nhv = hv.length;
-      if (nhv > 0) {
-        const mx = dia(hoy) - dia(fechaDe(hv[0], 'fecha')!);
-        const lista = hv.slice(0, 3).map(h => cat('“', T(h, 'nombre'), '” (', fd(fechaDe(h, 'fecha')), ', hace ', dia(hoy) - dia(fechaDe(h, 'fecha')!), ' d)')).filter(x => x !== null);
-        out.push(hf('PMO', 'Hito vencido', mx > 30 || nhv > 2 ? 3 : 2, k, [k], cat(nhv, ' hito(s) vencido(s) en ', T(j, 'titulo')),
-          lista.length ? lista.join('; ') + (nhv > 3 ? '…' : '') : null,
-          [{ t: 'Replanificar primer hito', a: 'fxhito', id: T(hv[0], 'id') }, { t: 'Marcar completado', a: 'fxdone', id: T(hv[0], 'id') }]));
-      }
+      if (hv.length > 0) out.push(reglaHitoVencido(k, T(j, 'titulo'), hv, hv.length, hoy));
     }
   }
   // decisiones vencidas y escaladas
@@ -132,14 +143,12 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   for (const r of decP) {
     const l = fechaDe(r.j, 'limite'); if (l === null) continue;
     const d = dia(hoy) - dia(l);
-    if (d > 0) out.push(hf('PMO', 'Decisión vencida', 2, T(r.j, 'ini'), (T(r.j, 'ini') ?? '') !== '' ? [T(r.j, 'ini')!] : [],
-      `Decisión vencida hace ${d} d: ${T(r.j, 'titulo') ?? ''}`, `${T(r.j, 'tipo') ?? ''} · solicitada por ${T(r.j, 'solicita') ?? ''}. Debe resolverse en comité.`, [{ t: 'Resolver ahora', a: 'resolvedec', id: r.id }]));
+    if (d > 0) out.push(reglaDecisionVencida(r.id, r.j, d));
   }
   for (const r of decP) {
     const l = fechaDe(r.j, 'limite'); if (l === null) continue;
     const d = dia(hoy) - dia(l);
-    if (d > esc) out.push(hf('PMO', 'Decisión escalada', 3, T(r.j, 'ini'), (T(r.j, 'ini') ?? '') !== '' ? [T(r.j, 'ini')!] : [],
-      `Decisión escalada (${d} d de atraso): ${T(r.j, 'titulo') ?? ''}`, `Superó el plazo de escalamiento (${esc} d). Requiere resolución del rol Administra.`, [{ t: 'Resolver ahora', a: 'resolvedec', id: r.id }]));
+    if (d > esc) out.push(reglaDecisionEscalada(r.id, r.j, d, esc));
   }
   // ===== Reglas de riesgos =====
   for (const r of riesgos) {

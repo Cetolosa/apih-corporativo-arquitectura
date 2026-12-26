@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -547,6 +547,41 @@ export class AzureSqlBackend implements Backend {
       WHERE r.prioritaria = 1 AND r.estado NOT IN (N'Stand By', N'Cancelado', N'Rechazada', N'Aprobada') AND ${enArea}
       ORDER BY ISNULL(o.k, 99), r.id OPTION (RECOMPILE);`)).recordset;
     return { ids: filas.map(x => x.id as string), total: Number(filas[0]?.total ?? 0) };
+  }
+  /** Hitos vencidos (por proyecto en curso) y decisiones vencidas o escaladas: cuántos hay y los primeros `tope` por severidad, con sus documentos */
+  async hallazgosPmo(c: ConsultaHallazgosPmo): Promise<HallazgosPmo> {
+    const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos, todo = c.alcance.todo;
+    const veIni = todo ? '1 = 1' : porFicha ? `(y.con_ficha = 0 OR y.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
+      : `(y.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = y.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    const veDec = todo ? '' : porFicha ? `AND h.ficha IN (SELECT N'' ${bin} UNION SELECT value ${bin} FROM OPENJSON(@proy))`
+      : `AND (h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
+    const enArea = (id: string) => (c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${id} AND g.area = @area)` : '1 = 1');
+    const vence = 'TRY_CONVERT(date, LEFT(h.fecha, 10), 23)';
+    const pedir = async (): Promise<sql.Request> => (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .input('area', sql.NVarChar(200), c.area).input('hoy', sql.VarChar(10), c.hoy).input('esc', sql.Int, c.escala).input('tope', sql.Int, c.tope);
+    const hitos = (await (await pedir()).query(`
+      SELECT y.id AS ini, y.titulo, v.n, CASE WHEN DATEDIFF(day, v.m, @hoy) > 30 OR v.n > 2 THEN 3 ELSE 2 END AS sev INTO #h
+      FROM (SELECT h.ini, COUNT_BIG(*) AS n, MIN(${vence}) AS m FROM apih.hitos h WHERE h.completado = 0 AND ${vence} < @hoy GROUP BY h.ini) v
+      JOIN apih.iniciativas y ON y.id = v.ini AND y.es_prop = 0 AND y.estado = N'En curso' AND ${veIni} AND ${enArea('y.id')} OPTION (RECOMPILE);
+      SELECT sev, COUNT_BIG(*) AS n FROM #h GROUP BY sev;
+      SELECT t.ini, t.titulo, t.n, d.datos FROM (
+        SELECT ini, titulo, n, sev, ROW_NUMBER() OVER (PARTITION BY sev ORDER BY ini) AS k FROM #h) t
+      CROSS APPLY (SELECT TOP (3) r.datos, ${vence} AS f, h.id FROM apih.hitos h JOIN apih.registros r ON r.lista = N'APIH_Hitos' AND r.id = h.id COLLATE DATABASE_DEFAULT
+        WHERE h.ini = t.ini AND h.completado = 0 AND ${vence} < @hoy ORDER BY ${vence}, h.id) d
+      WHERE t.k <= @tope ORDER BY t.ini, d.f, d.id OPTION (RECOMPILE);
+      DROP TABLE #h;`)).recordsets as any[];
+    const desde = `FROM apih.tramites h LEFT JOIN (SELECT y.id FROM apih.iniciativas y WHERE ${veIni}) i ON i.id = h.ini
+      WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${vence} < @hoy ${veDec} AND (h.ini = N'' OR (i.id IS NOT NULL AND ${enArea('i.id')}))`;
+    const escalada = `${vence} < DATEADD(day, -@esc, CONVERT(date, @hoy, 23))`;
+    const filasDe = (cond: string) => `SELECT TOP (@tope) h.id, r.datos ${desde.replace('WHERE', 'JOIN apih.registros r ON r.lista = h.origen AND r.id = h.reg COLLATE DATABASE_DEFAULT WHERE')} AND ${cond} ORDER BY h.id OPTION (RECOMPILE);`;
+    const dec = (await (await pedir()).query(`
+      SELECT COUNT_BIG(*) AS vencidas, COUNT_BIG(CASE WHEN ${escalada} THEN 1 END) AS escaladas ${desde} OPTION (RECOMPILE);
+      ${filasDe('1 = 1')} ${filasDe(escalada)}`)).recordsets as any[];
+    const porSev: Record<string, number> = {}, porIni = new Map<string, HallazgosPmo['hitos']['filas'][number]>();
+    for (const x of hitos[0]) porSev[String(x.sev)] = Number(x.n);
+    for (const x of hitos[1]) { let p = porIni.get(x.ini); if (!p) porIni.set(x.ini, p = { ini: x.ini, titulo: x.titulo, n: Number(x.n), docs: [] }); p.docs.push(String(x.datos).slice(3)); }
+    const doc = (x: any) => ({ id: x.id as string, doc: String(x.datos).slice(3) });
+    return { hitos: { porSev, filas: [...porIni.values()] }, decisiones: { vencidas: Number(dec[0][0].vencidas), escaladas: Number(dec[0][0].escaladas), filasVencidas: dec[1].map(doc), filasEscaladas: dec[2].map(doc) } };
   }
   /** Riesgos que disparan una regla de Análisis: cuántos hallazgos hay por severidad y los primeros `tope` de cada una, por id */
   async hallazgosRiesgos(c: ConsultaHallazgosRiesgos): Promise<{ porSev: Record<string, number>; filas: HallazgoRiesgo[] }> {
