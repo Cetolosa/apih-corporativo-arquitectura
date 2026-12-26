@@ -20,7 +20,7 @@ export async function pantallaCapacidad(ctx: Ctx, a: Obj, referencia = false): P
   const indexada = referencia || persona ? undefined : ctx.uow.backend.capacidad?.bind(ctx.uow.backend);
   if (indexada) {
     const hoy = await ctx.hoy(), meses = mesesDesde(hoy), cfg = await ctx.cfg();
-    const d = await indexada({ ...(await alcance(ctx)), area, abierta, hoy, meses, cap: capmax, topeProyectos: TOPE_PROYECTOS });
+    const d = await indexada({ ...(await alcance(ctx)), area, abierta, hoy, meses, cap: capmax, veMontos: await ctx.veMontos(), topeProyectos: TOPE_PROYECTOS });
     if (d) return { meses, candidatas: d.candidatas, gente: d.gente.map(p => ({ ...filaCapacidad(p.n, p.ns, isObj(cfg.capPers) ? cfg.capPers : {}, capmax), np: p.np, ps: p.n === abierta ? d.proyectos : [] })) };
   }
   const g = await filtroGlobal(ctx, area, persona);

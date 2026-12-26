@@ -508,10 +508,11 @@ export class AzureSqlBackend implements Backend {
       FROM apih.iniciativa_resumen r ${ver} WHERE ${carga}`;
     const meses = c.meses.map((_, k) => `SUM(CASE WHEN b.s <= @e${k} AND (b.e IS NULL OR b.e >= @s${k}) THEN 1 ELSE 0 END) AS m${k}`).join(', ');
     const req = (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
-      .input('area', sql.NVarChar(200), c.area).input('hoy', sql.NVarChar(10), c.hoy).input('abierta', sql.NVarChar(200), c.abierta).input('cap', sql.Float, c.cap).input('tope', sql.Int, c.topeProyectos);
+      .input('area', sql.NVarChar(200), c.area).input('hoy', sql.NVarChar(10), c.hoy).input('abierta', sql.NVarChar(200), c.abierta).input('cap', sql.Float, c.cap).input('montos', sql.Bit, c.veMontos).input('tope', sql.Int, c.topeProyectos);
     c.meses.forEach((m, k) => { req.input('s' + k, sql.NVarChar(10), m.s).input('e' + k, sql.NVarChar(10), m.e); });
-    // puntaje = (base + factor del líder × 10) / 5; quien ya lleva proyectos suma menos
-    const punto = `CASE WHEN r.pun_base IS NULL THEN 0 ELSE FLOOR((r.pun_base + CASE WHEN r.lider = N'' THEN 0 ELSE
+    // puntaje = (base + retorno × 15 + factor del líder × 10) / 5; quien ya lleva proyectos suma menos; el retorno solo para quien ve montos
+    const retorno = 'CASE WHEN @montos = 1 AND r.presupuesto > 0 THEN CASE WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 < 0 THEN 0 WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 > 1 THEN 1 ELSE (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 END * 75 ELSE 0 END';
+    const punto = `CASE WHEN r.pun_base IS NULL THEN 0 ELSE FLOOR((r.pun_base + ${retorno} + CASE WHEN r.lider = N'' THEN 0 ELSE
       CASE WHEN 1 - ISNULL(l.n, 0) / @cap < 0 THEN 0 ELSE 1 - ISNULL(l.n, 0) / @cap END * 50 END) / 5.0 + 0.5) END`;
     const rs = (await req.query(`
       SELECT b.lider AS n, COUNT_BIG(*) AS np, ${meses} FROM (${base}) b GROUP BY b.lider HAVING SUM(b.en) > 0 OPTION (RECOMPILE);

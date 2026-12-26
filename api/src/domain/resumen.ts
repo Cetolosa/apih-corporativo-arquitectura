@@ -45,20 +45,20 @@ export async function resumenDe(ctx: Ctx, lista: string, j: Obj, id: string): Pr
     fc: fecha(fc), sube: estado !== 'Finalizado' && !hecho && estado !== 'Stand By' && enFases && num(j, 'avance') < 100, fin_plan: fecha(finPlan),
     inicio: t('inicioPlan').slice(0, 40), fin: t('finPlan').slice(0, 40), presupuesto: num(j, 'presupuesto'), gastado: num(j, 'gastado'),
     cap_ini: fecha(fechaDe(j, 'inicioPlan') ?? fechaDe(j, 'inicioReal') ?? fechaDe(j, 'creada')),
-    pun_base: puntajeBase(j, num(j, 'presupuesto') > 0 ? ((num(j, 'beneficio') - num(j, 'presupuesto')) / num(j, 'presupuesto')) * 100 : null),
+    pun_base: puntajeBase(j),
     beneficio: num(j, 'beneficio'), area: t('area').slice(0, 400), cuenta_atraso: !hecho && estado !== 'Stand By' && enFases,
     moneda: MONEDAS.includes(t('moneda')) ? t('moneda') : 'CLP', texto: [id, t('titulo'), t('lider'), t('sponsor'), t('proveedor'), t('desc')].join(' '),
   };
 }
 
-/* suma ponderada de la evaluación sin el factor del líder, que depende de cuántos proyectos lleve ese día */
-function puntajeBase(j: Obj, roi: number | null): number | null {
+/* suma ponderada de la evaluación sin el factor del líder (depende de cuántos proyectos lleve ese día) ni el retorno (quien no ve montos no lo suma) */
+function puntajeBase(j: Obj): number | null {
   const s = j.score;
   if (!isObj(s)) return null;
   const g = (k: string): number | null => { const t = T(s, k); return t === null || t === '' || isNaN(Number(t)) ? null : Number(t); };
   const valor = g('valor'), estr = g('estrategia'), esf = g('esfuerzo'), rie = g('riesgo');
   if (valor === null || estr === null || esf === null || rie === null) return null;
-  return valor * 30 + estr * 25 + (roi === null ? 0 : Math.max(0, Math.min(1, roi / 200)) * 5) * 15 + (6 - esf) * 15 + (6 - rie) * 5;
+  return valor * 30 + estr * 25 + (6 - esf) * 15 + (6 - rie) * 5;
 }
 
 /** Calcula hasta `n` resúmenes pendientes dentro de la transacción en curso. Devuelve cuántos calculó. */

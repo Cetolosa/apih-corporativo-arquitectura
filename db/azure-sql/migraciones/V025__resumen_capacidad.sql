@@ -1,4 +1,4 @@
--- Capacidad desde el resumen: inicio para la carga y puntaje de priorización sin el factor del líder (NULL: sin evaluación completa).
+-- Capacidad desde el resumen: inicio para la carga y puntaje de priorización sin el factor del líder ni el retorno (NULL: sin evaluación completa).
 ALTER TABLE apih.iniciativa_resumen ADD cap_ini date NULL, pun_base float NULL;
 GO
 CREATE INDEX ix_res_capacidad ON apih.iniciativa_resumen (es_prop, lider) INCLUDE (lista, estado, fase, rag, hecho, cap_ini, fin_plan, fc, sube, pun_base, beneficio, presupuesto);

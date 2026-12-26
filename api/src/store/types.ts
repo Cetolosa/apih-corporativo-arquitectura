@@ -187,7 +187,7 @@ export type { Obj };
 export interface ConsultaContadores { alcance: ConsultaHitos['alcance']; area: string; yo: string; hoy: string; umbral: number; propios: { lider: string; u: number }[] }
 export interface Contadores { propuestas: number; riesgos: number; hitos: number; compromisos: number; cambios: number; decisiones: number }
 export interface ConsultaInicio { alcance: ConsultaHitos['alcance']; area: string; hoy: string; veMontos: boolean; umbral: number; propios: { lider: string; u: number }[]; tolerancia: Tolerancia }
-export interface ConsultaCapacidad { alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; topeProyectos: number }
+export interface ConsultaCapacidad { alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; veMontos: boolean; topeProyectos: number }
 export interface DatosCapacidad {
   gente: { n: string; np: number; ns: number[] }[];
   proyectos: { id: string; s: string; e: string | null; titulo: string; fase: string; rag: string }[];
