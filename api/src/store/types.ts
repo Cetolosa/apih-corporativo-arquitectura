@@ -203,7 +203,7 @@ export interface ConsultaHallazgosRiesgos { alcance: ConsultaHitos['alcance']; a
 /** riesgo abierto que dispara al menos una regla; `enM`: quien llama ve su iniciativa; `u`: umbral crítico que le aplica */
 export interface HallazgoRiesgo { id: string; ini: string; desc: string; mit: string; estado: string; dueno: string; prob: number; imp: number; enM: boolean; u: number }
 export interface ConsultaHallazgosPmo { alcance: ConsultaHitos['alcance']; area: string; hoy: string; escala: number; tope: number }
-export interface ConsultaHallazgosProyectos { alcance: ConsultaHitos['alcance']; area: string; hoy: string; tope: number; tolerancia: Tolerancia; sinUpdate: Tolerancia; umbral: number; propios: { lider: string; u: number }[] }
+export interface ConsultaHallazgosProyectos { alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; tolerancia: Tolerancia; sinUpdate: Tolerancia; umbral: number; propios: { lider: string; u: number }[] }
 /** orden: 0 atrasado, 1 línea base, 2 sin actualización, 3 revisión de «Pausado» vencida (el orden de las reglas dentro de una iniciativa) */
 export interface HallazgoProyecto {
   ini: string; orden: number; sev: number; doc: string; fc: string | null; desv: number; avance: number; du: number; spi: number | null; cpi: number | null; dfin: number | null; hv: number; rc: number;

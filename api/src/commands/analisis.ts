@@ -52,7 +52,7 @@ export async function hallazgosDeProyectos(ctx: Ctx, area: string): Promise<{ po
   const cfg = await ctx.cfg();
   if ((await ctx.rol()) === null || (isObj(cfg.reglas) && cfg.reglas.pmo === false)) return { porSev: {}, filas: [] };
   const hoy = await ctx.hoy();
-  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), area, hoy, tope: TOPE_HALLAZGOS, tolerancia: await tolerancias(ctx), sinUpdate: await tolerancias(ctx, 'diasSinUpdate') });
+  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, tolerancia: await tolerancias(ctx), sinUpdate: await tolerancias(ctx, 'diasSinUpdate') });
   if (!r) return null;
   const filas: Obj[] = [];
   for (const x of r.filas) {
