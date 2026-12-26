@@ -20,6 +20,14 @@ import { contadores } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
+let DIAG = '';
+const q0 = (sql.Request.prototype as any).query;
+(sql.Request.prototype as any).query = function (texto: string, ...r: any[]) {
+  if (!DIAG || typeof texto !== 'string') return q0.call(this, texto, ...r);
+  const et = DIAG, t: number[][] = [], t0 = Date.now();
+  this.on('info', (m: any) => { const x = /CPU time = (\d+) ms,\s+elapsed time = (\d+) ms/.exec(m.message); if (x && m.number === 3612) t.push([Number(x[1]), Number(x[2])]); });
+  return q0.call(this, 'SET STATISTICS TIME ON;\n' + texto, ...r).then((v: any) => { const ms = Date.now() - t0; if (ms > 200) console.log('DIAG ' + et + ' ' + ms + 'ms «' + texto.trim().slice(0, 60).replace(/\s+/g, ' ') + '» ' + t.map((x, k) => [k, ...x]).filter(x => x[2] > 100).map(x => '#' + x[0] + ':' + x[2] + '(cpu ' + x[1] + ')').join(' ')); return v; });
+};
 
 const SERVER = process.env.SQL_TEST_SERVER;
 const VOL = Number(process.env.APIH_VOLUMEN ?? 100_000);
@@ -582,6 +590,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       // Inicio recorre todas las iniciativas: se copian las de volumen a la tabla indexada
       await pool.request().query("INSERT INTO apih.iniciativas (id, titulo, lider, estado, es_prop, comun, con_ficha) SELECT id, titulo_orden, lider, estado, es_prop, 1, 0 FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'");
       for (const email of [ADM, ED]) {
+        DIAG = 'inicio ' + email.split('@')[0];
         const t3 = Date.now(), r: any = await como(email, c => inicio(c, { p_filtros: {} })), ims = Date.now() - t3;
         console.log(`volumen inicio ${VOL} ${email}: ${ims} ms, total ${r.kpis.total}, salud ${r.salud.ids.length}`);
         expect(ims).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
@@ -598,19 +607,20 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       console.log(`volumen hoja de ruta ${VOL}: ${hms} ms, marcadas ${h.total}, devueltas ${h.ids.length}`);
       expect(h.ids.length).toBe(200);
       expect(hms).toBeLessThan(1500);
-      const t6 = Date.now(), p = (await como(ADM, c => hallazgosDeProyectos(c, '')))!, pms = Date.now() - t6;   // sin documentos de prueba: mide conteo y orden
+      DIAG = 'proyectos'; const t6 = Date.now(), p = (await como(ADM, c => hallazgosDeProyectos(c, '')))!, pms = Date.now() - t6;   // sin documentos de prueba: mide conteo y orden
       console.log(`volumen hallazgos de proyectos ${VOL}: ${pms} ms, ${JSON.stringify(p.porSev)}`);
       expect(pms).toBeLessThan(VOL > 100_000 ? 20_000 : 3000);
-      const t7 = Date.now(), q = (await como(ADM, c => hallazgosDeRoadmap(c, '')))!, qms = Date.now() - t7;
+      DIAG = 'roadmap'; const t7 = Date.now(), q = (await como(ADM, c => hallazgosDeRoadmap(c, '')))!, qms = Date.now() - t7;
       console.log(`volumen hallazgos de roadmap ${VOL}: ${qms} ms, ${JSON.stringify(q.porSev)}`);
       expect(qms).toBeLessThan(VOL > 100_000 ? 40_000 : 8000);
       const t8 = Date.now(), an: any = await como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })), ams = Date.now() - t8;
       console.log(`volumen análisis ${VOL}: ${ams} ms, total ${an.total}, filas ${an.filas.length}`);
       expect(an.filas.length).toBe(200);
       expect(ams).toBeLessThan(VOL > 100_000 ? 60_000 : 12_000);
-      const t9 = Date.now(), re: any = await como(ADM, c => resumenEjecutivo(c, { p_filtros: {} })), rms = Date.now() - t9;
+      DIAG = 'resumen'; const t9 = Date.now(), re: any = await como(ADM, c => resumenEjecutivo(c, { p_filtros: {} })), rms = Date.now() - t9;
       console.log(`volumen resumen ejecutivo ${VOL}: ${rms} ms, activos ${re.kpis.activos}, foco ${re.foco.length}`);
       expect(rms).toBeLessThan(VOL > 100_000 ? 60_000 : 8000);
+      DIAG = '';
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
       expect(k.filas.length).toBeLessThanOrEqual(8 * 50);
