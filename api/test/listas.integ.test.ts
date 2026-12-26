@@ -296,6 +296,10 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       expect(Object.values(r.porSev).reduce((a, x) => a + x, 0)).toBe(esperado.length);
       if (email === ADM && !area) expect(new Set(esperado.map((x: any) => x.regla)).size).toBe(3);
     }
+    // un hito sin fecha tampoco cuenta como vencido en Inicio
+    for (const id of ['v10-ha7', 'v10-ha8', 'v10-ha9']) await poner('APIH_Hitos', id, { ini: 'V10-2', nombre: 'Sin fecha', fecha: '', completado: false });
+    await cargarResumenes(b, 200);
+    expect(await como(ADM, c => inicio(c, { p_filtros: {} }))).toEqual(await como(ADM, c => inicio(c, { p_filtros: {} }, true)));
   }, 600_000);
 
   it('ficha: en SQL trae lo mismo que filtrar las listas completas', async () => {

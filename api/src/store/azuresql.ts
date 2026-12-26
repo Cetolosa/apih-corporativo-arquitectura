@@ -441,7 +441,7 @@ export class AzureSqlBackend implements Backend {
           + CASE b.prioridad WHEN N'Alta' THEN 12 WHEN N'Media' THEN 6 ELSE 0 END + ISNULL(v.n, 0) * 4 AS crit
       INTO #v FROM #b b
       LEFT JOIN (SELECT h.ini, SUM(h.prob * h.imp) AS s FROM apih.riesgos h WHERE h.cerrado = 0 AND ${permiso} GROUP BY h.ini) x ON x.ini = b.id
-      LEFT JOIN (SELECT h.ini, COUNT_BIG(*) AS n FROM apih.hitos h WHERE h.completado = 0 AND TRY_CONVERT(date, LEFT(h.fecha, 10), 23) < @hoy GROUP BY h.ini) v ON v.ini = b.id
+      LEFT JOIN (SELECT h.ini, COUNT_BIG(*) AS n FROM apih.hitos h WHERE h.completado = 0 AND TRY_CONVERT(date, NULLIF(LEFT(h.fecha, 10), N''), 23) < @hoy GROUP BY h.ini) v ON v.ini = b.id
       WHERE b.es_prop = 0 AND b.hecho = 0 OPTION (RECOMPILE);
 
       SELECT TOP (6) id FROM #v WHERE fase IN ${FASES} OR fase = N'Cierre' ORDER BY crit DESC, id;
