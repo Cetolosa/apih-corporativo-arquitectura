@@ -1134,6 +1134,7 @@ export class AzureSqlBackend implements Backend {
   }
 
   /** Cola local (evita agotar el pool) + bloqueo de aplicación en la base (serializa entre instancias). La transacción se confirma al terminar `fn`. */
+  enTransaccion(): boolean { return !!this.tx.getStore(); }
   exclusivo<T>(fn: () => Promise<T>): Promise<T> {
     const p = this.cola.then(() => this.conLock(fn), () => this.conLock(fn));
     this.cola = p.catch(() => undefined);
