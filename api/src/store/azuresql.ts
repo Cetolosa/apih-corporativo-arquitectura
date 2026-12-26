@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, DatosResumen, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Tolerancia, DatosResumen, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -41,6 +41,19 @@ async function escribirResumenes(q: sql.Request, resumenes: Map<string, Resumen 
     INSERT INTO apih.iniciativa_resumen (id, ${cols.join(', ')})
     SELECT id, ${cols.join(', ')} FROM OPENJSON(@filas) WITH (id nvarchar(100), ${cols.map(c => `${c} ${COLS_RESUMEN[c]}`).join(', ')});
     DELETE FROM apih.resumen_pendiente WHERE id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@ids));`);
+}
+
+/** Límite (tolerancia, días) propio de quien lidera. Solo cuentan los distintos del general: sin ninguno es una constante;
+ *  con alguno van a una tabla temporal con clave, para no leer el JSON una vez por fila. */
+function limite(req: sql.Request, tabla: string, t: Tolerancia, org: string): { preparar: string; de: (col: string) => string } {
+  const propios = Object.fromEntries(Object.entries(t.lideres).filter(([, v]) => v !== t.org));
+  if (!Object.keys(propios).length) return { preparar: '', de: () => org };
+  req.input(tabla, sql.NVarChar(sql.MAX), JSON.stringify(propios));
+  return {
+    preparar: `CREATE TABLE #${tabla} (k nvarchar(200) COLLATE Latin1_General_BIN2 NOT NULL PRIMARY KEY, v float NOT NULL);
+      INSERT INTO #${tabla} (k, v) SELECT [key], CONVERT(float, [value]) FROM OPENJSON(@${tabla});`,
+    de: col => `ISNULL((SELECT v FROM #${tabla} WHERE k = LOWER(TRIM(${col})) COLLATE Latin1_General_BIN2), ${org})`,
+  };
 }
 
 export class AzureSqlBackend implements Backend {
@@ -625,26 +638,26 @@ export class AzureSqlBackend implements Backend {
       : `AND (h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
     const enArea = c.area ? 'AND EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)' : '';
     // límites propios de quien lidera
-    const lider = `LOWER(TRIM(r.lider)) ${bin}`;
-    const tol = `ISNULL((SELECT TOP (1) t.value FROM OPENJSON(@tol) t WHERE t.[key] ${bin} = ${lider}), @org)`;
-    const sin = `ISNULL((SELECT TOP (1) t.value FROM OPENJSON(@sin) t WHERE t.[key] ${bin} = ${lider}), @sorg)`;
+    const req = await this.req();
+    const lt = limite(req, 'tol', c.tolerancia, '@org'), ls = limite(req, 'sin', c.sinUpdate, '@sorg');
     const fc = 'CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date)) THEN CAST(@hoy AS date) ELSE r.fc END';
     const pv = 'r.base_pres * CASE WHEN DATEDIFF(day, r.base_ini, @hoy) <= 0 THEN 0.0E0 ELSE CASE WHEN CAST(DATEDIFF(day, r.base_ini, @hoy) AS float) / (CASE WHEN DATEDIFF(day, r.base_ini, r.base_fin) < 1 THEN 1 ELSE DATEDIFF(day, r.base_ini, r.base_fin) END) > 1 THEN 1.0E0 ELSE CAST(DATEDIFF(day, r.base_ini, @hoy) AS float) / (CASE WHEN DATEDIFF(day, r.base_ini, r.base_fin) < 1 THEN 1 ELSE DATEDIFF(day, r.base_ini, r.base_fin) END) END END';
     const ev = 'r.base_pres * r.avance / 100';
     const base = `SELECT r.id, r.lista, r.avance, ${fc} AS fc, r.estado, r.est_rev, r.base_pres, r.gastado AS ac, r.base_ini, r.base_fin,
         CASE WHEN r.fin_plan IS NULL OR (${fc}) IS NULL OR (${fc}) <= r.fin_plan THEN 0 ELSE DATEDIFF(day, r.fin_plan, ${fc}) END AS desv,
         CASE WHEN r.act IS NULL THEN 999 ELSE DATEDIFF(day, r.act, @hoy) END AS du,
-        ${tol} AS tol, ${sin} AS thr, ${pv} AS pv, ${ev} AS ev,
+        ${lt.de('r.lider')} AS tol, ${ls.de('r.lider')} AS thr, ${pv} AS pv, ${ev} AS ev,
         CASE WHEN r.estado = N'En curso' AND r.fase IN (N'Planificación', N'Ejecución', N'Transición') THEN 1 ELSE 0 END AS activo
       FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id AND ${veIni}
       WHERE r.es_prop = 0 AND r.estado IN (N'En curso', N'Pausado') ${enArea}`;
     const spi = 'CASE WHEN b.base_pres > 0 AND b.pv > 0 THEN b.ev / b.pv END', cpi = 'CASE WHEN b.base_pres > 0 AND b.ac > 0 THEN b.ev / b.ac END';
-    const req = (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+    req.input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.VarChar(10), c.hoy).input('tope', sql.Int, c.tope)
-      .input('org', sql.Float, c.tolerancia.org).input('tol', sql.NVarChar(sql.MAX), JSON.stringify(c.tolerancia.lideres))
-      .input('sorg', sql.Float, c.sinUpdate.org).input('sin', sql.NVarChar(sql.MAX), JSON.stringify(c.sinUpdate.lideres))
+      .input('org', sql.Float, c.tolerancia.org).input('sorg', sql.Float, c.sinUpdate.org)
       .input('montos', sql.Bit, c.veMontos).input('uorg', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios));
     const rs = (await req.query(`
+      ${lt.preparar}
+      ${ls.preparar}
       SELECT * INTO #b FROM (${base}) x OPTION (RECOMPILE);
       SELECT p.id, p.lista, p.orden, p.sev INTO #p FROM (
         SELECT b.id, b.lista, 0 AS orden, CASE WHEN b.desv > 30 THEN 3 ELSE 2 END AS sev FROM #b b WHERE b.activo = 1 AND b.desv > b.tol
@@ -674,26 +687,27 @@ export class AzureSqlBackend implements Backend {
     const veRiesgo = todo ? '' : porFicha ? `AND h.ficha IN (SELECT N'' ${bin} UNION SELECT value ${bin} FROM OPENJSON(@proy))`
       : `AND (h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
     const enArea = (id: string) => (c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${id} AND g.area = @area)` : '1 = 1');
-    const propio = (j: string, org: string, col: string) => `ISNULL((SELECT TOP (1) t.value FROM OPENJSON(${j}) t WHERE t.[key] ${bin} = LOWER(TRIM(${col})) ${bin}), ${org})`;
+    const req = await this.req();
+    const lt = limite(req, 'tol', c.tolerancia, '@org'), la = limite(req, 'amb', c.amb, '@aorg'), lr = limite(req, 'roj', c.rojo, '@rorg');
     const tres = "(N'Planificación', N'Ejecución', N'Transición')";
     const retorno = 'CASE WHEN @montos = 1 AND r.presupuesto > 0 THEN CASE WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 < 0 THEN 0 WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 > 1 THEN 1 ELSE (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 END * 75 ELSE 0 END';
     const punto = `CASE WHEN r.pun_base IS NULL THEN 0 ELSE FLOOR((r.pun_base + ${retorno} + CASE WHEN r.lider = N'' THEN 0 ELSE
       CASE WHEN 1 - ISNULL(l.n, 0) / CAST(@cap AS float) < 0 THEN 0 ELSE 1 - ISNULL(l.n, 0) / CAST(@cap AS float) END * 50 END) / 5.0 + 0.5) END`;
     const activa = 'b.es_prop = 0 AND b.estado NOT IN (N\'Finalizado\', N\'Cancelado\', N\'Stand By\')';
-    const req = (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+    req.input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.VarChar(10), c.hoy).input('tope', sql.Int, c.tope).input('cap', sql.Int, c.cap).input('montos', sql.Bit, c.veMontos)
       .input('deps', sql.Bit, c.dependencias).input('road', sql.Bit, c.roadmap)
-      .input('org', sql.Float, c.tolerancia.org).input('tol', sql.NVarChar(sql.MAX), JSON.stringify(c.tolerancia.lideres))
-      .input('aorg', sql.Float, c.amb.org).input('amb', sql.NVarChar(sql.MAX), JSON.stringify(c.amb.lideres))
-      .input('rorg', sql.Float, c.rojo.org).input('roj', sql.NVarChar(sql.MAX), JSON.stringify(c.rojo.lideres))
+      .input('org', sql.Float, c.tolerancia.org).input('aorg', sql.Float, c.amb.org).input('rorg', sql.Float, c.rojo.org)
       .input('uorg', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios));
     const rs = (await req.query(`
+      ${lt.preparar}
+      ${la.preparar}
+      ${lr.preparar}
       -- lo visible, con el fin proyectado a hoy
       SELECT r.id, r.lista, r.es_prop, r.estado, r.fase, r.rag, r.prioridad, r.lider, r.fin_plan, r.deps, r.desde, r.est_rev, r.sin_sponsor, r.sin_bc, r.presupuesto, r.beneficio, r.pun_base, r.cuenta_atraso,
         CASE WHEN r.inicio LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]%' THEN LEFT(r.inicio, 10) END AS ip,
         CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date)) THEN CAST(@hoy AS date) ELSE r.fc END AS fc
       INTO #b FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id AND ${veIni} OPTION (RECOMPILE);
-      CREATE UNIQUE CLUSTERED INDEX ix ON #b (id);
       SELECT b.lider, COUNT_BIG(*) AS n INTO #carga FROM #b b WHERE ${activa} AND b.fase IN ${tres} AND b.lider <> N'' GROUP BY b.lider;
       CREATE TABLE #p (bloque int NOT NULL, clave nvarchar(200) COLLATE Latin1_General_BIN2 NOT NULL, sub int NOT NULL, sev int NOT NULL, dep nvarchar(100) COLLATE Latin1_General_BIN2 NULL, rc int NOT NULL, pt int NOT NULL);
 
@@ -707,7 +721,7 @@ export class AzureSqlBackend implements Backend {
           GROUP BY h.ini;
         INSERT INTO #p SELECT 0, v.id, v.sub, CASE WHEN v.rojo + v.atrasada + CASE WHEN v.rc > 0 THEN 1 ELSE 0 END > 1 THEN 3 ELSE 2 END, v.dep, v.rc, 0
         FROM (SELECT d.id, d.sub, d.dep, CASE WHEN p.rag = N'Rojo' THEN 1 ELSE 0 END AS rojo,
-                CASE WHEN p.cuenta_atraso = 1 AND p.fin_plan IS NOT NULL AND DATEDIFF(day, p.fin_plan, p.fc) > ${propio('@tol', '@org', 'p.lider')} AND p.fc > p.fin_plan THEN 1 ELSE 0 END AS atrasada,
+                CASE WHEN p.cuenta_atraso = 1 AND p.fin_plan IS NOT NULL AND DATEDIFF(day, p.fin_plan, p.fc) > ${lt.de('p.lider')} AND p.fc > p.fin_plan THEN 1 ELSE 0 END AS atrasada,
                 ISNULL(x.rc, 0) AS rc
               FROM #d d JOIN #b p ON p.id = d.dep LEFT JOIN #rc x ON x.ini = d.dep
               WHERE p.estado NOT IN (CASE WHEN p.es_prop = 1 THEN N'Aprobada' ELSE N'Finalizado' END, CASE WHEN p.es_prop = 1 THEN N'Rechazada' ELSE N'Cancelado' END, N'Retirada', N'Stand By')) v
@@ -727,7 +741,7 @@ export class AzureSqlBackend implements Backend {
           LEFT JOIN (SELECT y.lider, COUNT_BIG(*) AS n FROM #b y WHERE y.es_prop = 0 AND y.lider <> N'' AND y.estado NOT IN (N'Finalizado', N'Cancelado', N'Stand By') GROUP BY y.lider) l ON l.lider = r.lider
           WHERE r.es_prop = 1 AND r.estado = N'Vigente' AND (r.fase = N'Aprobación' OR (r.fase = N'Evaluación' AND ${punto} >= 70)) ORDER BY pt DESC, r.id) t WHERE ${enArea('t.id')};
         SELECT b.id, b.estado, b.fase, b.est_rev, b.sin_sponsor, b.sin_bc, b.presupuesto, b.beneficio, ISNULL(DATEDIFF(day, b.desde, @hoy), 0) AS dias,
-          ${propio('@amb', '@aorg', 'b.lider')} AS amb, ${propio('@roj', '@rorg', 'b.lider')} AS roj
+          ${la.de('b.lider')} AS amb, ${lr.de('b.lider')} AS roj
           INTO #q FROM #b b WHERE b.es_prop = 1 AND b.estado NOT IN (N'Aprobada', N'Rechazada', N'Retirada', N'Stand By') AND ${enArea('b.id')};
         INSERT INTO #p SELECT 4, q.id, 0, CASE WHEN q.dias > q.roj THEN 2 ELSE 1 END, NULL, 0, 0 FROM #q q WHERE q.estado = N'Vigente' AND q.dias > q.amb;
         INSERT INTO #p SELECT 4, q.id, 1, 1, NULL, 0, 0 FROM #q q WHERE q.estado = N'En espera' AND q.est_rev < CAST(@hoy AS date);
@@ -741,7 +755,7 @@ export class AzureSqlBackend implements Backend {
       SELECT * INTO #t FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.sev, CASE WHEN p.bloque = 0 THEN 1 ELSE 0 END ORDER BY p.bloque, p.pt DESC, p.clave, p.sub) AS k FROM #p p) x WHERE x.k <= @tope;
       SELECT t.bloque, t.clave, t.sub, t.sev, g.datos, t.dep, y.titulo AS depTitulo, t.rc, t.pt, CONVERT(char(10), CASE WHEN t.dep IS NULL THEN b.fc ELSE p.fc END, 23) AS fc,
         CONVERT(char(10), b.fin_plan, 23) AS finPlan, b.ip AS inicio, CAST(CASE WHEN p.rag = N'Rojo' THEN 1 ELSE 0 END AS bit) AS rojo,
-        CAST(CASE WHEN p.cuenta_atraso = 1 AND p.fc > p.fin_plan AND DATEDIFF(day, p.fin_plan, p.fc) > ${propio('@tol', '@org', 'p.lider')} THEN 1 ELSE 0 END AS bit) AS atrasada,
+        CAST(CASE WHEN p.cuenta_atraso = 1 AND p.fc > p.fin_plan AND DATEDIFF(day, p.fin_plan, p.fc) > ${lt.de('p.lider')} THEN 1 ELSE 0 END AS bit) AS atrasada,
         CASE WHEN p.fc > p.fin_plan THEN DATEDIFF(day, p.fin_plan, p.fc) ELSE 0 END AS desv,
         ISNULL(CASE WHEN t.bloque = 1 THEN (SELECT z.n FROM #carga z WHERE z.lider = t.clave) ELSE cg.n END, 0) AS nl, ISNULL(DATEDIFF(day, b.desde, @hoy), 0) AS dias
       FROM #t t LEFT JOIN #b b ON t.bloque <> 1 AND b.id = t.clave LEFT JOIN #b p ON p.id = t.dep LEFT JOIN apih.iniciativas y ON y.id = t.dep
