@@ -137,6 +137,9 @@ function cifras(nombre) {
   }
   return p;
 }
+ENLACES.cifrasCapacidad = () => (porPagina() ? cifras('capacidad') : null);
+/* un ajuste guardado (umbrales, tolerancia, capacidad) cambia las cifras: se vuelven a pedir */
+ENLACES.ajustesGuardados = () => { if (!porPagina()) return; VERSION.delete(St); render(); };
 ENLACES.cifrasInicio = () => (porPagina() ? cifras('inicio') : null);
 Acts.cifrasotra = d => { delete CIFRAS[d.v]; render(); };
 /* contadores del menú; null = contar en el navegador (sin lecturas del servidor, o si fallan) */

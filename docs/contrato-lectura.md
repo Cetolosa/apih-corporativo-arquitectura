@@ -86,3 +86,7 @@ Una presentación admite hasta 200 iniciativas; sobre ese tope no se arma ni se 
 ## `apih_inicio` (pantalla Inicio)
 
 `p_filtros {area, persona}` → indicadores, montos por moneda, conteos por fase, estado y RAG, top de riesgos y proyectos críticos, hitos, decisiones, trimestres del roadmap y hasta 200 códigos de «Salud del portfolio» (igualdad con la pantalla probada de extremo a extremo). No incluye «Mi trabajo» ni las alertas. Cálculo de referencia que recorre las listas: falta la consulta indexada y que la pantalla lo use.
+
+## `apih_pantalla_capacidad` (Capacidad)
+
+`p_filtros {area, persona}` → `{meses, gente, candidatas}`: la carga por líder de `apih_calculos.capacidad` con título, fase y RAG de cada proyecto, solo quienes tienen alguno dentro del filtro, y hasta 4 propuestas candidatas por puntaje. Cálculo de referencia (recorre las listas); falta la consulta indexada.

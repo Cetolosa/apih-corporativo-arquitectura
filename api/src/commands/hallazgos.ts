@@ -18,6 +18,20 @@ const int = (n: number) => rnd(n);
 const FIN = ['Finalizado', 'Cancelado', 'Stand By'];
 const trimestre = (f: string) => Math.floor((Number(f.slice(5, 7)) - 1) / 3) + 1;
 
+/** puntaje de las propuestas evaluadas (M: cada iniciativa con su marca _prop) */
+export function puntajes(c: Obj, M: Record<string, Obj>, ids: string[], cap: number): Obj {
+  const pun: Obj = {};
+  for (const k of ids) {
+    const j = M[k];
+    if (j._prop && isObj(j.score)) {
+      const nl = ids.filter(q => !M[q]._prop && noEn(T(M[q], 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) && (T(M[q], 'lider') ?? '') !== '' && T(M[q], 'lider') === T(j, 'lider')).length;
+      const r = c.ini?.[k]?.roi;
+      pun[k] = puntaje(j, r === null || r === undefined ? null : Number(r), nl, cap);
+    }
+  }
+  return pun;
+}
+
 export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   const hoy = await ctx.hoy(), cfg = await ctx.cfg();
   const cap = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
@@ -31,15 +45,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     const j = M[k];
     if (!j._prop && noEn(T(j, 'estado'), FIN) && en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición']) && (T(j, 'lider') ?? '') !== '') (carga[T(j, 'lider')!] ??= []).push(k);
   }
-  // puntaje de las propuestas evaluadas
-  for (const k of ids) {
-    const j = M[k];
-    if (j._prop && isObj(j.score)) {
-      const nl = ids.filter(q => !M[q]._prop && noEn(T(M[q], 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) && (T(M[q], 'lider') ?? '') !== '' && T(M[q], 'lider') === T(j, 'lider')).length;
-      const r = c.ini?.[k]?.roi;
-      pun[k] = puntaje(j, r === null || r === undefined ? null : Number(r), nl, cap);
-    }
-  }
+  Object.assign(pun, puntajes(c, M, ids, cap));
   // valor ganado contra la línea base
   for (const k of ids) {
     const j = M[k], b = j.base, ci = c.ini?.[k];

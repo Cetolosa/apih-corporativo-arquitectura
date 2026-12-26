@@ -222,6 +222,29 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       const local = await pintar(true), servidor = await pintar(false);
       if (local !== servidor) { let k = 0; while (local[k] === servidor[k]) k++; r.inicioPantalla = false; errs.push(area + '/' + persona + ' local «' + local.slice(k - 80, k + 80) + '» servidor «' + servidor.slice(k - 80, k + 80) + '»'); }
     }
+    // Capacidad: la misma pantalla y el mismo CSV con la lectura del servidor, con una propuesta candidata
+    await p.evaluate(async () => {
+      await cmdServidor('apih_guardar_iniciativa', { p_tipo: 'Propuesta', p_datos: { titulo: 'Candidata capacidad', area: 'BISE', lider: miUsuario(), motivoAlta: 'prueba' } });
+      await cmdServidor('apih_transicion', { p_id: St.ini.find(x => x.titulo === 'Candidata capacidad').id, p_fase: 'Aprobación', p_forzar: true, p_motivo: 'prueba', p_nota: 'prueba' });
+    });
+    r.capacidadPantalla = true;
+    for (const [area, persona] of [['Todas', ''], ['BISE', ''], ['Todas', '__yo'], ['Todas', 'Nadie']]) {
+      const pintar = async local => {
+        await enNavegador(local);
+        await p.evaluate(([a, q]) => { St.cfg.areaGlobal = a; FL.resp = q === '__yo' ? miUsuario() : q; ppInval(); go('proyectos'); go('capacidad'); }, [area, persona]);
+        await p.waitForSelector('#main .cp-k', { timeout: 20000 });
+        await p.waitForTimeout(500);
+        return p.evaluate(() => document.querySelector('#main').innerHTML);
+      };
+      const local = await pintar(true), servidor = await pintar(false);
+      if (local !== servidor) { let k = 0; while (local[k] === servidor[k]) k++; r.capacidadPantalla = false; errs.push('capacidad ' + area + '/' + persona + ' local «' + local.slice(k - 80, k + 80) + '» servidor «' + servidor.slice(k - 80, k + 80) + '»'); }
+    }
+    r.capacidadCandidata = await p.evaluate(async () => { St.cfg.areaGlobal = 'Todas'; FL.resp = ''; ppInval(); const d = await DataService.svc.capacidad({}); return (d.candidatas.some(x => x.titulo === 'Candidata capacidad') && d.gente.length > 0) || JSON.stringify({ c: d.candidatas, g: d.gente.length, i: St.ini.filter(x => x.titulo === 'Candidata capacidad').map(x => [x.tipo, x.fase, x.estado, x.area]) }); });
+    // un ajuste guardado cambia las cifras: la capacidad nueva llega sin recargar
+    await p.evaluate(() => { go('capacidad'); });
+    await p.waitForSelector('#main .cp-in', { timeout: 20000 });
+    await p.evaluate(() => { const i = document.querySelector('#main .cp-in'); i.value = 9; i.dispatchEvent(new Event('change', { bubbles: true })); });
+    r.capacidadAjuste = await p.waitForFunction(() => { const i = document.querySelector('#main .cp-in'); return !!i && i.value === '9'; }, null, { timeout: 5000 }).then(() => p.waitForTimeout(2500)).then(() => p.evaluate(async () => document.querySelector('#main .cp-in').value === '9' && (await DataService.svc.capacidad({})).gente.some(x => x.cap === 9)), () => false);
     // al guardar, las cifras y el contador del menú se vuelven a pedir
     await p.evaluate(() => { St.cfg.areaGlobal = 'Todas'; FL.resp = ''; ppInval(); go('dashboard'); });
     await p.waitForSelector('#main .kpis', { timeout: 20000 });
@@ -240,6 +263,6 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.fill('input[data-key="iniq-hitos"]', v); await p.waitForTimeout(600);
   r.filtroIni = pide.some(x => x.c === 'apih_lista_iniciativas') && pide.filter(x => x.c === 'apih_lista_hitos').at(-1).f.ini === ini;
   if (r.contadores !== true) errs.push('contadores ' + r.contadores), r.contadores = false;
-  const ok = !errs.length && Object.values(r).every(Boolean);
-  console.log(ok ? 'OK paginas' : 'FALLA paginas ' + Object.keys(r).filter(k => !r[k]).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
+  const ok = !errs.length && Object.values(r).every(v => v === true);
+  console.log(ok ? 'OK paginas' : 'FALLA paginas ' + Object.keys(r).filter(k => r[k] !== true).map(k => k + ':' + r[k]).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA paginas ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });
