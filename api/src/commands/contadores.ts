@@ -7,19 +7,15 @@ import { estaHecha } from '../domain/resumen.js';
 import { umbrales } from './listas.js';
 import { cmdLectura } from './tipos.js';
 
-export async function contadores(ctx: Ctx, a: Obj): Promise<Obj> {
-  const nada = { propuestas: 0, riesgos: 0, hitos: 0, compromisos: 0, cambios: 0, decisiones: 0 };
-  if ((await ctx.rol()) === null) return nada;
-  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
-  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
-  const area = s('area') === 'Todas' ? '' : s('area'), persona = s('persona'), yo = (await ctx.perfil())?.nombre ?? '', hoy = await ctx.hoy();
+/** Iniciativas visibles y los filtros globales de la pantalla (área y persona) */
+export async function filtroGlobal(ctx: Ctx, area: string, persona: string) {
   const inis = new Map<string, { j: Obj; prop: boolean }>();
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis.set(r.id, { j: r.j, prop: r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta' });
   const hitos = await vis(ctx, 'APIH_Hitos'), riesgos = await vis(ctx, 'APIH_Riesgos'), decisiones = await vis(ctx, 'APIH_Decisiones'), comites = await vis(ctx, 'APIH_Comites');
   const sb = (ini: string): boolean => { const i = inis.get(ini); return !!i && T(i.j, 'estado') === 'Stand By'; };
   const viva = (id: string): boolean => { const i = inis.get(id)!; return !sb(id) && !estaHecha(i.prop, T(i.j, 'estado') ?? ''); };
   const actas = comites.flatMap(c => ['acciones', 'compromisos'].flatMap(k => (Array.isArray(c.j[k]) ? (c.j[k] as Obj[]).filter(isObj) : [])));
-  // filtro global por persona: iniciativas en las que participa (lidera, patrocina, solicita o tiene algo a su nombre)
+  // filtro por persona: iniciativas en las que participa (lidera, patrocina, solicita o tiene algo a su nombre)
   let suyas: Set<string> | null = null;
   if (persona) {
     const set = (suyas = new Set<string>()), sumar = (nombre: string | null, id: string): void => { if (nombre === persona && id) set.add(id); };
@@ -30,6 +26,16 @@ export async function contadores(ctx: Ctx, a: Obj): Promise<Obj> {
     for (const x of actas) sumar(T(x, 'resp'), T(x, 'ini') ?? '');
   }
   const enFiltro = (id: string): boolean => (!area || (T(inis.get(id)!.j, 'area') ?? '').split(',').map(x => x.trim()).includes(area)) && (!suyas || suyas.has(id));
+  return { inis, hitos, riesgos, decisiones, actas, sb, viva, enFiltro };
+}
+
+export async function contadores(ctx: Ctx, a: Obj): Promise<Obj> {
+  const nada = { propuestas: 0, riesgos: 0, hitos: 0, compromisos: 0, cambios: 0, decisiones: 0 };
+  if ((await ctx.rol()) === null) return nada;
+  const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
+  const area = s('area') === 'Todas' ? '' : s('area'), persona = s('persona'), yo = (await ctx.perfil())?.nombre ?? '', hoy = await ctx.hoy();
+  const { inis, hitos, riesgos, decisiones, actas, sb, viva, enFiltro } = await filtroGlobal(ctx, area, persona);
   const { umbral, propios } = await umbrales(ctx), deLider = new Map(propios.map(p => [p.lider, p.u]));
   const critico = (r: Obj, ini: string): boolean => (T(r, 'estado') ?? '') !== 'Cerrado'
     && (Number(T(r, 'prob')) || 0) * (Number(T(r, 'imp')) || 0) >= (deLider.get((T(inis.get(ini)?.j ?? {}, 'lider') ?? '').trim().toLowerCase()) ?? umbral);

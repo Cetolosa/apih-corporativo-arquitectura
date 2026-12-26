@@ -181,6 +181,32 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       St.ini = antes; go('dashboard');
       return ok && !document.querySelector('[data-tope-salud]');
     });
+    // Inicio: el servidor entrega las mismas cifras y listas que la pantalla, sin filtro, por área y por persona
+    r.inicio = await p.evaluate(async () => {
+      const malos = [], antes = [St.cfg.areaGlobal, FL.resp];
+      for (const [area, persona] of [['Todas', ''], ['BISE', ''], ['Todas', miUsuario()], ['Todas', 'Nadie']]) {
+        St.cfg.areaGlobal = area; FL.resp = persona; ppInval(); go('dashboard');
+        const s = await DataService.svc.rpc('apih_inicio', { p_filtros: { area, persona } });
+        const K = kpis(), L = scope(), live = L.filter(isLive), P = scopeP();
+        const ids = q => [...document.querySelectorAll(q)].map(x => x.dataset.id);
+        const txt = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(e => e[1] !== 0).sort()) : x);
+        const par = (n, a, b) => { if (txt(a) !== txt(b)) malos.push(area + '/' + persona + ' ' + n + ' ' + txt(a) + ' ≠ ' + txt(b)); };
+        for (const k of Object.keys(s.kpis)) par(k, s.kpis[k], K[k]);
+        for (const k of Object.keys(s.montos)) par(k, s.montos[k], K.M[k]);
+        for (const e of new Set([...L, ...P].map(i => i.estado))) par('estado ' + e, (s.estados.proyectos[e] || 0) + (s.estados.propuestas[e] || 0), [...L, ...P].filter(i => i.estado === e).length);
+        for (const f of new Set(live.map(i => i.fase))) par('fase ' + f, s.fases.proyectos[f] || 0, live.filter(i => i.fase === f).length);
+        par('abiertos', s.riesgos.abiertos, RIESGOS().filter(riesgoAbierto).length);
+        par('topRiesgos', s.riesgos.top, ids('.dcf [data-t="risk"]'));
+        par('criticos', s.criticos, ids('.mini tbody tr'));
+        par('hitos', s.hitos.proximos, ids('.tb-hitos [data-t="hito"]'));
+        par('decisiones', s.decisiones.primeras, ids('.tb-dec [data-t="dec"]'));
+        par('salud', s.salud.ids, ids('.dsal .tile'));
+        par('trimestres', s.trimestres.map(q => q.n), [...document.querySelectorAll('.qrow span')].map(x => parseInt(x.textContent, 10) || 0));
+      }
+      St.cfg.areaGlobal = antes[0]; FL.resp = antes[1]; ppInval(); go('dashboard');
+      return malos.join(' | ') || true;
+    });
+    if (r.inicio !== true) errs.push('inicio ' + r.inicio), r.inicio = false;
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }
   // filtro por iniciativa: se escribe, el servidor sugiere y al elegir se filtra
