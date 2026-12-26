@@ -14,6 +14,7 @@ import { cargarResumenes } from '../src/tools/resumir.js';
 import { pantallaCapacidad } from '../src/commands/capacidad.js';
 import { pantallaAnalisis, hallazgosDeRiesgos, hallazgosDeHitosYDecisiones, hallazgosDeProyectos, hallazgosDeRoadmap } from '../src/commands/analisis.js';
 import { pantallaHojaRuta } from '../src/commands/hojaruta.js';
+import { resumenEjecutivo } from '../src/commands/resumenEjecutivo.js';
 import { inicio } from '../src/commands/inicio.js';
 import { contadores } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
@@ -386,6 +387,20 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await comparar([ADM, ED], [{}, { grupo: 'Riesgos' }, { grupo: 'Roadmap' }, { sev: 3 }]);
   }, 600_000);
 
+  it('resumen ejecutivo: desde las tablas indexadas, igual que recorrer las listas', async () => {
+    const base = { area: 'V10A', tipo: 'Proyecto', lider: 'Ada Admin', fase: 'Cierre', estado: 'Finalizado', finPlan: dia(-20) };
+    for (let k = 0; k < 12; k++) await poner('APIH_Proyectos', `V10-F${String(k).padStart(2, '0')}`, { ...base, titulo: `Cerrado ${k}`, finReal: dia(k === 11 ? -90 : -3) });
+    for (let k = 0; k < 6; k++) await poner('APIH_Hitos', `v10-f${k}`, { ini: 'V10-R4', nombre: 'Hecho ' + k, fecha: dia(-5), fechaReal: dia(k === 5 ? -60 : -2), completado: true });
+    for (let k = 0; k < 8; k++) await poner('APIH_Hitos', `v10-g${k}`, { ini: 'V10-R5', nombre: 'Viene ' + k, fecha: dia(8 - k), completado: false });
+    await cargarResumenes(b, 200);
+    for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
+      const ref: any = await como(email, c => resumenEjecutivo(c, { p_filtros: { area } }, true));
+      const r: any = await como(email, c => resumenEjecutivo(c, { p_filtros: { area } }));
+      expect(r, `resumen ${email} ${area}`).toEqual(ref);
+      if (email === ADM && !area) { expect(ref.cerrados.n).toBeGreaterThan(10); expect(ref.hitos.n).toBeGreaterThan(4); expect(ref.proximos.length).toBe(6); expect(ref.foco.length).toBe(4); expect(ref.riesgos.length).toBe(4); expect(ref.decisiones.n).toBeGreaterThan(0); }
+    }
+  }, 600_000);
+
   it('ficha: en SQL trae lo mismo que filtrar las listas completas', async () => {
     for (const email of [ADM, ED, RES, TODO]) for (const id of ['V10-1', 'V10-2', 'V10-3']) {
       const r: any = await como(email, c => listaFicha(c, { p_filtros: { ini: id } }));
@@ -593,6 +608,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       console.log(`volumen análisis ${VOL}: ${ams} ms, total ${an.total}, filas ${an.filas.length}`);
       expect(an.filas.length).toBe(200);
       expect(ams).toBeLessThan(VOL > 100_000 ? 60_000 : 12_000);
+      const t9 = Date.now(), re: any = await como(ADM, c => resumenEjecutivo(c, { p_filtros: {} })), rms = Date.now() - t9;
+      console.log(`volumen resumen ejecutivo ${VOL}: ${rms} ms, activos ${re.kpis.activos}, foco ${re.foco.length}`);
+      expect(rms).toBeLessThan(VOL > 100_000 ? 60_000 : 8000);
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
       expect(k.filas.length).toBeLessThanOrEqual(8 * 50);

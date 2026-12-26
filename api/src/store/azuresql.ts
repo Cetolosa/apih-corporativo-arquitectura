@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, DatosResumen, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -29,7 +29,7 @@ const COLS_RESUMEN: Record<keyof Resumen, string> = {
   fase_n: 'int', estado_n: 'int', rag_n: 'int', prio_n: 'int', es_prop: 'bit', hecho: 'bit', avance: 'float', afase: 'float', listos: 'int', total_hitos: 'int', hitos_r: 'float',
   prox_id: 'nvarchar(100)', prox_nombre: 'nvarchar(400)', prox_fecha: 'nvarchar(40)', fc: 'date', sube: 'bit', fin_plan: 'date', inicio: 'nvarchar(40)', fin: 'nvarchar(40)',
   presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit', area: 'nvarchar(400)', cap_ini: 'date', pun_base: 'float', prioritaria: 'bit', atencion: 'nvarchar(200)',
-  base_pres: 'float', base_ini: 'date', base_fin: 'date', act: 'date', est_rev: 'date', deps: 'nvarchar(max)', desde: 'date', sin_sponsor: 'bit', sin_bc: 'bit',
+  base_pres: 'float', base_ini: 'date', base_fin: 'date', act: 'date', est_rev: 'date', deps: 'nvarchar(max)', fin_real: 'date', desde: 'date', sin_sponsor: 'bit', sin_bc: 'bit',
 };
 
 /** Todos los resúmenes del guardado en una sola ida: escritos de a uno, cada pedido ocupa dos paquetes y la red suma unos 40 ms por fila. */
@@ -424,9 +424,31 @@ export class AzureSqlBackend implements Backend {
     const req = (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.NVarChar(10), c.hoy).input('umbral', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
       .input('org', sql.Float, c.tolerancia.org).input('tol', sql.NVarChar(sql.MAX), JSON.stringify(c.tolerancia.lideres));
+    const R = c.resumen;
+    if (R) req.input('cierre', sql.Int, R.cierreDias).input('hdias', sql.Int, R.hitosDias).input('pdias', sql.Int, R.proximosDias);
+    const dia = (x: string) => `TRY_CONVERT(date, NULLIF(LEFT(${x}, 10), N''), 23)`;
+    const cerrado = "b.es_prop = 0 AND b.estado = N'Finalizado' AND b.fin_real IS NOT NULL AND DATEDIFF(day, b.fin_real, CAST(@hoy AS date)) <= @cierre";
+    const suyos = 'FROM apih.hitos h JOIN #b b ON b.id = h.ini AND b.es_prop = 0';
+    const reciente = `h.completado = 1 AND DATEDIFF(day, ${dia('h.fecha_real')}, CAST(@hoy AS date)) <= @hdias`;
+    const extra = !R ? '' : `
+      SELECT COUNT_BIG(*) AS n FROM #b b WHERE ${cerrado};
+      SELECT TOP (10) y.titulo FROM #b b JOIN apih.iniciativas y ON y.id = b.id WHERE ${cerrado} ORDER BY b.id;
+      SELECT COUNT_BIG(*) AS n ${suyos} WHERE ${reciente} OPTION (RECOMPILE);
+      SELECT TOP (4) h.nombre ${suyos} WHERE ${reciente} ORDER BY h.id OPTION (RECOMPILE);
+      SELECT TOP (6) LEFT(h.fecha, 10) AS fecha, h.nombre, y.titulo AS proyecto ${suyos} JOIN apih.iniciativas y ON y.id = b.id
+        WHERE h.completado = 0 AND ${dia('h.fecha')} >= CAST(@hoy AS date) AND DATEDIFF(day, CAST(@hoy AS date), ${dia('h.fecha')}) <= @pdias ORDER BY LEFT(h.fecha, 10), h.id OPTION (RECOMPILE);
+      SELECT g.datos, f.desv,
+        (SELECT COUNT(*) FROM apih.hitos h WHERE h.ini = f.id AND h.completado = 0 AND ${dia('h.fecha')} < CAST(@hoy AS date)) AS hv,
+        (SELECT COUNT(*) FROM apih.riesgos h JOIN apih.iniciativas i ON i.id = h.ini ${conUmbral} WHERE h.ini = f.id AND ${permiso} AND ${critico}) AS rc
+      FROM (SELECT TOP (4) id, desv, crit FROM #v WHERE fase IN ${FASES} ORDER BY crit DESC, id) f
+      JOIN apih.iniciativa_resumen r ON r.id = f.id JOIN apih.registros g ON g.lista = r.lista COLLATE DATABASE_DEFAULT AND g.id = f.id COLLATE DATABASE_DEFAULT
+      ORDER BY f.crit DESC, f.id OPTION (RECOMPILE);
+      SELECT TOP (4) h.descripcion AS [desc], i.titulo AS proyecto, h.prob * h.imp AS expo FROM apih.riesgos h ${suIni} ${conUmbral} WHERE ${permiso} AND ${critico} AND ${sana} ORDER BY h.id OPTION (RECOMPILE);
+      SELECT TOP (6) g.datos FROM apih.tramites h ${suIni} JOIN apih.registros g ON g.lista = h.origen COLLATE DATABASE_DEFAULT AND g.id = h.reg COLLATE DATABASE_DEFAULT
+        WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB} ORDER BY CASE WHEN h.fecha = N'' THEN 1 ELSE 0 END, h.fecha, h.id OPTION (RECOMPILE);`;
     const rs = (await req.query(`
       SELECT r.id, r.es_prop, r.estado, r.fase, r.rag, r.prioridad, r.hecho, r.moneda, r.presupuesto, r.gastado, r.beneficio,
-        ${desv} AS desv, ${fc} AS fc,
+        ${desv} AS desv, ${fc} AS fc, r.fin_real,
         CAST(CASE WHEN r.es_prop = 0 AND r.cuenta_atraso = 1 AND ${desv} > ISNULL(CONVERT(float, t.[value]), @org) THEN 1 ELSE 0 END AS bit) AS atrasado
       INTO #b
       FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id
@@ -462,8 +484,16 @@ export class AzureSqlBackend implements Backend {
 
       SELECT COUNT_BIG(*) AS n FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB} OPTION (RECOMPILE);
       SELECT TOP (5) h.id FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB} ORDER BY h.clave OPTION (RECOMPILE);
+      ${extra}
       DROP TABLE #v; DROP TABLE #b;`)).recordsets as unknown as any[][];
-    const [grupos, criticos, salud, trim, riesgos, top, vencidos, proximos, nDec, decs] = rs;
+    const [grupos, criticos, salud, trim, riesgos, top, vencidos, proximos, nDec, decs, nCer, cer, nRec, rec, prox, foco, rc, pend] = rs;
+    const resumen: DatosResumen | undefined = !R ? undefined : {
+      cerrados: { n: Number(nCer[0].n), titulos: cer.map(x => x.titulo as string) }, hitos: { n: Number(nRec[0].n), nombres: rec.map(x => x.nombre as string) },
+      proximos: prox.map(x => ({ fecha: x.fecha as string, nombre: x.nombre as string, proyecto: x.proyecto as string })),
+      foco: foco.map(x => ({ doc: String(x.datos).slice(3), desv: Number(x.desv), hv: Number(x.hv), rc: Number(x.rc) })),
+      riesgos: rc.map(x => ({ desc: x.desc as string, proyecto: x.proyecto as string | null, expo: Number(x.expo) })),
+      decisiones: { n: Number(nDec[0].n), docs: pend.map(x => String(x.datos).slice(3)) },
+    };
     const n = (f: (x: any) => boolean): number => grupos.reduce((s, x) => s + (f(x) ? Number(x.n) : 0), 0);
     const L = (x: any) => !x.es_prop, P = (x: any) => !!x.es_prop, vivo = (x: any) => !x.hecho;
     const act = (x: any) => L(x) && ['Planificación', 'Ejecución', 'Transición'].includes(x.fase) && x.estado === 'En curso';
@@ -492,6 +522,7 @@ export class AzureSqlBackend implements Backend {
       decisiones: { pendientes: Number(nDec[0].n), primeras: ids(decs) },
       trimestres: [1, 2, 3, 4].map(q => ({ q, n: Number(trim.find(x => x.q === q)?.n ?? 0), primeros: ids(trim.filter(x => x.q === q)) })),
       salud: { total: vivos, ids: ids(salud) },
+      ...(resumen ? { resumen } : {}),
     };
   }
   /** Capacidad agregada en la base: meses activos por líder, los proyectos solo de quien se abre y las 4 candidatas */

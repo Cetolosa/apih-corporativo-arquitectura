@@ -50,7 +50,7 @@ export async function resumenDe(ctx: Ctx, lista: string, j: Obj, id: string): Pr
     ...lineaBase(j), act: vacio(j, 'actualizada') ? null : fecha(fechaDe(j, 'actualizada')) ?? '9999-12-31', est_rev: vacio(j, 'estadoRev') ? null : fecha(fechaDe(j, 'estadoRev')),
     deps: Array.isArray(j.deps) && j.deps.length ? JSON.stringify(j.deps.map((d: unknown) => (typeof d === 'string' ? d : JSON.stringify(d)))) : '',
     desde: fecha(fechaDe(j, 'faseDesde') ?? fechaDe(j, 'actualizada') ?? fechaDe(j, 'creada')), sin_sponsor: vacio(j, 'sponsor'), sin_bc: vacio(j, 'bc'),
-    beneficio: num(j, 'beneficio'), area: t('area').slice(0, 400), cuenta_atraso: !hecho && estado !== 'Stand By' && enFases,
+    fin_real: fecha(fechaDe(j, 'finReal')), beneficio: num(j, 'beneficio'), area: t('area').slice(0, 400), cuenta_atraso: !hecho && estado !== 'Stand By' && enFases,
     moneda: MONEDAS.includes(t('moneda')) ? t('moneda') : 'CLP', texto: [id, t('titulo'), t('lider'), t('sponsor'), t('proveedor'), t('desc')].join(' '),
   };
 }
