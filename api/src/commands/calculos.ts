@@ -110,7 +110,7 @@ export async function calculosBase(ctx: Ctx): Promise<Obj> {
       rag: { rag, why }, crit, dsu, hv, umbral: umb, tol, compl: completitud(j, hs.length > 0),
     };
   }
-  const umbOrg = num(await ctx.cfg(), 'umbralCritico');
+  const umbOrg = await ctx.cfgNum('umbralCritico');
   for (const r of rR) {
     const k = T(r.j, 'ini');
     const u = k !== null && ini[k] ? Number(ini[k].umbral) : umbOrg;
