@@ -75,6 +75,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_pantalla_capacidad: C('p_filtros'),
   apih_pantalla_hojaruta: C('p_filtros'),
   apih_pantalla_analisis: C('p_filtros'),
+  apih_pantalla_resumen: C('p_filtros'),
   apih_lista_decisiones: C('p_filtros p_cursor p_limite'),
   apih_lista_cambios: C('p_filtros p_cursor p_limite'),
   apih_lista_compromisos: C('p_filtros p_cursor p_limite'),
