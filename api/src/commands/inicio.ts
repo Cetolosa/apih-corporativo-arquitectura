@@ -1,10 +1,12 @@
 /* Inicio (docs/contrato-lectura.md): las cifras y listas cortas de la pantalla, calculadas en el servidor sobre lo que la persona ve.
- * Primer escalón: cálculo de referencia que recorre las listas. No incluye «Mi trabajo» (apih_trabajo) ni las alertas (apih_hallazgos). */
+ * Azure SQL lo resuelve desde el resumen por iniciativa; el cálculo sobre las listas es la referencia y atiende el filtro por persona. No incluye «Mi trabajo» (apih_trabajo) ni las alertas (apih_hallazgos). */
 import { T, isObj, type Obj } from '../lib/j.js';
 import { Ctx } from '../domain/ctx.js';
 import { CATALOGO, MONEDAS } from '../domain/resumen.js';
 import { calculosBase, resumen } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
+import { alcance, umbrales } from './listas.js';
+import { tolerancias } from './listaPortafolio.js';
 import { cmdLectura } from './tipos.js';
 
 export const TOPE_SALUD = 200;
@@ -14,11 +16,18 @@ const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
 const orden = <X>(lista: X[], clave: (x: X) => string | number | null, dir = 1): X[] =>
   [...lista].sort((a, b) => { const x = clave(a), y = clave(b); return Number(x == null) - Number(y == null) || (x! > y! ? dir : x! < y! ? -dir : 0); });
 
-export async function inicio(ctx: Ctx, a: Obj): Promise<Obj> {
+export async function inicio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   if ((await ctx.rol()) === null) return {};
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
-  const hoy = await ctx.hoy(), g = await filtroGlobal(ctx, s('area') === 'Todas' ? '' : s('area'), s('persona'));
+  const hoy = await ctx.hoy(), area = s('area') === 'Todas' ? '' : s('area');
+  // con un almacén indexado se resuelve en la base; el filtro por persona todavía recorre las listas
+  const indexada = referencia || s('persona') ? undefined : ctx.uow.backend.inicio?.bind(ctx.uow.backend);
+  if (indexada) {
+    const r = await indexada({ ...(await alcance(ctx)), area, hoy, veMontos: await ctx.veMontos(), ...(await umbrales(ctx)), tolerancia: await tolerancias(ctx) });
+    if (r) return r;
+  }
+  const g = await filtroGlobal(ctx, area, s('persona'));
   const calc = await calculosBase(ctx), ci = calc.ini as Record<string, Obj>, cr = calc.riesgos as Record<string, Obj>;
   const ontrack = (await resumen(ctx, calc)).ontrack as Record<string, boolean>;
   const todas = [...g.inis].map(([id, i]) => ({ id, ...i })).filter(x => !g.sb(x.id) && g.enFiltro(x.id));
@@ -61,11 +70,11 @@ export async function inicio(ctx: Ctx, a: Obj): Promise<Obj> {
     rag: Object.fromEntries(CATALOGO.rag.map(r => [r, live.filter(x => t(x, 'rag') === r).length])),
     riesgos: { abiertos: riesgos.filter(r => r.abierto).length, top: top.map(r => r.id) },
     criticos: orden(live.filter(x => FASES_ACT.includes(t(x, 'fase')) || t(x, 'fase') === 'Cierre'), x => -crit(x.id)).slice(0, 6).map(x => x.id),
-    hitos: { vencidos: hs.filter(h => h.fecha != null && h.fecha < hoy).length, proximos: hs.filter(h => h.fecha != null && h.fecha >= hoy).slice(0, 6).map(h => h.id) },
-    decisiones: { pendientes: decs.length, primeras: orden(decs, r => T(r.j, 'limite')).slice(0, 5).map(r => r.id) },
+    hitos: { vencidos: hs.filter(h => (h.fecha ?? '') < hoy).length, proximos: hs.filter(h => h.fecha != null && h.fecha >= hoy).slice(0, 6).map(h => h.id) },
+    decisiones: { pendientes: decs.length, primeras: orden(decs, r => T(r.j, 'limite') || null).slice(0, 5).map(r => r.id) },
     trimestres,
     salud: { total: live.length, ids: mosaico.slice(0, TOPE_SALUD).map(x => x.id) }
   };
 }
 
-export const inicioCmd = { apih_inicio: cmdLectura(inicio) };
+export const inicioCmd = { apih_inicio: cmdLectura((ctx, a) => inicio(ctx, a)) };

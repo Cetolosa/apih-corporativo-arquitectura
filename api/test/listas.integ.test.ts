@@ -11,6 +11,7 @@ import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
+import { inicio } from '../src/commands/inicio.js';
 import { contadores } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
@@ -149,6 +150,17 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await poner('APIH_Proyectos', 'V10-P2', { titulo: 'Zeta', area: 'V10A', tipo: 'Proyecto', estado: 'Pausado', lider: 'Ada Admin', presupuesto: 900, avanceManual: 30, rag: 'Rojo' });
     await comparar([ADM], [{}, { orden: 'presupuesto', dir: -1 }, { orden: 'avance' }]);
     expect(await indexada()).not.toBeNull();
+    // Inicio: desde el resumen da lo mismo que recorrer las listas
+    await poner('APIH_Riesgos', 'v10-ri1', { ini: 'V10-P1', desc: 'Grave', prob: 5, imp: 5, estado: 'Abierto' });
+    await poner('APIH_Riesgos', 'v10-ri2', { ini: 'V10-P2', desc: 'Leve', prob: 1, imp: 2, estado: 'Abierto' });
+    await poner('APIH_Decisiones', 'v10-di1', { ini: 'V10-P1', titulo: 'Decidir', estado: 'Pendiente', limite: dia(3) });
+    await poner('APIH_Decisiones', 'v10-di2', { ini: null, titulo: 'Sin plazo', estado: 'Pendiente' });
+    await cargarResumenes(b, 200);
+    for (const email of [ADM, ED, RES, TODO]) for (const f of [{}, { area: 'V10A' }]) {
+      const [a, ref] = [await como(email, c => inicio(c, { p_filtros: f })), await como(email, c => inicio(c, { p_filtros: f }, true))];
+      expect(a, `inicio ${email} ${JSON.stringify(f)}`).toEqual(ref);
+      if (email === ADM) { expect((ref as any).kpis.total).toBeGreaterThan(3); expect((ref as any).criticos.length).toBeGreaterThan(0); expect((ref as any).riesgos.top.length).toBeGreaterThan(1); }
+    }
   }, 600_000);
 
   it('la copia indexada sigue a los cambios y borrados', async () => {
@@ -404,12 +416,19 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         console.log(`volumen calendario ${VOL} ${JSON.stringify(fc)}: ${gms} ms, mes ${g.total}, todas ${g.universo}`);
         expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
       }
+      // Inicio recorre todas las iniciativas: se copian las de volumen a la tabla indexada
+      await pool.request().query("INSERT INTO apih.iniciativas (id, titulo, lider, estado, es_prop, comun, con_ficha) SELECT id, titulo_orden, lider, estado, es_prop, 1, 0 FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'");
+      for (const email of [ADM, ED]) {
+        const t3 = Date.now(), r: any = await como(email, c => inicio(c, { p_filtros: {} })), ims = Date.now() - t3;
+        console.log(`volumen inicio ${VOL} ${email}: ${ims} ms, total ${r.kpis.total}, salud ${r.salud.ids.length}`);
+        expect(ims).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+      }
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
       expect(k.filas.length).toBeLessThanOrEqual(8 * 50);
       expect(tms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
     } finally {
-      await pool.request().query("DELETE FROM apih.registros WHERE lista = N'APIH_Bitacora_vol'; DELETE FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'; DELETE FROM apih.resumen_palabras WHERE id LIKE N'vol-r%'");
+      await pool.request().query("DELETE FROM apih.registros WHERE lista = N'APIH_Bitacora_vol'; DELETE FROM apih.iniciativas WHERE id LIKE N'vol-r%'; DELETE FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'; DELETE FROM apih.resumen_palabras WHERE id LIKE N'vol-r%'");
     }
   }, 900_000);
 
