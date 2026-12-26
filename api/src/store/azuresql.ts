@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaContadores, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -374,6 +374,34 @@ export class AzureSqlBackend implements Backend {
     return { filas: filas.map((x: any) => ({ id: x.id, titulo: x.titulo, prop: !!x.prop })), total: Number(total) };
   }
 
+  /** contadores del menú desde las tablas indexadas; las mismas reglas que el cálculo de referencia (sin filtro por persona) */
+  async contadores(c: ConsultaContadores): Promise<Contadores> {
+    const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
+    const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
+      : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    const permiso = c.alcance.todo ? '1 = 1' : porFicha ? `h.ficha IN (SELECT N'' COLLATE Latin1_General_BIN2 UNION SELECT value ${bin} FROM OPENJSON(@proy))`
+      : `(h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
+    const enArea = c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)' : '1 = 1';
+    // la iniciativa del registro, solo si la persona la ve: si no la ve, el registro cuenta como sin iniciativa
+    const suIni = `LEFT JOIN apih.iniciativas i ON i.id = h.ini AND ${veIni}`;
+    const noSB = "(i.id IS NULL OR i.estado <> N'Stand By')";
+    const abierta = "i.estado NOT IN (N'Stand By', CASE WHEN i.es_prop = 1 THEN N'Aprobada' ELSE N'Finalizado' END, CASE WHEN i.es_prop = 1 THEN N'Rechazada' ELSE N'Cancelado' END, CASE WHEN i.es_prop = 1 THEN N'Retirada' ELSE N'Cancelado' END)";
+    const r = (await (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .input('area', sql.NVarChar(200), c.area).input('yo', sql.NVarChar(200), c.yo).input('hoy', sql.NVarChar(40), c.hoy).input('umbral', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
+      .query(`SELECT
+        (SELECT COUNT_BIG(*) FROM apih.iniciativas i WHERE i.es_prop = 1 AND ${abierta} AND ${veIni} AND ${enArea}) AS propuestas,
+        (SELECT COUNT_BIG(*) FROM apih.riesgos h ${suIni}
+          LEFT JOIN OPENJSON(@um) WITH (lider nvarchar(200), u int) o ON o.lider ${bin} = LOWER(LTRIM(RTRIM(i.lider)))
+          WHERE ${permiso} AND h.cerrado = 0 AND h.prob * h.imp >= COALESCE(o.u, @umbral) AND (i.id IS NULL OR (${abierta} AND ${enArea}))) AS riesgos,
+        (SELECT COUNT_BIG(*) FROM apih.hitos h JOIN apih.iniciativas i ON i.id = h.ini
+          WHERE h.completado = 0 AND h.fecha < @hoy AND i.es_prop = 0 AND i.estado <> N'Stand By' AND ${veIni} AND ${enArea}) AS hitos,
+        (SELECT COUNT_BIG(*) FROM apih.tramites h ${suIni}
+          WHERE h.clase = N'acu' AND h.persona = @yo AND h.abierto = 1 AND h.fecha <> N'' AND h.fecha < @hoy AND ${permiso} AND (i.id IS NULL OR (i.estado <> N'Stand By' AND ${enArea}))) AS compromisos,
+        (SELECT COUNT_BIG(*) FROM apih.tramites h ${suIni} WHERE h.clase = N'cam' AND h.estado = N'Solicitado' AND ${permiso} AND ${noSB}) AS cambios,
+        (SELECT COUNT_BIG(*) FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB}) AS decisiones
+        OPTION (RECOMPILE)`)).recordset[0] as Record<string, unknown>;
+    return { propuestas: Number(r.propuestas), riesgos: Number(r.riesgos), hitos: Number(r.hitos), compromisos: Number(r.compromisos), cambios: Number(r.cambios), decisiones: Number(r.decisiones) };
+  }
   async hitosPagina(c: ConsultaHitos): Promise<PaginaHitos> {
     const hasta7 = masDias(c.hoy, 7), fin = masDias(c.hoy, 69);
     const fechaOk = `(h.fecha LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]%')`;

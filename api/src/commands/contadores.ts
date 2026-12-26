@@ -1,10 +1,10 @@
 /* Contadores del menú (docs/contrato-lectura.md): las mismas reglas que mostraba la pantalla, calculadas en el servidor sobre lo que la persona ve.
- * Primer escalón: cálculo de referencia que recorre las listas; la consulta indexada viene después. */
+ * Azure SQL cuenta en las tablas indexadas; el cálculo sobre las listas es la referencia y atiende el filtro por persona. */
 import { T, isObj, type Obj } from '../lib/j.js';
 import { Ctx } from '../domain/ctx.js';
 import { vis } from '../domain/lectura.js';
 import { estaHecha } from '../domain/resumen.js';
-import { umbrales } from './listas.js';
+import { alcance, umbrales } from './listas.js';
 import { cmdLectura } from './tipos.js';
 
 /** Iniciativas visibles y los filtros globales de la pantalla (área y persona) */
@@ -29,12 +29,15 @@ export async function filtroGlobal(ctx: Ctx, area: string, persona: string) {
   return { inis, hitos, riesgos, decisiones, actas, sb, viva, enFiltro };
 }
 
-export async function contadores(ctx: Ctx, a: Obj): Promise<Obj> {
+export async function contadores(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const nada = { propuestas: 0, riesgos: 0, hitos: 0, compromisos: 0, cambios: 0, decisiones: 0 };
   if ((await ctx.rol()) === null) return nada;
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const area = s('area') === 'Todas' ? '' : s('area'), persona = s('persona'), yo = (await ctx.perfil())?.nombre ?? '', hoy = await ctx.hoy();
+  // con un almacén indexado se cuenta en la base; el filtro por persona todavía recorre las listas
+  const indexada = referencia || persona ? undefined : ctx.uow.backend.contadores?.bind(ctx.uow.backend);
+  if (indexada) return { ...(await indexada({ ...(await alcance(ctx)), area, yo, hoy, ...(await umbrales(ctx)) })) };
   const { inis, hitos, riesgos, decisiones, actas, sb, viva, enFiltro } = await filtroGlobal(ctx, area, persona);
   const { umbral, propios } = await umbrales(ctx), deLider = new Map(propios.map(p => [p.lider, p.u]));
   const critico = (r: Obj, ini: string): boolean => (T(r, 'estado') ?? '') !== 'Cerrado'
@@ -53,4 +56,4 @@ export async function contadores(ctx: Ctx, a: Obj): Promise<Obj> {
   };
 }
 
-export const contadoresCmd = { apih_contadores: cmdLectura(contadores) };
+export const contadoresCmd = { apih_contadores: cmdLectura((ctx, a) => contadores(ctx, a)) };
