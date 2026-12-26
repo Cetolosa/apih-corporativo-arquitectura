@@ -351,6 +351,7 @@ export const DataService = {
     } else {
       this.tries = 0; this.dirty = false;
       this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), pending: 0 });
+      if (ops.some(o => o.k === 'cfg') && ENLACES.ajustesGuardados) (0, ENLACES.ajustesGuardados)();
       if (this.again) { this.again = false; this.commit(); }
     }
   },
