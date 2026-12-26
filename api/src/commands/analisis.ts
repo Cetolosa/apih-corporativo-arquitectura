@@ -1,5 +1,5 @@
 /* Análisis del portafolio (docs/contrato-lectura.md): hasta 200 hallazgos, los más severos primero, con los conteos sobre todos.
- * Por ahora las reglas se evalúan recorriendo las listas; falta la versión indexada. */
+ * En Azure SQL las reglas se evalúan sobre las tablas indexadas; el filtro por persona y los almacenes sin esas lecturas recorren las listas. */
 import { T, isObj, num, vacio, type Obj } from '../lib/j.js';
 import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
@@ -15,7 +15,7 @@ export const TOPE_HALLAZGOS = 200;
 const GRUPOS: Record<string, string> = { PMO: 'pmo', Riesgos: 'riesgos', Roadmap: 'roadmap' };
 
 /** Reglas de cada riesgo (sin las de dependencias) con lectura indexada: hallazgos por severidad y los primeros de cada una.
- *  Aún no la usa la pantalla: entra cuando PMO y roadmap tengan la suya. `null` si el almacén no la ofrece. */
+ *  `null` si el almacén no la ofrece. */
 export async function hallazgosDeRiesgos(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
   const leer = ctx.uow.backend.hallazgosRiesgos?.bind(ctx.uow.backend);
   if (!leer) return null;
@@ -27,7 +27,7 @@ export async function hallazgosDeRiesgos(ctx: Ctx, area: string): Promise<{ porS
   return { porSev: r.porSev, filas: [...sev(3), ...sev(2)] };
 }
 
-/** Hitos vencidos y decisiones vencidas o escaladas, con lectura indexada. Faltan el resto de las reglas PMO. */
+/** Hitos vencidos y decisiones vencidas o escaladas, con lectura indexada. */
 export async function hallazgosDeHitosYDecisiones(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
   const leer = ctx.uow.backend.hallazgosPmo?.bind(ctx.uow.backend);
   if (!leer) return null;
@@ -70,12 +70,12 @@ export async function hallazgosDeProyectos(ctx: Ctx, area: string): Promise<{ po
 }
 
 /** Dependencias críticas y reglas de roadmap, con lectura indexada. `null` si no está disponible. */
-export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
+export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; porSevDep: Record<string, number>; filas: Obj[] } | null> {
   const leer = ctx.uow.backend.hallazgosRoadmap?.bind(ctx.uow.backend);
   if (!leer) return null;
   const cfg = await ctx.cfg(), reglas: Obj = isObj(cfg.reglas) ? cfg.reglas : {};
   const dependencias = reglas.riesgos !== false, roadmap = reglas.roadmap !== false;
-  if ((await ctx.rol()) === null || (!dependencias && !roadmap)) return { porSev: {}, filas: [] };
+  if ((await ctx.rol()) === null || (!dependencias && !roadmap)) return { porSev: {}, porSevDep: {}, filas: [] };
   const hoy = await ctx.hoy(), cap = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
   const dias = async (k: 'propDiasAmb' | 'propDiasRojo') => {   // 0 = el valor de fábrica
     const t = await tolerancias(ctx, k), v = (n: number) => n || CFG_DEF[k];
@@ -98,15 +98,42 @@ export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porS
     else if (x.sub === 1) filas.push(reglaEsperaVencida(k, j, fechaDe(j, 'estadoRev')!));
     else filas.push(reglaIncompleta(k, j, faltaPropuesta(T(j, 'fase'), { sponsor: vacio(j, 'sponsor'), bc: vacio(j, 'bc'), costo: !ve || !(num(j, 'presupuesto') > 0), beneficio: !ve || !(num(j, 'beneficio') > 0) })));
   }
-  return { porSev: r.porSev, filas };
+  return { porSev: r.porSev, porSevDep: r.porSevDep, filas };
 }
 
-export async function pantallaAnalisis(ctx: Ctx, a: Obj): Promise<Obj> {
+/** Los hallazgos de las cuatro lecturas indexadas, mezclados en el orden de la referencia. `null` si alguna no está disponible. */
+async function indexado(ctx: Ctx, area: string, grupo: string, sev: number): Promise<Obj | null> {
+  const proyectos = await hallazgosDeProyectos(ctx, area), hitos = proyectos && await hallazgosDeHitosYDecisiones(ctx, area);
+  const riesgos = hitos && await hallazgosDeRiesgos(ctx, area), ruta = riesgos && await hallazgosDeRoadmap(ctx, area);
+  if (!proyectos || !hitos || !riesgos || !ruta) return null;
+  // dentro de cada proyecto: atraso, línea base, sin actualización, pausa y sus hitos; después las decisiones
+  const porIni = [...proyectos.filas, ...hitos.filas.filter(x => x.regla === 'Hito vencido')].sort((a, b) => ((a.ini as string) < (b.ini as string) ? -1 : (a.ini as string) > (b.ini as string) ? 1 : 0));
+  const todas = [...porIni, ...hitos.filas.filter(x => x.regla !== 'Hito vencido'), ...riesgos.filas, ...ruta.filas];
+  const porSev: Record<string, number> = {}, porGrupo: Record<string, number> = {};
+  let n = 0, total = 0;
+  const contar = (g: string, s: string, k: number): void => {
+    if (!k) return;
+    porSev[s] = (porSev[s] ?? 0) + k; porGrupo[g] = (porGrupo[g] ?? 0) + k; total += k;
+    if ((!sev || Number(s) === sev) && (!grupo || g === grupo)) n += k;
+  };
+  for (const [s, k] of [...Object.entries(proyectos.porSev), ...Object.entries(hitos.porSev)]) contar('PMO', s, k);
+  for (const [s, k] of Object.entries(riesgos.porSev)) contar('Riesgos', s, k);
+  for (const [s, k] of Object.entries(ruta.porSev)) { const dep = ruta.porSevDep[s] ?? 0; contar('Riesgos', s, dep); contar('Roadmap', s, k - dep); }
+  const filas = todas.filter(x => (!sev || x.sev === sev) && (!grupo || x.grupo === grupo)).sort((a, b) => (b.sev as number) - (a.sev as number))
+    .slice(0, TOPE_HALLAZGOS).map((x, i) => ({ ...x, uid: 'F' + i }));
+  return { filas, n, total, porSev, porGrupo };
+}
+
+export async function pantallaAnalisis(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const nada = { filas: [], n: 0, total: 0, porSev: {}, porGrupo: {} };
   if ((await ctx.rol()) === null) return nada;
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const area = s('area') === 'Todas' ? '' : s('area'), grupo = s('grupo'), sev = Number(f.sev) || 0;
+  if (!referencia && !s('persona')) {
+    const r = await indexado(ctx, area, grupo, sev);
+    if (r) return r;
+  }
   const g = await filtroGlobal(ctx, area, s('persona'));
   const h = await hallazgos(ctx, await calculosBase(ctx)), cfg = await ctx.cfg(), reglas: Obj = isObj(cfg.reglas) ? cfg.reglas : {};
   const todos = (h.hallazgos as Obj[]).filter(x => reglas[GRUPOS[x.grupo as string] ?? ''] !== false

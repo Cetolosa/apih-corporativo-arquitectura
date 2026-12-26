@@ -635,7 +635,7 @@ export class AzureSqlBackend implements Backend {
     return { porSev, filas: rs[1].map((x: any) => ({ ...x, doc: String(x.datos).slice(3), datos: undefined }) as HallazgoProyecto) };
   }
   /** Dependencias críticas y reglas de roadmap desde el resumen: cuenta todas por severidad y devuelve las primeras `tope` de cada una, en el orden de la referencia */
-  async hallazgosRoadmap(c: ConsultaHallazgosRoadmap): Promise<{ porSev: Record<string, number>; filas: HallazgoRoadmap[] } | null> {
+  async hallazgosRoadmap(c: ConsultaHallazgosRoadmap): Promise<{ porSev: Record<string, number>; porSevDep: Record<string, number>; filas: HallazgoRoadmap[] } | null> {
     if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
     const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos, todo = c.alcance.todo;
     const veIni = todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
@@ -706,8 +706,8 @@ export class AzureSqlBackend implements Backend {
           WHERE ${activa} AND b.prioridad = N'Baja' AND b.fase = N'Planificación' AND g.n > @cap AND ${enArea('b.id')};
       END
 
-      SELECT sev, COUNT_BIG(*) AS n FROM #p GROUP BY sev;
-      SELECT * INTO #t FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.sev ORDER BY p.bloque, p.pt DESC, p.clave, p.sub) AS k FROM #p p) x WHERE x.k <= @tope;
+      SELECT sev, CASE WHEN bloque = 0 THEN 1 ELSE 0 END AS dependencia, COUNT_BIG(*) AS n FROM #p GROUP BY sev, CASE WHEN bloque = 0 THEN 1 ELSE 0 END;
+      SELECT * INTO #t FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.sev, CASE WHEN p.bloque = 0 THEN 1 ELSE 0 END ORDER BY p.bloque, p.pt DESC, p.clave, p.sub) AS k FROM #p p) x WHERE x.k <= @tope;
       SELECT t.bloque, t.clave, t.sub, t.sev, g.datos, t.dep, y.titulo AS depTitulo, t.rc, t.pt, CONVERT(char(10), CASE WHEN t.dep IS NULL THEN b.fc ELSE p.fc END, 23) AS fc,
         CONVERT(char(10), b.fin_plan, 23) AS finPlan, b.ip AS inicio, CAST(CASE WHEN p.rag = N'Rojo' THEN 1 ELSE 0 END AS bit) AS rojo,
         CAST(CASE WHEN p.cuenta_atraso = 1 AND p.fc > p.fin_plan AND DATEDIFF(day, p.fin_plan, p.fc) > ${propio('@tol', '@org', 'p.lider')} THEN 1 ELSE 0 END AS bit) AS atrasada,
@@ -719,12 +719,12 @@ export class AzureSqlBackend implements Backend {
       ORDER BY t.bloque, t.pt DESC, t.clave, t.sub OPTION (RECOMPILE);
       SELECT b.lider, b.id, y.titulo FROM #t t JOIN #b b ON t.bloque = 1 AND b.lider = t.clave JOIN apih.iniciativas y ON y.id = b.id
         WHERE ${activa} AND b.fase IN ${tres} ORDER BY b.lider, b.id OPTION (RECOMPILE);`)).recordsets as any[];
-    const porSev: Record<string, number> = {};
-    for (const x of rs[0]) porSev[String(x.sev)] = Number(x.n);
+    const porSev: Record<string, number> = {}, porSevDep: Record<string, number> = {};
+    for (const x of rs[0]) { porSev[String(x.sev)] = (porSev[String(x.sev)] ?? 0) + Number(x.n); if (x.dependencia) porSevDep[String(x.sev)] = Number(x.n); }
     const lideres = new Map<string, { inis: string[]; titulos: (string | null)[] }>();
     for (const x of rs[2]) { let l = lideres.get(x.lider); if (!l) lideres.set(x.lider, l = { inis: [], titulos: [] }); l.inis.push(x.id); l.titulos.push(x.titulo); }
     return {
-      porSev, filas: rs[1].map((x: any) => ({ ...x, nl: Number(x.nl), doc: x.datos === null ? null : String(x.datos).slice(3), datos: undefined,
+      porSev, porSevDep, filas: rs[1].map((x: any) => ({ ...x, nl: Number(x.nl), doc: x.datos === null ? null : String(x.datos).slice(3), datos: undefined,
         ...(x.bloque === 1 ? lideres.get(x.clave)! : { inis: [], titulos: [] }) }) as HallazgoRoadmap),
     };
   }
