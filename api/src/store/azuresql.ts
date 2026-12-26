@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, DatosCapacidad, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, DatosCapacidad, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -28,7 +28,7 @@ const COLS_RESUMEN: Record<keyof Resumen, string> = {
   lista: 'nvarchar(40)', titulo_orden: 'nvarchar(400)', lider: 'nvarchar(200)', tini: 'nvarchar(200)', fase: 'nvarchar(100)', estado: 'nvarchar(40)', rag: 'nvarchar(40)', prioridad: 'nvarchar(40)',
   fase_n: 'int', estado_n: 'int', rag_n: 'int', prio_n: 'int', es_prop: 'bit', hecho: 'bit', avance: 'float', afase: 'float', listos: 'int', total_hitos: 'int', hitos_r: 'float',
   prox_id: 'nvarchar(100)', prox_nombre: 'nvarchar(400)', prox_fecha: 'nvarchar(40)', fc: 'date', sube: 'bit', fin_plan: 'date', inicio: 'nvarchar(40)', fin: 'nvarchar(40)',
-  presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit', area: 'nvarchar(400)', cap_ini: 'date', pun_base: 'float',
+  presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit', area: 'nvarchar(400)', cap_ini: 'date', pun_base: 'float', prioritaria: 'bit', atencion: 'nvarchar(200)',
 };
 
 /** Todos los resúmenes del guardado en una sola ida: escritos de a uno, cada pedido ocupa dos paquetes y la red suma unos 40 ms por fila. */
@@ -531,6 +531,22 @@ export class AzureSqlBackend implements Backend {
       gente: gente.map(g => ({ n: g.n, np: Number(g.np), ns: c.meses.map((_, k) => Number(g['m' + k])) })),
       proyectos, candidatas: candidatas.map(x => ({ id: x.id, titulo: x.titulo, fase: x.fase, lider: x.lider, puntaje: Number(x.puntaje) })),
     };
+  }
+  /** Las iniciativas marcadas como prioritarias, en el orden de su nivel de atención */
+  async hojaRuta(c: ConsultaHojaRuta): Promise<{ ids: string[]; total: number } | null> {
+    if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
+    const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
+    const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
+      : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    const enArea = c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)' : '1 = 1';
+    const filas = (await (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .input('area', sql.NVarChar(200), c.area).input('at', sql.NVarChar(sql.MAX), JSON.stringify(c.atenciones)).input('tope', sql.Int, c.tope).query(`
+      SELECT TOP (@tope) r.id, COUNT_BIG(*) OVER () AS total
+      FROM apih.iniciativa_resumen r ${c.alcance.todo ? '' : `JOIN apih.iniciativas i ON i.id = r.id AND ${veIni}`}
+      OUTER APPLY (SELECT MIN(CONVERT(int, a.[key])) AS k FROM OPENJSON(@at) a WHERE a.value ${bin} = r.atencion) o
+      WHERE r.prioritaria = 1 AND r.estado NOT IN (N'Stand By', N'Cancelado', N'Rechazada', N'Aprobada') AND ${enArea}
+      ORDER BY ISNULL(o.k, 99), r.id OPTION (RECOMPILE);`)).recordset;
+    return { ids: filas.map(x => x.id as string), total: Number(filas[0]?.total ?? 0) };
   }
   async hitosPagina(c: ConsultaHitos): Promise<PaginaHitos> {
     const hasta7 = masDias(c.hoy, 7), fin = masDias(c.hoy, 69);

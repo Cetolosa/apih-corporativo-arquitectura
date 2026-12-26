@@ -18,7 +18,12 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.selectOption('#main .hr-barra [data-chg="hrat"]', 'Urgencia actual'); await p.waitForFunction(id => byId(id).atencion === 'Urgencia actual', ids[0]);
   r.marcaFicha = true; if (process.env.CAPTURA) await p.screenshot({ path: process.env.CAPTURA + '_ficha.png' });
   await p.evaluate(() => Acts.go({ v: 'hojaruta' })); await p.waitForTimeout(600);
-  await p.selectOption('#main .hr-add', ids[1]); await p.waitForFunction(id => byId(id).prioritaria === true, ids[1]); await p.waitForTimeout(500);
+  if (await p.$('#main select.hr-add')) await p.selectOption('#main .hr-add', ids[1]);
+  else {   // con lecturas del servidor se agrega escribiendo
+    await p.fill('#main input.hr-add', 'Middle'); await p.waitForFunction(() => document.querySelector('#dl-hradd option'));
+    await p.fill('#main input.hr-add', await p.$eval('#dl-hradd option', o => o.value)); await p.press('#main input.hr-add', 'Tab');
+  }
+  await p.waitForFunction(id => byId(id).prioritaria === true, ids[1]); await p.waitForTimeout(500);
   r.lista = await p.$$eval('#main .hr-item', x => x.length) === 2;
   r.mismoCampo = await p.$eval('#main .hr-cab [data-chg="hrat"]', e => e.value === '');
   await p.selectOption('#main .hr-cab [data-chg="hrat"]', 'En seguimiento prioritario'); await p.waitForFunction(id => byId(id).atencion === 'En seguimiento prioritario', ids[1]);

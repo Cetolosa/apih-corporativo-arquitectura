@@ -12,6 +12,7 @@ import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../sr
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
 import { pantallaCapacidad } from '../src/commands/capacidad.js';
+import { pantallaHojaRuta } from '../src/commands/hojaruta.js';
 import { inicio } from '../src/commands/inicio.js';
 import { contadores } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
@@ -161,6 +162,16 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       const [a, ref] = [await como(email, c => inicio(c, { p_filtros: f })), await como(email, c => inicio(c, { p_filtros: f }, true))];
       expect(a, `inicio ${email} ${JSON.stringify(f)}`).toEqual(ref);
       if (email === ADM) { expect((ref as any).kpis.total).toBeGreaterThan(3); expect((ref as any).criticos.length).toBeGreaterThan(0); expect((ref as any).riesgos.top.length).toBeGreaterThan(1); }
+    }
+    // Hoja de ruta: mismas prioritarias y orden, sin las no vigentes
+    for (const [id, at, estado] of [['V10-P1', 'En seguimiento prioritario', 'En curso'], ['V10-P2', 'Urgencia actual', 'En curso'], ['V10-P3', '', 'Cancelado']])
+      await poner('APIH_Proyectos', id, { titulo: 'Prioritaria ' + id, area: id === 'V10-P2' ? 'V10B' : 'V10A', tipo: 'Proyecto', estado, lider: 'Ada Admin', prioritaria: true, atencion: at });
+    await poner('APIH_Proyectos', 'V10-P4', { titulo: 'Sin nivel', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin', prioritaria: true });
+    await cargarResumenes(b, 200);
+    for (const email of [ADM, ED, RES, TODO]) for (const f of [{}, { area: 'V10A' }]) {
+      const [a, ref] = [await como(email, c => pantallaHojaRuta(c, { p_filtros: f })), await como(email, c => pantallaHojaRuta(c, { p_filtros: f }, true))];
+      expect(a, `hoja de ruta ${email} ${JSON.stringify(f)}`).toEqual(ref);
+      if (email === ADM && !(f as any).area) expect((ref as any).ids.filter((x: string) => x.startsWith('V10-'))).toEqual(['V10-P2', 'V10-P1', 'V10-P4']);
     }
     // Capacidad: desde el resumen da lo mismo que recorrer las listas, con candidatas evaluadas y sin evaluar
     const score = { valor: 5, estrategia: 5, esfuerzo: 1, riesgo: 1 };
@@ -443,6 +454,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         expect(r.gente.length).toBeGreaterThan(100);
         expect(cms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
       }
+      await pool.request().query("UPDATE apih.iniciativa_resumen SET prioritaria = 1 WHERE id LIKE N'vol-r%' AND listos % 50 = 0");
+      const t5 = Date.now(), h: any = await como(ADM, c => pantallaHojaRuta(c, { p_filtros: {} })), hms = Date.now() - t5;
+      console.log(`volumen hoja de ruta ${VOL}: ${hms} ms, marcadas ${h.total}, devueltas ${h.ids.length}`);
+      expect(h.ids.length).toBe(200);
+      expect(hms).toBeLessThan(1500);
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
       expect(k.filas.length).toBeLessThanOrEqual(8 * 50);
