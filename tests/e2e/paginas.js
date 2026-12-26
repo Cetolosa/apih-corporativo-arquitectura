@@ -149,6 +149,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     r.topeNoExporta = await p.waitForFunction(() => document.body.textContent.includes('hasta 200 iniciativas'), null, { timeout: 5000 }).then(() => true, () => false);
     await p.evaluate(() => { St.ini = St.ini.filter(x => !x.id.startsWith('PRJ-T')); go('presentaciones'); });
     r.topeBajoArma = await p.waitForSelector('#deckstage', { timeout: 20000 }).then(() => true, () => false);
+    // lo que calcula el navegador: se apaga la lectura del servidor para comparar
+    const enNavegador = si => p.evaluate(v => v ? Object.defineProperty(DataService.svc, 'paginas', { value: false, configurable: true }) : delete DataService.svc.paginas, si);
     // contadores del menú: el servidor entrega lo mismo que hoy calcula la pantalla, sin filtro, por área y por persona
     await p.evaluate(async () => {
       await DataService.svc.rpc('apih_guardar_compromiso', { p_datos: { texto: 'Vencido', resp: miUsuario(), de: miUsuario(), limite: addD(hoy(), -3) } });
@@ -159,6 +161,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       await DataService.refresh(false, true);
     });
     await p.waitForTimeout(1500);
+    await enNavegador(true);
     r.contadores = await p.evaluate(async () => {
       const malos = [], antes = [St.cfg.areaGlobal, FL.resp];
       for (const [area, persona] of [['Todas', ''], ['BISE', ''], ['Todas', miUsuario()], ['Todas', 'Nadie']]) {
@@ -206,6 +209,27 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       St.cfg.areaGlobal = antes[0]; FL.resp = antes[1]; ppInval(); go('dashboard');
       return malos.join(' | ') || true;
     });
+    // la pantalla pintada con las lecturas del servidor es la misma que calculada en el navegador, con sus contadores
+    r.inicioPantalla = true;
+    for (const [area, persona] of [['Todas', ''], ['BISE', ''], ['Todas', 'Nadie']]) {
+      const pintar = async local => {
+        await enNavegador(local);
+        await p.evaluate(([a, q]) => { St.cfg.areaGlobal = a; FL.resp = q; ppInval(); go('proyectos'); go('dashboard'); }, [area, persona]);
+        await p.waitForSelector('#main .kpis', { timeout: 20000 });
+        await p.waitForTimeout(800);
+        return p.evaluate(() => [document.querySelector('#main').innerHTML, [...document.querySelectorAll('#side a.nav em')].map(x => x.closest('a').dataset.v + ':' + x.textContent).join(' ')].join('\n'));
+      };
+      const local = await pintar(true), servidor = await pintar(false);
+      if (local !== servidor) { let k = 0; while (local[k] === servidor[k]) k++; r.inicioPantalla = false; errs.push(area + '/' + persona + ' local «' + local.slice(k - 80, k + 80) + '» servidor «' + servidor.slice(k - 80, k + 80) + '»'); }
+    }
+    // al guardar, las cifras y el contador del menú se vuelven a pedir
+    await p.evaluate(() => { St.cfg.areaGlobal = 'Todas'; FL.resp = ''; ppInval(); go('dashboard'); });
+    await p.waitForSelector('#main .kpis', { timeout: 20000 });
+    const contador = () => p.evaluate(() => navBadge('decisiones'));
+    await p.waitForTimeout(800);
+    const decAntes = await contador();
+    await p.evaluate(async () => { await cmdServidor('apih_guardar_decision', { p_datos: { ini: St.ini.find(x => x.titulo === 'Paginada').id, titulo: 'Otra pendiente', tipo: 'Acelerar', solicita: miUsuario(), limite: addD(hoy(), 1) } }); });
+    r.inicioActualiza = await p.waitForFunction(n => navBadge('decisiones') === n + 1 && [...document.querySelectorAll('.tb-dec .row b')].some(x => x.textContent === 'Otra pendiente'), decAntes, { timeout: 20000 }).then(() => true, () => false);
     if (r.inicio !== true) errs.push('inicio ' + r.inicio), r.inicio = false;
     await p.evaluate(async () => { St.comites = St.comites.filter(x => x.id !== 'COM-E2E2'); await DataService.refresh(false, true); render(); });
   }

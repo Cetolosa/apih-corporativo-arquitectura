@@ -171,6 +171,8 @@ export class ApiService {
   }
   get mode() { return 'servidor'; }
   get paginas() { return true; }
+  inicio(p_filtros) { return this.rpc('apih_inicio', { p_filtros }); }
+  contadores(p_filtros) { return this.rpc('apih_contadores', { p_filtros }); }
   buscarIni(p_filtros) { return this.rpc('apih_lista_iniciativas', { p_filtros, p_limite: 20 }); }   // la API resuelve las tablas por página (apih_lista_*)
   /* Registros por código, ya con la misma forma que los de la carga completa: [{ coll, objeto, puedeEditar }] */
   _sueltos(r) { return r.filas.map(x => { const ent = ENT_DE[x.lista]; return { coll: ESQUEMA[ent].coll, objeto: MapaDatos.objOf(ent, { [this._idCol(ent)]: x.id, [DATOS_COL.n]: JSON.stringify(x.registro) }), puedeEditar: x.puedeEditar }; }); }
