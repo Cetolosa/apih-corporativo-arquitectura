@@ -165,6 +165,7 @@ export interface Backend {
   calendarioPagina?(c: ConsultaCalendario): Promise<PaginaCalendario | null>;
   tableroPagina?(c: ConsultaTablero): Promise<PaginaTablero | null>;
   inicio?(q: ConsultaInicio): Promise<Record<string, unknown> | null>;
+  hallazgosRiesgos?(q: ConsultaHallazgosRiesgos): Promise<{ porSev: Record<string, number>; filas: HallazgoRiesgo[] }>;
   hojaRuta?(q: ConsultaHojaRuta): Promise<{ ids: string[]; total: number } | null>;
   capacidad?(q: ConsultaCapacidad): Promise<DatosCapacidad | null>;
   contadores?(q: ConsultaContadores): Promise<Contadores>;
@@ -195,3 +196,6 @@ export interface DatosCapacidad {
   candidatas: { id: string; titulo: string; fase: string; lider: string; puntaje: number }[];
 }
 export interface ConsultaHojaRuta { alcance: ConsultaHitos['alcance']; area: string; atenciones: string[]; tope: number }
+export interface ConsultaHallazgosRiesgos { alcance: ConsultaHitos['alcance']; area: string; umbral: number; umbralSin: number; propios: { lider: string; u: number }[]; tope: number }
+/** riesgo abierto que dispara al menos una regla; `enM`: quien llama ve su iniciativa; `u`: umbral crítico que le aplica */
+export interface HallazgoRiesgo { id: string; ini: string; desc: string; mit: string; estado: string; dueno: string; prob: number; imp: number; enM: boolean; u: number }

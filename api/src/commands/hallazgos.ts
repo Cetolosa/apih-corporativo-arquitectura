@@ -32,6 +32,21 @@ export function puntajes(c: Obj, M: Record<string, Obj>, ids: string[], cap: num
   return pun;
 }
 
+/** reglas de un riesgo abierto: el de su exposición (crítico, impacto o probabilidad) y el de mitigación faltante. `enM`: quien llama ve la iniciativa */
+export function reglasRiesgo(rid: string, j: Obj, ii: string | null, enM: boolean, critico: boolean, e: number): Obj[] {
+  const out: Obj[] = [], inis = enM ? [ii!] : [], fx = (t: string) => [{ t, a: 'fxrisk', id: rid }];
+  if (critico)
+    out.push(hf('Riesgos', 'Impacto alto + Probabilidad alta', 3, ii, inis, `Riesgo crítico (${int(e)}): ${T(j, 'desc') ?? ''}`,
+      cat('Impacto ', T(j, 'imp'), '/5 · Probabilidad ', T(j, 'prob'), '/5 · ', T(j, 'estado') ?? '', '. Dueño: ', (T(j, 'dueno') ?? '') === '' ? 'sin dueño' : T(j, 'dueno'), '.'), fx('Ver riesgo'), rid));
+  else if (num(j, 'imp') >= 4)
+    out.push(hf('Riesgos', 'Impacto alto', 2, ii, inis, `Impacto alto: ${T(j, 'desc') ?? ''}`, cat('Impacto ', T(j, 'imp'), '/5 con probabilidad ', T(j, 'prob'), '/5 (exposición ', int(e), ').'), fx('Ver riesgo'), rid));
+  else if (num(j, 'prob') >= 4)
+    out.push(hf('Riesgos', 'Probabilidad alta', 2, ii, inis, `Probabilidad alta: ${T(j, 'desc') ?? ''}`, cat('Probabilidad ', T(j, 'prob'), '/5 con impacto ', T(j, 'imp'), '/5 (exposición ', int(e), ').'), fx('Ver riesgo'), rid));
+  if (e >= 10 && vacio(j, 'mit'))
+    out.push(hf('Riesgos', 'Sin plan de mitigación', 2, ii, inis, `Sin mitigación definida: ${T(j, 'desc') ?? ''}`, `Exposición ${int(e)}. Define plan y dueño.`, fx('Definir mitigación'), rid));
+  return out;
+}
+
 export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   const hoy = await ctx.hoy(), cfg = await ctx.cfg();
   const cap = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
@@ -131,17 +146,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     const j = r.j; if (T(j, 'estado') === 'Cerrado') continue;
     const ii = T(j, 'ini'), enM = ii !== null && ii in M;
     if (enM && en(T(M[ii!], 'estado'), ['Finalizado', 'Cancelado', 'Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
-    const e = Number(c.riesgos?.[r.id]?.expo ?? 0);
-    const inis = enM ? [ii!] : [], fx = (t: string) => [{ t, a: 'fxrisk', id: r.id }];
-    if (c.riesgos?.[r.id]?.critico === true)
-      out.push(hf('Riesgos', 'Impacto alto + Probabilidad alta', 3, ii, inis, `Riesgo crítico (${int(e)}): ${T(j, 'desc') ?? ''}`,
-        cat('Impacto ', T(j, 'imp'), '/5 · Probabilidad ', T(j, 'prob'), '/5 · ', T(j, 'estado') ?? '', '. Dueño: ', (T(j, 'dueno') ?? '') === '' ? 'sin dueño' : T(j, 'dueno'), '.'), fx('Ver riesgo'), r.id));
-    else if (num(j, 'imp') >= 4)
-      out.push(hf('Riesgos', 'Impacto alto', 2, ii, inis, `Impacto alto: ${T(j, 'desc') ?? ''}`, cat('Impacto ', T(j, 'imp'), '/5 con probabilidad ', T(j, 'prob'), '/5 (exposición ', int(e), ').'), fx('Ver riesgo'), r.id));
-    else if (num(j, 'prob') >= 4)
-      out.push(hf('Riesgos', 'Probabilidad alta', 2, ii, inis, `Probabilidad alta: ${T(j, 'desc') ?? ''}`, cat('Probabilidad ', T(j, 'prob'), '/5 con impacto ', T(j, 'imp'), '/5 (exposición ', int(e), ').'), fx('Ver riesgo'), r.id));
-    if (e >= 10 && vacio(j, 'mit'))
-      out.push(hf('Riesgos', 'Sin plan de mitigación', 2, ii, inis, `Sin mitigación definida: ${T(j, 'desc') ?? ''}`, `Exposición ${int(e)}. Define plan y dueño.`, fx('Definir mitigación'), r.id));
+    out.push(...reglasRiesgo(r.id, j, ii, enM, c.riesgos?.[r.id]?.critico === true, Number(c.riesgos?.[r.id]?.expo ?? 0)));
   }
   // dependencias críticas
   for (const k of ids) {

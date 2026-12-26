@@ -12,6 +12,7 @@ import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../sr
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
 import { pantallaCapacidad } from '../src/commands/capacidad.js';
+import { pantallaAnalisis, hallazgosDeRiesgos } from '../src/commands/analisis.js';
 import { pantallaHojaRuta } from '../src/commands/hojaruta.js';
 import { inicio } from '../src/commands/inicio.js';
 import { contadores } from '../src/commands/contadores.js';
@@ -251,7 +252,20 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     const comparar = async (etapa: string) => {
       for (const email of [ADM, ED, RES, TODO]) for (const f of casos) expect(await todo(email, f, false), `${etapa} ${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true));
     };
+    await poner('APIH_Proyectos', 'V10-F', { titulo: 'Terminada', area: 'V10A', tipo: 'Proyecto', estado: 'Finalizado', lider: 'Ada Admin' });
+    for (const [k, ini, mit] of [[1, 'V10-F', ''], [2, 'V10-2', 'Plan B'], [3, 'V10-2', '']] as const) await poner('APIH_Riesgos', `v10-rh${k}`, { ini, desc: 'Riesgo de regla ' + k, cat: 'Técnico', prob: 5, imp: 3, estado: 'Abierto', mit });
+    const reglas = async (etapa: string) => {
+      for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
+        const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'Riesgos' } }));
+        expect(ref.n, 'la referencia debe caber entera').toBeLessThan(200);
+        const esperado = ref.filas.filter((x: any) => x.regla !== 'Dependencias críticas').map(({ uid, ...x }: any) => x);
+        const r = (await como(email, c => hallazgosDeRiesgos(c, area)))!;
+        expect(r.filas, `hallazgos de riesgos ${etapa} ${email} ${area}`).toEqual(esperado);
+        expect(Object.values(r.porSev).reduce((a, x) => a + x, 0)).toBe(esperado.length);
+      }
+    };
     await comparar('base');
+    await reglas('base');
     expect((await todo(ADM, {}, false)).totales.criticos).toBeGreaterThan(0);
     // umbral propio de quien lidera y cambios de estado de la iniciativa
     await como(null, async c => { await c.uow.putPerfil(perfil({ email: ADM, rol: 'admin', app_rol: 'Administra', nombre: 'Ada Admin' })); }, true);
@@ -259,6 +273,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await poner('APIH_Config', 'cfgU:' + ADM, { v: { cfg: { umbralCritico: 6 } } });
     expect((await todo(ADM, {}, false)).totales.criticos).toBeGreaterThan(antes);
     await comparar('umbral propio');
+    await reglas('umbral propio');
     await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'Stand By', lider: 'Ada Admin' });
     await comparar('stand by');
     await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin' });
@@ -486,6 +501,12 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       catch (e: any) { if (e?.name === 'AssertionError') throw e; ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 120)}`; }
       if (ms >= 1000 || texto.startsWith('FALLÓ')) lentas.push(`${email} ${JSON.stringify(f)} ${texto}`);
       console.log(`volumen riesgos ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
+    }
+    for (const [email, area] of [[ADM, ''], [ED, ''], [ED, 'V10A'], [RES, '']] as const) {
+      const t0 = Date.now(), r = (await como(email, c => hallazgosDeRiesgos(c, area)))!, ms = Date.now() - t0;
+      console.log(`volumen hallazgos de riesgos ${VOL} ${email.split('@')[0]} ${area}: ${ms} ms, ${JSON.stringify(r.porSev)}`);
+      expect(r.filas.length).toBeGreaterThan(0);
+      if (ms >= 2000) lentas.push(`hallazgos ${email} ${area} ${ms} ms`);
     }
     expect(lentas).toEqual([]);
   }, 3_000_000);
