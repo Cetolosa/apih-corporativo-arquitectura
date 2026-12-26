@@ -20,6 +20,14 @@ import { contadores } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
+let DIAG = '';
+const q0 = (sql.Request.prototype as any).query;
+(sql.Request.prototype as any).query = function (texto: string, ...r: any[]) {
+  if (!DIAG || typeof texto !== 'string') return q0.call(this, texto, ...r);
+  const et = DIAG, t: number[][] = [], t0 = Date.now();
+  this.on('info', (m: any) => { const x = /CPU time = (\d+) ms,\s+elapsed time = (\d+) ms/.exec(m.message); if (x && m.number === 3612) t.push([Number(x[1]), Number(x[2])]); });
+  return q0.call(this, 'SET STATISTICS TIME ON;\n' + texto, ...r).then((v: any) => { const ms = Date.now() - t0; if (ms > 200) console.log('DIAG ' + et + ' ' + ms + 'ms «' + texto.trim().slice(0, 60).replace(/\s+/g, ' ') + '» ' + t.map((x, k) => [k, ...x]).filter(x => x[2] > 100).map(x => '#' + x[0] + ':' + x[2] + '(cpu ' + x[1] + ')').join(' ')); return v; });
+};
 
 const SERVER = process.env.SQL_TEST_SERVER;
 const VOL = Number(process.env.APIH_VOLUMEN ?? 100_000);
@@ -709,7 +717,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       const tiempos: string[] = [], lentas: string[] = [], LIMITE = 3500;
       for (const email of [ADM, ED]) await medir('inicio ' + email.split('@')[0], () => como(email, c => inicio(c, { p_filtros: {} })));
       await medir('resumen', () => como(ADM, c => resumenEjecutivo(c, { p_filtros: {} })));
+      DIAG = 'meta';
       await medir('analisis', () => como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
+      DIAG = '';
       console.log(`meta ${VOL_INI}: ${tiempos.join(' · ')}`);
       expect(lentas).toEqual([]);
     } finally {
