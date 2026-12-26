@@ -557,10 +557,10 @@ export class AzureSqlBackend implements Backend {
       : `(y.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = y.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     const enArea = c.area ? 'AND (i.id IS NULL OR EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area))' : '';
     const pedir = async (): Promise<sql.Request> => (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
-      .input('area', sql.NVarChar(200), c.area).input('org', sql.Int, c.umbral).input('tope', sql.Int, c.tope);
+      .input('area', sql.NVarChar(200), c.area).input('org', sql.Int, c.umbral).input('sin', sql.Int, c.umbralSin).input('tope', sql.Int, c.tope);
     const um: { ini: string; u: number }[] = c.propios.length ? (await (await this.req()).input('l', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
       .query(`SELECT i.id AS ini, o.u FROM apih.iniciativas i JOIN OPENJSON(@l) WITH (lider nvarchar(200), u int) o ON LOWER(TRIM(i.lider)) ${bin} = o.lider ${bin}`)).recordset : [];
-    const u = um.length ? 'CASE WHEN i.id IS NULL THEN @org ELSE ISNULL(o.u, @org) END' : '@org';
+    const u = `CASE WHEN i.id IS NULL THEN @sin ELSE ${um.length ? 'ISNULL(o.u, @org)' : '@org'} END`;
     const desde = `FROM apih.riesgos h
       LEFT JOIN (SELECT y.id, y.estado FROM apih.iniciativas y WHERE ${veIni}) i ON i.id = h.ini
       ${um.length ? `LEFT JOIN OPENJSON(@um) WITH (ini nvarchar(100), u int) o ON o.ini ${bin} = h.ini` : ''}

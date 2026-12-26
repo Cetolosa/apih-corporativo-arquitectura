@@ -1,6 +1,6 @@
 /* Análisis del portafolio (docs/contrato-lectura.md): hasta 200 hallazgos, los más severos primero, con los conteos sobre todos.
  * Por ahora las reglas se evalúan recorriendo las listas; falta la versión indexada. */
-import { isObj, type Obj } from '../lib/j.js';
+import { isObj, num, type Obj } from '../lib/j.js';
 import { Ctx } from '../domain/ctx.js';
 import { calculosBase } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
@@ -18,7 +18,7 @@ export async function hallazgosDeRiesgos(ctx: Ctx, area: string): Promise<{ porS
   if (!leer) return null;
   const cfg = await ctx.cfg();
   if ((await ctx.rol()) === null || (isObj(cfg.reglas) && cfg.reglas.riesgos === false)) return { porSev: {}, filas: [] };
-  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), area, tope: TOPE_HALLAZGOS });
+  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), area, tope: TOPE_HALLAZGOS, umbralSin: num(cfg, 'umbralCritico') });   // sin iniciativa visible las reglas usan el valor guardado (0 si no hay), como apih_calculos
   const filas = r.filas.flatMap(x => reglasRiesgo(x.id, { desc: x.desc, mit: x.mit, estado: x.estado, dueno: x.dueno, prob: x.prob, imp: x.imp }, x.ini || null, x.enM, x.prob * x.imp >= x.u, x.prob * x.imp));
   const sev = (s: number): Obj[] => filas.filter(x => x.sev === s).slice(0, TOPE_HALLAZGOS);
   return { porSev: r.porSev, filas: [...sev(3), ...sev(2)] };
