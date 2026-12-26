@@ -72,20 +72,28 @@ function puntajeBase(j: Obj): number | null {
   return valor * 30 + estr * 25 + (6 - esf) * 15 + (6 - rie) * 5;
 }
 
-/** Calcula hasta `n` resúmenes pendientes dentro de la transacción en curso. Devuelve cuántos calculó. */
-export async function ponerAlDia(backend: Backend, n = 200): Promise<number> {
+/** Calcula hasta `n` resúmenes pendientes dentro de la transacción en curso, en grupos. Devuelve cuántos calculó.
+ *  `plazoMs` corta entre grupos: un guardado no paga el atraso que dejó una carga masiva (eso es de `npm run resumir`). */
+export async function ponerAlDia(backend: Backend, n = 200, plazoMs = Infinity): Promise<number> {
   if (!backend.resumenPendiente) return 0;
   const uow = new UnitOfWork(backend, relojReal), ctx = new Ctx(uow, { email: null, service: true });
-  const ids = await backend.resumenPendiente(n, JSON.stringify([await ctx.fases(false), await ctx.fases(true)]));
-  const cambios: Cambio[] = [];
-  for (const id of ids) {
-    let lista = 'APIH_Proyectos', r = await uow.row(lista, id);
-    if (!r) { lista = 'APIH_Propuestas'; r = await uow.row(lista, id); }
-    const j = r ? jd(r) : null;
-    cambios.push({ t: 'resumen', id, r: j ? await resumenDe(ctx, lista, j, id) : null });
+  const fases = JSON.stringify([await ctx.fases(false), await ctx.fases(true)]), hasta = Date.now() + plazoMs;
+  let hechos = 0;
+  while (hechos < n) {
+    const pedir = Math.min(GRUPO, n - hechos), ids = await backend.resumenPendiente(pedir, fases);
+    const cambios: Cambio[] = [];
+    for (const id of ids) {
+      let lista = 'APIH_Proyectos', r = await uow.row(lista, id);
+      if (!r) { lista = 'APIH_Propuestas'; r = await uow.row(lista, id); }
+      const j = r ? jd(r) : null;
+      cambios.push({ t: 'resumen', id, r: j ? await resumenDe(ctx, lista, j, id) : null });
+    }
+    if (cambios.length) await backend.commit(cambios);
+    hechos += ids.length;
+    if (ids.length < pedir || Date.now() >= hasta) break;
   }
-  if (cambios.length) await backend.commit(cambios);
-  return ids.length;
+  return hechos;
 }
 
-UnitOfWork.derivar = backend => ponerAlDia(backend);
+const GRUPO = 20, PLAZO_AL_GUARDAR_MS = 300;
+UnitOfWork.derivar = backend => ponerAlDia(backend, 200, PLAZO_AL_GUARDAR_MS);
