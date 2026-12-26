@@ -319,6 +319,8 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       { estado: 'Stand By', finPlan: dia(-90) },
     ];
     for (const [k, e] of casos.entries()) await poner('APIH_Proyectos', `V10-M${k + 1}`, { ...base, titulo: `Seguimiento ${k + 1}`, avance: 50, ...e });
+    // límites propios de quien lidera: van por la tabla temporal y deben dar lo mismo
+    await poner('APIH_Config', 'cfgU:' + ADM, { v: { cfg: { tolDesv: 30, diasSinUpdate: 3 } } });
     await cargarResumenes(b, 200);
     const reglas = ['Proyecto atrasado', 'Desempeño vs línea base', 'Sin actualización'];
     for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
@@ -354,6 +356,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     ];
     for (const [k, e] of props.entries()) await poner('APIH_Propuestas', `V10-S${k + 1}`, { ...prop, titulo: `Idea ${k + 1}`, ...e });
     await poner('APIH_Riesgos', 'v10-rdep', { ini: 'V10-R1', desc: 'Atraso', prob: 5, imp: 5, estado: 'Abierto' });
+    await poner('APIH_Config', 'cfgU:' + ADM, { v: { cfg: { tolDesv: 60 } } });
     await cargarResumenes(b, 200);
     const nombres = ['Dependencias críticas', 'Sobrecarga de líder', 'Secuencia de dependencias', 'Desfase de trimestre', 'Candidatos a iniciar', 'Propuesta estancada', 'Propuesta incompleta'];
     for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
