@@ -299,9 +299,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     // un hito sin fecha tampoco cuenta como vencido en Inicio
     for (const id of ['v10-ha7', 'v10-ha8', 'v10-ha9']) await poner('APIH_Hitos', id, { ini: 'V10-2', nombre: 'Sin fecha', fecha: '', completado: false });
     await cargarResumenes(b, 200);
-    // solo lo que depende del puntaje: riesgosCrit difiere en riesgos sin iniciativa visible (ver nota del plan)
-    const [x, y]: any[] = [await como(ADM, c => inicio(c, { p_filtros: {} })), await como(ADM, c => inicio(c, { p_filtros: {} }, true))];
-    expect([x.criticos, x.salud]).toEqual([y.criticos, y.salud]);
+    expect(await como(ADM, c => inicio(c, { p_filtros: {} }))).toEqual(await como(ADM, c => inicio(c, { p_filtros: {} }, true)));
   }, 600_000);
 
   it('ficha: en SQL trae lo mismo que filtrar las listas completas', async () => {
