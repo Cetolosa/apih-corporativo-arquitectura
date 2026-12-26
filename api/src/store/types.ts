@@ -62,6 +62,7 @@ export interface Resumen {
   es_prop: boolean; hecho: boolean; avance: number; afase: number; listos: number; total_hitos: number; hitos_r: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null;
   fc: string | null; sube: boolean; fin_plan: string | null; inicio: string; fin: string; presupuesto: number; gastado: number; moneda: string; texto: string;
   beneficio: number; cuenta_atraso: boolean; area: string; cap_ini: string | null; pun_base: number | null; prioritaria: boolean; atencion: string;
+  base_pres: number; base_ini: string | null; base_fin: string | null; act: string | null; est_rev: string | null;
 }
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
@@ -166,6 +167,7 @@ export interface Backend {
   tableroPagina?(c: ConsultaTablero): Promise<PaginaTablero | null>;
   inicio?(q: ConsultaInicio): Promise<Record<string, unknown> | null>;
   hallazgosPmo?(q: ConsultaHallazgosPmo): Promise<HallazgosPmo>;
+  hallazgosProyectos?(q: ConsultaHallazgosProyectos): Promise<{ porSev: Record<string, number>; filas: HallazgoProyecto[] } | null>;
   hallazgosRiesgos?(q: ConsultaHallazgosRiesgos): Promise<{ porSev: Record<string, number>; filas: HallazgoRiesgo[] }>;
   hojaRuta?(q: ConsultaHojaRuta): Promise<{ ids: string[]; total: number } | null>;
   capacidad?(q: ConsultaCapacidad): Promise<DatosCapacidad | null>;
@@ -201,6 +203,11 @@ export interface ConsultaHallazgosRiesgos { alcance: ConsultaHitos['alcance']; a
 /** riesgo abierto que dispara al menos una regla; `enM`: quien llama ve su iniciativa; `u`: umbral crítico que le aplica */
 export interface HallazgoRiesgo { id: string; ini: string; desc: string; mit: string; estado: string; dueno: string; prob: number; imp: number; enM: boolean; u: number }
 export interface ConsultaHallazgosPmo { alcance: ConsultaHitos['alcance']; area: string; hoy: string; escala: number; tope: number }
+export interface ConsultaHallazgosProyectos { alcance: ConsultaHitos['alcance']; area: string; hoy: string; tope: number; tolerancia: Tolerancia; sinUpdate: Tolerancia; umbral: number; propios: { lider: string; u: number }[] }
+/** orden: 0 atrasado, 1 línea base, 2 sin actualización, 3 revisión de «Pausado» vencida (el orden de las reglas dentro de una iniciativa) */
+export interface HallazgoProyecto {
+  ini: string; orden: number; sev: number; doc: string; fc: string | null; desv: number; avance: number; du: number; spi: number | null; cpi: number | null; dfin: number | null; hv: number; rc: number;
+}
 /** documentos tal como se guardaron (JSON), para redactar con las mismas reglas que el cálculo de referencia */
 export interface HallazgosPmo {
   hitos: { porSev: Record<string, number>; filas: { ini: string; titulo: string | null; n: number; docs: string[] }[] };

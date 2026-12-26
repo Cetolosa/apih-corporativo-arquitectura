@@ -1,6 +1,6 @@
 /* Resumen guardado de una iniciativa (V019): las cifras de la tabla que solo cambian al guardar. La desviación depende además del día:
  * se guarda el fin proyectado sin «hoy» (`fc`, `sube`) y la consulta la completa. Mismas reglas que apih_calculos_base. */
-import { T, num, has, isObj, rnd, type Obj } from '../lib/j.js';
+import { T, num, has, isObj, rnd, vacio, type Obj } from '../lib/j.js';
 import { fechaDe, fechaValida } from '../lib/fecha.js';
 import { Ctx, jd } from './ctx.js';
 import { avanceCalc, avanceFase, hitosDe } from './plan.js';
@@ -47,9 +47,17 @@ export async function resumenDe(ctx: Ctx, lista: string, j: Obj, id: string): Pr
     prioritaria: j.prioritaria === true, atencion: t('atencion').slice(0, 200),
     cap_ini: fecha(fechaDe(j, 'inicioPlan') ?? fechaDe(j, 'inicioReal') ?? fechaDe(j, 'creada')),
     pun_base: puntajeBase(j),
+    ...lineaBase(j), act: vacio(j, 'actualizada') ? null : fecha(fechaDe(j, 'actualizada')) ?? '9999-12-31', est_rev: vacio(j, 'estadoRev') ? null : fecha(fechaDe(j, 'estadoRev')),
     beneficio: num(j, 'beneficio'), area: t('area').slice(0, 400), cuenta_atraso: !hecho && estado !== 'Stand By' && enFases,
     moneda: MONEDAS.includes(t('moneda')) ? t('moneda') : 'CLP', texto: [id, t('titulo'), t('lider'), t('sponsor'), t('proveedor'), t('desc')].join(' '),
   };
+}
+
+/* línea base para comparar valor ganado: solo cuenta completa (presupuesto, inicio y fin) */
+function lineaBase(j: Obj): Pick<Resumen, 'base_pres' | 'base_ini' | 'base_fin'> {
+  const b = j.base;
+  if (!isObj(b) || !(num(b, 'pres') > 0) || vacio(b, 'inicio') || vacio(b, 'fin')) return { base_pres: 0, base_ini: null, base_fin: null };
+  return { base_pres: num(b, 'pres'), base_ini: fecha(fechaDe(b, 'inicio')), base_fin: fecha(fechaDe(b, 'fin')) };
 }
 
 /* suma ponderada de la evaluación sin el factor del líder (depende de cuántos proyectos lleve ese día) ni el retorno (quien no ve montos no lo suma) */

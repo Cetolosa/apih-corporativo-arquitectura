@@ -33,6 +33,27 @@ export function puntajes(c: Obj, M: Record<string, Obj>, ids: string[], cap: num
 }
 
 /** hito vencido de un proyecto en curso: `hv` son sus vencidos, del más antiguo (bastan los tres primeros) y `nhv` cuántos hay */
+export function reglaAtraso(k: string, j: Obj, ci: { desv: number; avance: number; esperado: number; forecast: string | null }, sug: string): Obj {
+  const d = ci.desv;
+  return hf('PMO', 'Proyecto atrasado', d > 30 ? 3 : 2, k, [k], cat(T(j, 'titulo'), ' está atrasado (+', d, ' d)'),
+    cat('Fin plan ', fd(fechaDe(j, 'finPlan')), ', proyectado ', fd(ci.forecast), '. Avance ', pct(ci.avance), ' vs ', pct(ci.esperado), ' esperado.'),
+    T(j, 'rag') !== sug ? [{ t: 'Marcar RAG ' + sug, a: 'fxrag', id: k, rag: sug }] : [act('fxacc', k, { t: 'Crear acción de recuperación' })]);
+}
+export const bajoLineaBase = (spi: number | null, cpi: number | null): boolean => (spi !== null && spi < 0.85) || (cpi !== null && cpi < 0.85);
+export function reglaLineaBase(k: string, titulo: string | null, spi: number | null, cpi: number | null, dfin: number | null): Obj {
+  return hf('PMO', 'Desempeño vs línea base', (spi !== null && spi < 0.7) || (cpi !== null && cpi < 0.7) ? 3 : 2, k, [k], cat(titulo, ': desempeño bajo la línea base'),
+    `SPI ${spi !== null ? spi.toFixed(2) : '—'} · CPI ${cpi !== null ? cpi.toFixed(2) : '—'} · ${dfin !== null && dfin > 0 ? '+' + dfin + ' d' : 'sin atraso'} vs fin base.`,
+    [{ t: 'Abrir proyecto', a: 'fxsel', id: k }]);
+}
+export function reglaSinActualizar(k: string, j: Obj, du: number, thr: number): Obj {
+  return hf('PMO', 'Sin actualización', du > thr * 2 ? 2 : 1, k, [k], cat(T(j, 'titulo'), ' sin actualización hace ', du, ' d'),
+    cat('Última actualización: ', fd(fechaDe(j, 'actualizada')), '. Responsable: ', T(j, 'lider') ?? '', '. Umbral: ', int(thr), ' d.'),
+    [{ t: 'Solicitar actualización', a: 'fxnudge', id: k }]);
+}
+export function reglaPausaVencida(k: string, j: Obj, er: string): Obj {
+  return hf('PMO', 'Proyecto atrasado', 1, k, [k], cat(T(j, 'titulo'), ': revisión de “Pausado” vencida (', fd(er), ')'),
+    `Motivo: ${(T(j, 'estadoMotivo') ?? '') === '' ? '—' : T(j, 'estadoMotivo')}. Decidir si se reanuda o se cancela.`, [{ t: 'Abrir proyecto', a: 'fxsel', id: k }]);
+}
 export function reglaHitoVencido(k: string, titulo: string | null, hv: Obj[], nhv: number, hoy: string): Obj {
   const mx = dia(hoy) - dia(fechaDe(hv[0], 'fecha')!);
   const lista = hv.slice(0, 3).map(h => cat('“', T(h, 'nombre'), '” (', fd(fechaDe(h, 'fecha')), ', hace ', dia(hoy) - dia(fechaDe(h, 'fecha')!), ' d)')).filter(x => x !== null);
@@ -105,33 +126,14 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     const ci = c.ini?.[k]; if (!ci) continue;
     if (!hecho && estado === 'En curso' && en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición'])) {
       const d = Number(ci.desv ?? 0), tol = await ctx.umbral(j, 'tolDesv');
-      if (d > tol) {
-        const sug = ci.rag?.rag as string;
-        out.push(hf('PMO', 'Proyecto atrasado', d > 30 ? 3 : 2, k, [k], cat(T(j, 'titulo'), ' está atrasado (+', d, ' d)'),
-          cat('Fin plan ', fd(fechaDe(j, 'finPlan')), ', proyectado ', fd(ci.forecast), '. Avance ', pct(Number(ci.avance)), ' vs ', pct(Number(ci.esperado)), ' esperado.'),
-          T(j, 'rag') !== sug ? [{ t: 'Marcar RAG ' + sug, a: 'fxrag', id: k, rag: sug }] : [act('fxacc', k, { t: 'Crear acción de recuperación' })]));
-      }
+      if (d > tol) out.push(reglaAtraso(k, j, { desv: d, avance: Number(ci.avance), esperado: Number(ci.esperado), forecast: ci.forecast }, ci.rag?.rag as string));
       const em = evmm[k];
-      if (em) {
-        const spi = em.spi, cpi = em.cpi, dfin = em.dfin;
-        if ((spi !== null && spi < 0.85) || (cpi !== null && cpi < 0.85)) {
-          out.push(hf('PMO', 'Desempeño vs línea base', (spi !== null && spi < 0.7) || (cpi !== null && cpi < 0.7) ? 3 : 2, k, [k], cat(T(j, 'titulo'), ': desempeño bajo la línea base'),
-            `SPI ${spi !== null ? spi.toFixed(2) : '—'} · CPI ${cpi !== null ? cpi.toFixed(2) : '—'} · ${dfin !== null && dfin > 0 ? '+' + dfin + ' d' : 'sin atraso'} vs fin base.`,
-            [{ t: 'Abrir proyecto', a: 'fxsel', id: k }]));
-        }
-      }
+      if (em && bajoLineaBase(em.spi, em.cpi)) out.push(reglaLineaBase(k, T(j, 'titulo'), em.spi, em.cpi, em.dfin));
       const du = Number(ci.dsu ?? 999), thr = await ctx.umbral(j, 'diasSinUpdate');
-      if (du > thr) {
-        out.push(hf('PMO', 'Sin actualización', du > thr * 2 ? 2 : 1, k, [k], cat(T(j, 'titulo'), ' sin actualización hace ', du, ' d'),
-          cat('Última actualización: ', fd(fechaDe(j, 'actualizada')), '. Responsable: ', T(j, 'lider') ?? '', '. Umbral: ', int(thr), ' d.'),
-          [{ t: 'Solicitar actualización', a: 'fxnudge', id: k }]));
-      }
+      if (du > thr) out.push(reglaSinActualizar(k, j, du, thr));
     }
     const er = fechaDe(j, 'estadoRev');
-    if (estado === 'Pausado' && !vacio(j, 'estadoRev') && er !== null && er < hoy) {
-      out.push(hf('PMO', 'Proyecto atrasado', 1, k, [k], cat(T(j, 'titulo'), ': revisión de “Pausado” vencida (', fd(er), ')'),
-        `Motivo: ${(T(j, 'estadoMotivo') ?? '') === '' ? '—' : T(j, 'estadoMotivo')}. Decidir si se reanuda o se cancela.`, [{ t: 'Abrir proyecto', a: 'fxsel', id: k }]));
-    }
+    if (estado === 'Pausado' && !vacio(j, 'estadoRev') && er !== null && er < hoy) out.push(reglaPausaVencida(k, j, er));
     if (!hecho && estado === 'En curso') {
       const hv = hitos.map(h => h.j).filter(h => T(h, 'ini') === k && T(h, 'completado') !== 'true' && fechaDe(h, 'fecha') !== null && fechaDe(h, 'fecha')! < hoy)
         .sort((a, b) => (fechaDe(a, 'fecha')! < fechaDe(b, 'fecha')! ? -1 : fechaDe(a, 'fecha')! > fechaDe(b, 'fecha')! ? 1 : (T(a, 'id') ?? '') < (T(b, 'id') ?? '') ? -1 : 1));

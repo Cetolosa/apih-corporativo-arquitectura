@@ -1,12 +1,13 @@
 /* Análisis del portafolio (docs/contrato-lectura.md): hasta 200 hallazgos, los más severos primero, con los conteos sobre todos.
  * Por ahora las reglas se evalúan recorriendo las listas; falta la versión indexada. */
-import { isObj, type Obj } from '../lib/j.js';
+import { T, isObj, num, type Obj } from '../lib/j.js';
 import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
-import { calculosBase } from './calculos.js';
+import { calculosBase, esperado, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
-import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo } from './hallazgos.js';
+import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida } from './hallazgos.js';
 import { alcance, umbrales } from './listas.js';
+import { tolerancias } from './listaPortafolio.js';
 import { cmdLectura } from './tipos.js';
 
 export const TOPE_HALLAZGOS = 200;
@@ -42,6 +43,29 @@ export async function hallazgosDeHitosYDecisiones(ctx: Ctx, area: string): Promi
   sumar('3', r.decisiones.escaladas); sumar('2', r.decisiones.vencidas);
   const sev = (s: number): Obj[] => [...hitos, ...vencidas, ...escaladas].filter(x => x.sev === s).slice(0, TOPE_HALLAZGOS);
   return { porSev, filas: [...sev(3), ...sev(2)] };
+}
+
+/** Atraso, línea base, sin actualización y revisión de «Pausado» vencida, con lectura indexada. `null` si no está disponible. */
+export async function hallazgosDeProyectos(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
+  const leer = ctx.uow.backend.hallazgosProyectos?.bind(ctx.uow.backend);
+  if (!leer) return null;
+  const cfg = await ctx.cfg();
+  if ((await ctx.rol()) === null || (isObj(cfg.reglas) && cfg.reglas.pmo === false)) return { porSev: {}, filas: [] };
+  const hoy = await ctx.hoy();
+  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), area, hoy, tope: TOPE_HALLAZGOS, tolerancia: await tolerancias(ctx), sinUpdate: await tolerancias(ctx, 'diasSinUpdate') });
+  if (!r) return null;
+  const filas: Obj[] = [];
+  for (const x of r.filas) {
+    const j = JSON.parse(x.doc) as Obj;
+    if (x.orden === 0) {
+      const thr = await ctx.umbral(j, 'diasSinUpdate'), esp = esperado(j, hoy);
+      const sug = semaforo({ ds: x.desv, tol: await ctx.umbral(j, 'tolDesv'), hv: x.hv, rc: x.rc, atrasoAvance: esp - num(j, 'avance'), enFases: true, sinUpdate: x.du > thr * 2 }).rag;
+      filas.push(reglaAtraso(x.ini, j, { desv: x.desv, avance: x.avance, esperado: esp, forecast: x.fc }, sug));
+    } else if (x.orden === 1) filas.push(reglaLineaBase(x.ini, T(j, 'titulo'), x.spi, x.cpi, x.dfin));
+    else if (x.orden === 2) filas.push(reglaSinActualizar(x.ini, j, x.du, await ctx.umbral(j, 'diasSinUpdate')));
+    else filas.push(reglaPausaVencida(x.ini, j, fechaDe(j, 'estadoRev')!));
+  }
+  return { porSev: r.porSev, filas };
 }
 
 export async function pantallaAnalisis(ctx: Ctx, a: Obj): Promise<Obj> {

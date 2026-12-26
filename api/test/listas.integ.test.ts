@@ -12,7 +12,7 @@ import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../sr
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
 import { pantallaCapacidad } from '../src/commands/capacidad.js';
-import { pantallaAnalisis, hallazgosDeRiesgos, hallazgosDeHitosYDecisiones } from '../src/commands/analisis.js';
+import { pantallaAnalisis, hallazgosDeRiesgos, hallazgosDeHitosYDecisiones, hallazgosDeProyectos } from '../src/commands/analisis.js';
 import { pantallaHojaRuta } from '../src/commands/hojaruta.js';
 import { inicio } from '../src/commands/inicio.js';
 import { contadores } from '../src/commands/contadores.js';
@@ -302,6 +302,40 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     expect(await como(ADM, c => inicio(c, { p_filtros: {} }))).toEqual(await como(ADM, c => inicio(c, { p_filtros: {} }, true)));
   }, 600_000);
 
+  it('análisis: reglas PMO por iniciativa, igual que las reglas de referencia', async () => {
+    const base = { area: 'V10A', tipo: 'Proyecto', estado: 'En curso', fase: 'Ejecución', lider: 'Ada Admin', inicioPlan: dia(-200), finPlan: dia(100), actualizada: dia(0), rag: 'Verde' };
+    const casos: any[] = [
+      { finPlan: dia(-45), avance: 40 },                                                      // atrasado grave
+      { finPlan: dia(-12), avance: 90, rag: 'Rojo', actualizada: dia(-20) },                   // atrasado y sin actualización leve
+      { actualizada: dia(-60), lider: 'Omar Op' },                                            // sin actualización grave
+      { actualizada: '' },                                                                    // nunca actualizado
+      { actualizada: 'ayer' },                                                                // fecha ilegible: no cuenta
+      { base: { pres: 1000, inicio: dia(-100), fin: dia(100) }, gastado: 900, avance: 30 },   // línea base: SPI y CPI
+      { base: { pres: 1000, inicio: dia(-100), fin: dia(100) }, gastado: 100, avance: 40 },   // línea base: solo SPI, leve
+      { base: { pres: 1000, inicio: dia(10), fin: dia(100) }, gastado: 0, avance: 0 },        // aún no parte: sin regla
+      { base: { pres: 1000, inicio: '', fin: dia(100) }, gastado: 900, avance: 1 },           // línea base incompleta
+      { estado: 'Pausado', estadoRev: dia(-2), estadoMotivo: 'Presupuesto' },
+      { estado: 'Pausado', estadoRev: dia(5) },
+      { estado: 'Stand By', finPlan: dia(-90) },
+    ];
+    for (const [k, e] of casos.entries()) await poner('APIH_Proyectos', `V10-M${k + 1}`, { ...base, titulo: `Seguimiento ${k + 1}`, avance: 50, ...e });
+    await cargarResumenes(b, 200);
+    const reglas = ['Proyecto atrasado', 'Desempeño vs línea base', 'Sin actualización'];
+    for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
+      const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'PMO' } }));
+      expect(ref.n, 'la referencia debe caber entera').toBeLessThan(200);
+      const esperado = ref.filas.filter((x: any) => reglas.includes(x.regla)).map(({ uid, ...x }: any) => x);
+      const r = (await como(email, c => hallazgosDeProyectos(c, area)))!;
+      const orden = (a: any, b: any) => b.sev - a.sev;
+      expect([...r.filas].sort(orden), `PMO ${email} ${area}`).toEqual(esperado);
+      expect(Object.values(r.porSev).reduce((a, x) => a + x, 0)).toBe(esperado.length);
+      if (email === ADM && !area) {
+        expect(new Set(esperado.map((x: any) => x.regla)).size).toBe(3);
+        expect(new Set(esperado.map((x: any) => x.sev))).toEqual(new Set([1, 2, 3]));
+      }
+    }
+  }, 600_000);
+
   it('ficha: en SQL trae lo mismo que filtrar las listas completas', async () => {
     for (const email of [ADM, ED, RES, TODO]) for (const id of ['V10-1', 'V10-2', 'V10-3']) {
       const r: any = await como(email, c => listaFicha(c, { p_filtros: { ini: id } }));
@@ -499,6 +533,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       console.log(`volumen hoja de ruta ${VOL}: ${hms} ms, marcadas ${h.total}, devueltas ${h.ids.length}`);
       expect(h.ids.length).toBe(200);
       expect(hms).toBeLessThan(1500);
+      const t6 = Date.now(), p = (await como(ADM, c => hallazgosDeProyectos(c, '')))!, pms = Date.now() - t6;   // sin documentos de prueba: mide conteo y orden
+      console.log(`volumen hallazgos de proyectos ${VOL}: ${pms} ms, ${JSON.stringify(p.porSev)}`);
+      expect(pms).toBeLessThan(VOL > 100_000 ? 20_000 : 3000);
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
       expect(k.filas.length).toBeLessThanOrEqual(8 * 50);

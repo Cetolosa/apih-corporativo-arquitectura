@@ -29,6 +29,22 @@ export function nivelRiesgo(e: number, umbral: number): Obj {
   return { n: 'Bajo', c: '#107C10' };
 }
 
+/** Avance esperado a hoy según las fechas del plan */
+export function esperado(j: Obj, hoy: string): number {
+  const ti = fechaDe(j, 'inicioPlan'), tf = fechaDe(j, 'finPlan');
+  return ti === null || tf === null ? 0 : Math.max(0, Math.min(100, (dia(hoy) - dia(ti)) / Math.max(1, dia(tf) - dia(ti)) * 100));
+}
+/** Semáforo sugerido: puntos por desviación, hitos vencidos, riesgos críticos, avance y actualización */
+export function semaforo(x: { ds: number; tol: number; hv: number; rc: number; atrasoAvance: number; enFases: boolean; sinUpdate: boolean }): { rag: string; why: string[] } {
+  let p = 0; const why: string[] = [];
+  if (x.ds > 30) { p += 2; why.push(`desviación de ${x.ds} d`); } else if (x.ds > x.tol) { p += 1; why.push(`desviación de ${x.ds} d`); }
+  if (x.hv >= 2) { p += 2; why.push(`${x.hv} hitos vencidos`); } else if (x.hv === 1) { p += 1; why.push('1 hito vencido'); }
+  if (x.rc > 0) { p += 2; why.push(`${x.rc} riesgo(s) crítico(s)`); }
+  if (x.enFases && x.atrasoAvance > 25) { p += 1; why.push('avance bajo lo esperado'); }
+  if (x.sinUpdate) { p += 1; why.push('sin actualización'); }
+  return { rag: p >= 4 ? 'Rojo' : p >= 2 ? 'Ámbar' : 'Verde', why };
+}
+
 /** apih_puntaje: priorización 0..100 de una propuesta evaluada */
 export function puntaje(j: Obj, roi: number | null, nLider: number, cap: number): number | null {
   const s = j.score;
@@ -73,8 +89,7 @@ export async function calculosBase(ctx: Ctx): Promise<Obj> {
       if (vivo && enFases && num(j, 'avance') < 100 && (fc === null || fc < hoy)) fc = hoy;
     }
     const ds = finPlan !== null && fc !== null ? Math.max(0, dia(fc) - dia(finPlan)) : 0;
-    const ti = fechaDe(j, 'inicioPlan');
-    const esp = ti === null || finPlan === null ? 0 : Math.max(0, Math.min(100, (dia(hoy) - dia(ti)) / Math.max(1, dia(finPlan) - dia(ti)) * 100));
+    const esp = esperado(j, hoy);
     const dsu = vacio(j, 'actualizada') ? 999 : (dif(hoy, fechaDe(j, 'actualizada')) ?? 0);
     const hv = hs.filter(h => T(h, 'completado') !== 'true' && (fechaDe(h, 'fecha') ?? '9999') < hoy && fechaDe(h, 'fecha') !== null).length;
     let sumexp = 0, rc = 0;
@@ -82,14 +97,8 @@ export async function calculosBase(ctx: Ctx): Promise<Obj> {
       if (T(x.j, 'ini') !== i.id) continue;
       if (T(x.j, 'estado') !== 'Cerrado') { const e = num(x.j, 'prob') * num(x.j, 'imp'); sumexp += e; if (e >= umb) rc++; }
     }
-    let p = 0; const why: string[] = [];
-    if (ds > 30) { p += 2; why.push(`desviación de ${ds} d`); } else if (ds > tol) { p += 1; why.push(`desviación de ${ds} d`); }
-    if (hv >= 2) { p += 2; why.push(`${hv} hitos vencidos`); } else if (hv === 1) { p += 1; why.push('1 hito vencido'); }
-    if (rc > 0) { p += 2; why.push(`${rc} riesgo(s) crítico(s)`); }
-    const av = num(j, 'avance');
-    if (enFases && esp - av > 25) { p += 1; why.push('avance bajo lo esperado'); }
-    if (vivo && enFases && dsu > (await ctx.umbral(j, 'diasSinUpdate')) * 2) { p += 1; why.push('sin actualización'); }
-    const rag = p >= 4 ? 'Rojo' : p >= 2 ? 'Ámbar' : 'Verde';
+    const sinUpdate = vivo && enFases && dsu > (await ctx.umbral(j, 'diasSinUpdate')) * 2;
+    const { rag, why } = semaforo({ ds, tol, hv, rc, atrasoAvance: esp - num(j, 'avance'), enFases, sinUpdate });
     const rj = T(j, 'rag'), pr = T(j, 'prioridad');
     const crit = (rj === 'Rojo' ? 40 : rj === 'Ámbar' ? 20 : 0) + Math.min(30, ds / 2) + sumexp / 2 + (pr === 'Alta' ? 12 : pr === 'Media' ? 6 : 0) + hv * 4;
     const ff = await ctx.fases(esProp), ix = fase === null ? -1 : ff.indexOf(fase);
