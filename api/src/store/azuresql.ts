@@ -667,15 +667,19 @@ export class AzureSqlBackend implements Backend {
         UNION ALL SELECT b.id, b.lista, 2, CASE WHEN b.du > b.thr * 2 THEN 2 ELSE 1 END FROM #b b WHERE b.activo = 1 AND b.du > b.thr
         UNION ALL SELECT b.id, b.lista, 3, 1 FROM #b b WHERE b.estado = N'Pausado' AND b.est_rev < CAST(@hoy AS date)) p;
       SELECT sev, COUNT_BIG(*) AS n FROM #p GROUP BY sev;
-      SELECT t.id AS ini, t.orden, t.sev, g.datos, CONVERT(char(10), b.fc, 23) AS fc, b.desv, b.avance, b.du, ${spi} AS spi, ${cpi} AS cpi,
-        CASE WHEN b.fc IS NULL OR b.base_fin IS NULL THEN NULL ELSE DATEDIFF(day, b.base_fin, b.fc) END AS dfin,
+      -- primero los elegidos; después su documento, buscado por clave (unirlo de una vez recorría todos los registros)
+      SELECT t.id, t.lista, t.orden, t.sev, CONVERT(char(10), b.fc, 23) AS fc, b.desv, b.avance, b.du, ${spi} AS spi, ${cpi} AS cpi,
+        CASE WHEN b.fc IS NULL OR b.base_fin IS NULL THEN NULL ELSE DATEDIFF(day, b.base_fin, b.fc) END AS dfin
+      INTO #t FROM (SELECT id, lista, orden, sev, ROW_NUMBER() OVER (PARTITION BY sev ORDER BY id, orden) AS k FROM #p) t
+      JOIN #b b ON b.id = t.id WHERE t.k <= @tope OPTION (RECOMPILE);
+      SELECT t.id AS ini, t.orden, t.sev, g.datos, t.fc, t.desv, t.avance, t.du, t.spi, t.cpi, t.dfin,
         CASE WHEN t.orden = 0 THEN (SELECT COUNT(*) FROM apih.hitos h WHERE h.ini = t.id AND h.completado = 0 AND TRY_CONVERT(date, NULLIF(LEFT(h.fecha, 10), N''), 23) < CAST(@hoy AS date)) ELSE 0 END AS hv,
         CASE WHEN t.orden = 0 THEN (SELECT COUNT(*) FROM apih.riesgos h WHERE h.ini = t.id AND h.cerrado = 0 ${veRiesgo} AND h.prob * h.imp >= ISNULL((SELECT TOP (1) o.u FROM OPENJSON(@um) WITH (lider nvarchar(200), u int) o
           JOIN apih.iniciativas y ON y.id = t.id WHERE o.lider ${bin} = LOWER(TRIM(y.lider)) ${bin}), @uorg)) ELSE 0 END AS rc
-      FROM (SELECT id, lista, orden, sev, ROW_NUMBER() OVER (PARTITION BY sev ORDER BY id, orden) AS k FROM #p) t
-      JOIN #b b ON b.id = t.id JOIN apih.registros g ON g.lista = t.lista COLLATE DATABASE_DEFAULT AND g.id = t.id COLLATE DATABASE_DEFAULT
-      WHERE t.k <= @tope ORDER BY t.id, t.orden OPTION (RECOMPILE);
-      DROP TABLE #p; DROP TABLE #b;`)).recordsets as any[];
+      FROM #t t INNER LOOP JOIN apih.registros g ON g.lista = t.lista COLLATE DATABASE_DEFAULT AND g.id = t.id COLLATE DATABASE_DEFAULT
+      ORDER BY t.id, t.orden OPTION (RECOMPILE);
+      DROP TABLE #t;
+            DROP TABLE #p; DROP TABLE #b;`)).recordsets as any[];
     const porSev: Record<string, number> = {};
     for (const x of rs[0]) porSev[String(x.sev)] = Number(x.n);
     return { porSev, filas: rs[1].map((x: any) => ({ ...x, doc: String(x.datos).slice(3), datos: undefined }) as HallazgoProyecto) };
