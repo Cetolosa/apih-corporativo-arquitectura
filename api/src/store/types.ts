@@ -164,6 +164,7 @@ export interface Backend {
   roadmapPagina?(c: ConsultaRoadmap): Promise<PaginaRoadmap | null>;
   calendarioPagina?(c: ConsultaCalendario): Promise<PaginaCalendario | null>;
   tableroPagina?(c: ConsultaTablero): Promise<PaginaTablero | null>;
+  contadores?(q: ConsultaContadores): Promise<Contadores>;
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
   iniciativasPagina?(q: ConsultaIniciativas): Promise<PaginaIniciativas>;
   tramitesPagina?(c: ConsultaTramites): Promise<PaginaTramites>;
@@ -180,3 +181,6 @@ export interface Backend {
 }
 
 export type { Obj };
+
+export interface ConsultaContadores { alcance: ConsultaHitos['alcance']; area: string; yo: string; hoy: string; umbral: number; propios: { lider: string; u: number }[] }
+export interface Contadores { propuestas: number; riesgos: number; hitos: number; compromisos: number; cambios: number; decisiones: number }

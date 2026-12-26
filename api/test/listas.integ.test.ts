@@ -11,6 +11,7 @@ import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
+import { contadores } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
@@ -272,6 +273,18 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     const comparar = async (etapa: string) => {
       for (const clase of ['dec', 'cam', 'acu']) for (const email of [ADM, ED, RES, TODO]) for (const f of casos[clase]) expect(await todo(clase, email, f, false), `${etapa} ${clase} ${email} ${JSON.stringify(f)}`).toEqual(await todo(clase, email, f, true));
     };
+    // contadores del menú: la base cuenta lo mismo que el cálculo sobre las listas
+    await poner('APIH_Riesgos', 'v10-rc1', { ini: 'V10-1', desc: 'Grave', prob: 5, imp: 5, estado: 'Abierto' });
+    await poner('APIH_Riesgos', 'v10-rc2', { ini: 'V10-2', desc: 'Grave', prob: 5, imp: 5, estado: 'Abierto' });
+    await poner('APIH_Propuestas', 'V10-QC', { titulo: 'Propuesta a contar', area: 'V10A', tipo: 'Propuesta', estado: 'Vigente' });
+    const contar = async (etapa: string) => {
+      for (const email of [ADM, ED, RES, TODO]) for (const f of [{}, { area: 'V10A' }, { area: 'Transversal' }]) {
+        const [a, ref] = [await como(email, c => contadores(c, { p_filtros: f })), await como(email, c => contadores(c, { p_filtros: f }, true))];
+        expect(a, `contadores ${etapa} ${email} ${JSON.stringify(f)}`).toEqual(ref);
+        if (email === ADM && !(f as any).area) for (const k of ['propuestas', 'riesgos', 'hitos', 'cambios', 'decisiones']) expect(Number((ref as any)[k]), k).toBeGreaterThan(0);
+      }
+    };
+    await contar('base');
     await comparar('base');
     expect((await todo('dec', ADM, { estado: '' }, false)).total).toBeGreaterThan(20);
     expect((await todo('acu', ADM, { vista: 'todos', q: 'revisar contr' }, false)).total).toBeGreaterThan(0);
@@ -279,6 +292,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await comparar('cambio de área');
     await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'Stand By', lider: 'Ada Admin' });
     await comparar('stand by');
+    await contar('stand by');
     await poner('APIH_Proyectos', 'V10-1', { titulo: 'Título V10-1', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin' });
     await como(null, async c => { await borrarFila(c, 'APIH_Comites', 'v10-com1'); await borrarFila(c, 'APIH_Decisiones', 'v10-d01'); }, true);
     await comparar('borrado');
@@ -444,6 +458,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       catch (e: any) { if (e?.name === 'AssertionError') throw new Error(`sin filas: ${clase} ${email} ${JSON.stringify(f)}`); ms = Date.now() - t0; texto = `FALLÓ a los ${ms} ms: ${e.message.slice(0, 120)}`; }
       if (ms >= 1000 || texto.startsWith('FALLÓ')) lentas.push(`${clase} ${email} ${JSON.stringify(f)} ${texto}`);
       console.log(`volumen trámites ${VOL} ${clase} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
+    }
+    for (const [email, f] of [[ADM, {}], [ED, {}], [ED, { area: 'V10A' }]] as const) {
+      const t0 = Date.now(), r: any = await como(email, c => contadores(c, { p_filtros: f })), ms = Date.now() - t0;
+      console.log(`volumen contadores ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${ms} ms ${JSON.stringify(r)}`);
+      if (ms >= 2000) lentas.push(`contadores ${email} ${JSON.stringify(f)} ${ms} ms`);
     }
     expect(lentas).toEqual([]);
   }, 3_000_000);
