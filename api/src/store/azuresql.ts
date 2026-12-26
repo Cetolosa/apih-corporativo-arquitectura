@@ -707,7 +707,7 @@ export class AzureSqlBackend implements Backend {
       END
 
       SELECT sev, COUNT_BIG(*) AS n FROM #p GROUP BY sev;
-      SELECT * INTO #t FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.sev ORDER BY p.bloque, p.clave, p.sub) AS k FROM #p p) x WHERE x.k <= @tope;
+      SELECT * INTO #t FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.sev ORDER BY p.bloque, p.pt DESC, p.clave, p.sub) AS k FROM #p p) x WHERE x.k <= @tope;
       SELECT t.bloque, t.clave, t.sub, t.sev, g.datos, t.dep, y.titulo AS depTitulo, t.rc, t.pt, CONVERT(char(10), CASE WHEN t.dep IS NULL THEN b.fc ELSE p.fc END, 23) AS fc,
         CONVERT(char(10), b.fin_plan, 23) AS finPlan, b.ip AS inicio, CAST(CASE WHEN p.rag = N'Rojo' THEN 1 ELSE 0 END AS bit) AS rojo,
         CAST(CASE WHEN p.cuenta_atraso = 1 AND p.fc > p.fin_plan AND DATEDIFF(day, p.fin_plan, p.fc) > ${propio('@tol', '@org', 'p.lider')} THEN 1 ELSE 0 END AS bit) AS atrasada,
@@ -716,7 +716,7 @@ export class AzureSqlBackend implements Backend {
       FROM #t t LEFT JOIN #b b ON t.bloque <> 1 AND b.id = t.clave LEFT JOIN #b p ON p.id = t.dep LEFT JOIN apih.iniciativas y ON y.id = t.dep
         LEFT JOIN #carga cg ON cg.lider = b.lider
         LEFT JOIN apih.registros g ON g.lista = b.lista COLLATE DATABASE_DEFAULT AND g.id = b.id COLLATE DATABASE_DEFAULT
-      ORDER BY t.bloque, t.clave, t.sub OPTION (RECOMPILE);
+      ORDER BY t.bloque, t.pt DESC, t.clave, t.sub OPTION (RECOMPILE);
       SELECT b.lider, b.id, y.titulo FROM #t t JOIN #b b ON t.bloque = 1 AND b.lider = t.clave JOIN apih.iniciativas y ON y.id = b.id
         WHERE ${activa} AND b.fase IN ${tres} ORDER BY b.lider, b.id OPTION (RECOMPILE);`)).recordsets as any[];
     const porSev: Record<string, number> = {};
