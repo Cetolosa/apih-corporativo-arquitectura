@@ -570,12 +570,12 @@ export class AzureSqlBackend implements Backend {
         WHERE h.ini = t.ini AND h.completado = 0 AND ${vence} < @hoy ORDER BY ${vence}, h.id) d
       WHERE t.k <= @tope ORDER BY t.ini, d.f, d.id OPTION (RECOMPILE);
       DROP TABLE #h;`)).recordsets as any[];
-    const desde = `FROM apih.tramites h LEFT JOIN (SELECT y.id FROM apih.iniciativas y WHERE ${veIni}) i ON i.id = h.ini
+    const desde = (union = '') => `FROM apih.tramites h ${union} LEFT JOIN (SELECT y.id FROM apih.iniciativas y WHERE ${veIni}) i ON i.id = h.ini
       WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${vence} < @hoy ${veDec} AND (h.ini = N'' OR (i.id IS NOT NULL AND ${enArea('i.id')}))`;
     const escalada = `${vence} < DATEADD(day, -@esc, CONVERT(date, @hoy, 23))`;
-    const filasDe = (cond: string) => `SELECT TOP (@tope) h.id, r.datos ${desde.replace('WHERE', 'JOIN apih.registros r ON r.lista = h.origen AND r.id = h.reg COLLATE DATABASE_DEFAULT WHERE')} AND ${cond} ORDER BY h.id OPTION (RECOMPILE);`;
+    const filasDe = (cond: string) => `SELECT TOP (@tope) h.id, r.datos ${desde('JOIN apih.registros r ON r.lista = h.origen AND r.id = h.reg COLLATE DATABASE_DEFAULT')} AND ${cond} ORDER BY h.id OPTION (RECOMPILE);`;
     const dec = (await (await pedir()).query(`
-      SELECT COUNT_BIG(*) AS vencidas, COUNT_BIG(CASE WHEN ${escalada} THEN 1 END) AS escaladas ${desde} OPTION (RECOMPILE);
+      SELECT COUNT_BIG(*) AS vencidas, COUNT_BIG(CASE WHEN ${escalada} THEN 1 END) AS escaladas ${desde()} OPTION (RECOMPILE);
       ${filasDe('1 = 1')} ${filasDe(escalada)}`)).recordsets as any[];
     const porSev: Record<string, number> = {}, porIni = new Map<string, HallazgosPmo['hitos']['filas'][number]>();
     for (const x of hitos[0]) porSev[String(x.sev)] = Number(x.n);
