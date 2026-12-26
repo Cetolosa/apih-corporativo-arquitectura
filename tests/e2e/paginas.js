@@ -264,6 +264,20 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       const local = await pintar(true), servidor = await pintar(false);
       if (local !== servidor || (persona === '' && area === 'Todas' && !local.split('|')[0].includes(','))) { r.hojaRutaPantalla = false; errs.push('hoja de ruta ' + area + '/' + persona + ' ' + local.slice(0, 200) + ' ≠ ' + servidor.slice(0, 200)); }
     }
+    // Análisis: los hallazgos del servidor son los mismos que los del navegador, con filtros
+    r.analisisPantalla = true;
+    for (const [area, sev, gr] of [['Todas', 0, ''], ['BISE', 0, ''], ['Todas', 2, ''], ['Todas', 0, 'PMO']]) {
+      const pintar = async local => {
+        await enNavegador(local);
+        await p.evaluate(([a, s, g]) => { St.cfg.areaGlobal = a; FL.resp = ''; ppInval(); Object.assign(F('analisis', {}), { sev: s, gr: g }); go('proyectos'); go('analisis'); }, [area, sev, gr]);
+        await p.waitForSelector('#main .finds', { timeout: 20000 });
+        await p.waitForTimeout(700);
+        return p.evaluate(() => [...document.querySelectorAll('#main .find b')].map(x => x.textContent).join('§') + '|' + [...document.querySelectorAll('#main .chip, #main .a-n, #main .c7 header small')].map(x => x.textContent).join(','));
+      };
+      const local = await pintar(true), servidor = await pintar(false);
+      if (local !== servidor || (area === 'Todas' && !sev && !gr && local.split('|')[0].length < 5)) { r.analisisPantalla = false; errs.push('análisis ' + area + '/' + sev + '/' + gr + ' ' + local.slice(0, 250) + ' ≠ ' + servidor.slice(0, 250)); }
+    }
+    await p.evaluate(() => Object.assign(F('analisis', {}), { sev: 0, gr: '' }));
     // al guardar, las cifras y el contador del menú se vuelven a pedir
     await p.evaluate(() => { St.cfg.areaGlobal = 'Todas'; FL.resp = ''; ppInval(); go('dashboard'); });
     await p.waitForSelector('#main .kpis', { timeout: 20000 });
