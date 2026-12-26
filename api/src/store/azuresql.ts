@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaContadores, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -401,6 +401,97 @@ export class AzureSqlBackend implements Backend {
         (SELECT COUNT_BIG(*) FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB}) AS decisiones
         OPTION (RECOMPILE)`)).recordset[0] as Record<string, unknown>;
     return { propuestas: Number(r.propuestas), riesgos: Number(r.riesgos), hitos: Number(r.hitos), compromisos: Number(r.compromisos), cambios: Number(r.cambios), decisiones: Number(r.decisiones) };
+  }
+  /** Inicio desde el resumen por iniciativa y las tablas indexadas: un solo viaje, con las mismas reglas que el cálculo de referencia (sin filtro por persona) */
+  async inicio(c: ConsultaInicio): Promise<Record<string, unknown> | null> {
+    if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
+    const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
+    const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
+      : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    const permiso = c.alcance.todo ? '1 = 1' : porFicha ? `h.ficha IN (SELECT N'' COLLATE Latin1_General_BIN2 UNION SELECT value ${bin} FROM OPENJSON(@proy))`
+      : `(h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
+    const enArea = (x: string) => c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${x}.id AND g.area = @area)` : '1 = 1';
+    const fc = 'CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < @hoy) THEN CAST(@hoy AS date) ELSE r.fc END';
+    const desv = `ISNULL(CASE WHEN DATEDIFF(day, r.fin_plan, ${fc}) > 0 THEN DATEDIFF(day, r.fin_plan, ${fc}) END, 0)`;
+    const FASES = "(N'Planificación', N'Ejecución', N'Transición')";
+    // la iniciativa del registro, solo si la persona la ve: si no la ve, el registro cuenta como sin iniciativa
+    const suIni = `LEFT JOIN apih.iniciativas i ON i.id = h.ini AND ${veIni} LEFT JOIN apih.iniciativa_resumen r ON r.id = i.id`;
+    const noSB = "(i.id IS NULL OR i.estado <> N'Stand By')";
+    const sana = `(i.id IS NULL OR (i.estado <> N'Stand By' AND r.hecho = 0 AND ${enArea('i')}))`;
+    const critico = 'h.cerrado = 0 AND h.prob * h.imp >= COALESCE(o.u, @umbral)';
+    const conUmbral = `LEFT JOIN OPENJSON(@um) WITH (lider nvarchar(200), u int) o ON o.lider ${bin} = LOWER(LTRIM(RTRIM(i.lider)))`;
+    const req = (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .input('area', sql.NVarChar(200), c.area).input('hoy', sql.NVarChar(10), c.hoy).input('umbral', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
+      .input('org', sql.Float, c.tolerancia.org).input('tol', sql.NVarChar(sql.MAX), JSON.stringify(c.tolerancia.lideres));
+    const rs = (await req.query(`
+      SELECT r.id, r.es_prop, r.estado, r.fase, r.rag, r.prioridad, r.hecho, r.moneda, r.presupuesto, r.gastado, r.beneficio,
+        ${desv} AS desv, ${fc} AS fc,
+        CAST(CASE WHEN r.es_prop = 0 AND r.cuenta_atraso = 1 AND ${desv} > ISNULL(CONVERT(float, t.[value]), @org) THEN 1 ELSE 0 END AS bit) AS atrasado
+      INTO #b
+      FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id
+      LEFT JOIN OPENJSON(@tol) t ON t.[key] COLLATE DATABASE_DEFAULT = LOWER(LTRIM(RTRIM(r.lider))) COLLATE DATABASE_DEFAULT
+      WHERE r.estado <> N'Stand By' AND ${veIni} AND ${enArea('r')} OPTION (RECOMPILE);
+
+      SELECT es_prop, estado, fase, rag, hecho, moneda, atrasado, COUNT_BIG(*) AS n, SUM(presupuesto) AS p, SUM(gastado) AS g, SUM(beneficio) AS b
+      FROM #b GROUP BY es_prop, estado, fase, rag, hecho, moneda, atrasado;
+
+      -- puntaje de atención de cada proyecto vivo (misma fórmula que apih_calculos)
+      SELECT b.id, b.fase, b.rag, b.desv, b.fc,
+        CASE b.rag WHEN N'Rojo' THEN 40 WHEN N'Ámbar' THEN 20 ELSE 0 END + CASE WHEN b.desv / 2.0 > 30 THEN 30 ELSE b.desv / 2.0 END + ISNULL(x.s, 0) / 2.0
+          + CASE b.prioridad WHEN N'Alta' THEN 12 WHEN N'Media' THEN 6 ELSE 0 END + ISNULL(v.n, 0) * 4 AS crit
+      INTO #v FROM #b b
+      LEFT JOIN (SELECT h.ini, SUM(h.prob * h.imp) AS s FROM apih.riesgos h WHERE h.cerrado = 0 AND ${permiso} GROUP BY h.ini) x ON x.ini = b.id
+      LEFT JOIN (SELECT h.ini, COUNT_BIG(*) AS n FROM apih.hitos h WHERE h.completado = 0 AND TRY_CONVERT(date, LEFT(h.fecha, 10), 23) < @hoy GROUP BY h.ini) v ON v.ini = b.id
+      WHERE b.es_prop = 0 AND b.hecho = 0 OPTION (RECOMPILE);
+
+      SELECT TOP (6) id FROM #v WHERE fase IN ${FASES} OR fase = N'Cierre' ORDER BY crit DESC, id;
+      SELECT TOP (200) id FROM #v ORDER BY CASE rag WHEN N'Rojo' THEN 0 WHEN N'Ámbar' THEN 1 WHEN N'Verde' THEN 2 ELSE 3 END, desv DESC, id;
+      SELECT q, n, id FROM (SELECT DATEPART(quarter, fc) AS q, id, COUNT_BIG(*) OVER (PARTITION BY DATEPART(quarter, fc)) AS n,
+        ROW_NUMBER() OVER (PARTITION BY DATEPART(quarter, fc) ORDER BY crit DESC, id) AS k FROM #v WHERE YEAR(fc) = YEAR(CAST(@hoy AS date))) y WHERE k <= 2 ORDER BY q, k;
+
+      SELECT (SELECT COUNT_BIG(*) FROM apih.riesgos h ${suIni} WHERE ${permiso} AND h.cerrado = 0 AND ${noSB}) AS abiertos,
+        (SELECT COUNT_BIG(*) FROM apih.riesgos h ${suIni} ${conUmbral} WHERE ${permiso} AND ${critico} AND ${sana}) AS criticos OPTION (RECOMPILE);
+      IF EXISTS (SELECT 1 FROM apih.riesgos h ${suIni} ${conUmbral} WHERE ${permiso} AND ${critico} AND ${sana})
+        SELECT TOP (6) h.id FROM apih.riesgos h ${suIni} WHERE ${permiso} AND h.cerrado = 0 AND ${noSB} AND (i.id IS NULL OR ${enArea('i')}) ORDER BY h.clave OPTION (RECOMPILE);
+      ELSE
+        SELECT TOP (6) h.id FROM apih.riesgos h ${suIni} WHERE ${permiso} AND h.cerrado = 0 AND ${noSB} ORDER BY h.clave OPTION (RECOMPILE);
+
+      SELECT COUNT_BIG(*) AS n FROM apih.hitos h JOIN #v v ON v.id = h.ini WHERE h.completado = 0 AND h.fecha < @hoy OPTION (RECOMPILE);
+      SELECT TOP (6) h.id FROM apih.hitos h JOIN #v v ON v.id = h.ini WHERE h.completado = 0 AND h.fecha >= @hoy ORDER BY h.fecha, h.id OPTION (RECOMPILE);
+
+      SELECT COUNT_BIG(*) AS n FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB} OPTION (RECOMPILE);
+      SELECT TOP (5) h.id FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB} ORDER BY h.clave OPTION (RECOMPILE);
+      DROP TABLE #v; DROP TABLE #b;`)).recordsets as unknown as any[][];
+    const [grupos, criticos, salud, trim, riesgos, top, vencidos, proximos, nDec, decs] = rs;
+    const n = (f: (x: any) => boolean): number => grupos.reduce((s, x) => s + (f(x) ? Number(x.n) : 0), 0);
+    const L = (x: any) => !x.es_prop, P = (x: any) => !!x.es_prop, vivo = (x: any) => !x.hecho;
+    const act = (x: any) => L(x) && ['Planificación', 'Ejecución', 'Transición'].includes(x.fase) && x.estado === 'En curso';
+    const contar = (f: (x: any) => boolean, k: 'estado' | 'fase'): Record<string, number> => grupos.filter(f).reduce((m: Record<string, number>, x) => { m[x[k]] = (m[x[k]] ?? 0) + Number(x.n); return m; }, {});
+    const suma = (f: (x: any) => boolean, k: 'p' | 'g' | 'b'): Record<string, number> => {
+      if (!c.veMontos) return {};
+      const m = grupos.filter(f).reduce((a: Record<string, number>, x) => { a[x.moneda] = (a[x.moneda] ?? 0) + Number(x[k]); return a; }, {});
+      return Object.fromEntries(Object.entries(m).filter(([, v]) => v));
+    };
+    const ids = (l: any[]): string[] => l.map(x => x.id as string);
+    const vivos = n(x => L(x) && vivo(x));
+    return {
+      kpis: {
+        total: n(L), activos: n(act), atrasados: n(x => L(x) && vivo(x) && x.atrasado), riesgosCrit: Number(riesgos[0].criticos),
+        ontrack: n(x => act(x) && x.rag === 'Verde' && !x.atrasado), live: vivos, pipe: n(x => P(x) && vivo(x)),
+        propAprob: n(x => P(x) && vivo(x) && x.fase === 'Aprobación' && x.estado === 'Vigente'), cerradas: n(x => L(x) && x.estado === 'Finalizado'),
+      },
+      montos: { pres: suma(x => L(x) && x.estado !== 'Cancelado', 'p'), gas: suma(x => L(x) && x.estado !== 'Cancelado', 'g'),
+        presPipe: suma(x => P(x) && vivo(x), 'p'), valorPipe: suma(x => P(x) && vivo(x), 'b'), beneficio: suma(x => L(x) && vivo(x), 'b') },
+      fases: { proyectos: contar(x => L(x) && vivo(x), 'fase'), propuestas: contar(x => P(x) && vivo(x), 'fase'), activos: contar(act, 'fase') },
+      estados: { proyectos: contar(L, 'estado'), propuestas: contar(P, 'estado') },
+      rag: Object.fromEntries(['Verde', 'Ámbar', 'Rojo'].map(r => [r, n(x => L(x) && vivo(x) && x.rag === r)])),
+      riesgos: { abiertos: Number(riesgos[0].abiertos), top: ids(top) },
+      criticos: ids(criticos),
+      hitos: { vencidos: Number(vencidos[0].n), proximos: ids(proximos) },
+      decisiones: { pendientes: Number(nDec[0].n), primeras: ids(decs) },
+      trimestres: [1, 2, 3, 4].map(q => ({ q, n: Number(trim.find(x => x.q === q)?.n ?? 0), primeros: ids(trim.filter(x => x.q === q)) })),
+      salud: { total: vivos, ids: ids(salud) },
+    };
   }
   async hitosPagina(c: ConsultaHitos): Promise<PaginaHitos> {
     const hasta7 = masDias(c.hoy, 7), fin = masDias(c.hoy, 69);

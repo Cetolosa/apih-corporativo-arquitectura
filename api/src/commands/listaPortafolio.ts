@@ -95,7 +95,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
 const promedio = (v: number[]): number => (v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 100) / 100 : 0);
 
 /** La tolerancia de atraso rige por quien lidera, salvo que la organización la haya fijado (misma regla que ctx.umbral) */
-async function tolerancias(ctx: Ctx): Promise<Tolerancia> {
+export async function tolerancias(ctx: Ctx): Promise<Tolerancia> {
   const org = await ctx.cfgNum('tolDesv'), lideres: Record<string, number> = {};
   for (const p of await ctx.uow.perfiles()) {
     const nombre = p.nombre?.trim().toLowerCase();
