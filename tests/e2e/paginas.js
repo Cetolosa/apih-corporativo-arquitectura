@@ -234,6 +234,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
         await p.evaluate(([a, q]) => { St.cfg.areaGlobal = a; FL.resp = q === '__yo' ? miUsuario() : q; ppInval(); go('proyectos'); go('capacidad'); }, [area, persona]);
         await p.waitForSelector('#main .cp-k', { timeout: 20000 });
         await p.waitForTimeout(500);
+        // la primera persona desplegada muestra sus proyectos
+        if (await p.$('#main .cp-p')) { await p.evaluate(() => { const b = document.querySelector('#main .cp-p'); if (b.getAttribute('aria-expanded') !== 'true') b.click(); }); await p.waitForSelector('#main .cp-pl', { timeout: 20000 }); await p.waitForTimeout(300); }
         return p.evaluate(() => document.querySelector('#main').innerHTML);
       };
       const local = await pintar(true), servidor = await pintar(false);

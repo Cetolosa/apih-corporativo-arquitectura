@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, DatosCapacidad, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -28,7 +28,7 @@ const COLS_RESUMEN: Record<keyof Resumen, string> = {
   lista: 'nvarchar(40)', titulo_orden: 'nvarchar(400)', lider: 'nvarchar(200)', tini: 'nvarchar(200)', fase: 'nvarchar(100)', estado: 'nvarchar(40)', rag: 'nvarchar(40)', prioridad: 'nvarchar(40)',
   fase_n: 'int', estado_n: 'int', rag_n: 'int', prio_n: 'int', es_prop: 'bit', hecho: 'bit', avance: 'float', afase: 'float', listos: 'int', total_hitos: 'int', hitos_r: 'float',
   prox_id: 'nvarchar(100)', prox_nombre: 'nvarchar(400)', prox_fecha: 'nvarchar(40)', fc: 'date', sube: 'bit', fin_plan: 'date', inicio: 'nvarchar(40)', fin: 'nvarchar(40)',
-  presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit', area: 'nvarchar(400)',
+  presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit', area: 'nvarchar(400)', cap_ini: 'date', pun_base: 'float',
 };
 
 /** Todos los resúmenes del guardado en una sola ida: escritos de a uno, cada pedido ocupa dos paquetes y la red suma unos 40 ms por fila. */
@@ -491,6 +491,45 @@ export class AzureSqlBackend implements Backend {
       decisiones: { pendientes: Number(nDec[0].n), primeras: ids(decs) },
       trimestres: [1, 2, 3, 4].map(q => ({ q, n: Number(trim.find(x => x.q === q)?.n ?? 0), primeros: ids(trim.filter(x => x.q === q)) })),
       salud: { total: vivos, ids: ids(salud) },
+    };
+  }
+  /** Capacidad agregada en la base: meses activos por líder, los proyectos solo de quien se abre y las 4 candidatas */
+  async capacidad(c: ConsultaCapacidad): Promise<DatosCapacidad | null> {
+    if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
+    const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
+    const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
+      : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    const ver = c.alcance.todo ? '' : `JOIN apih.iniciativas i ON i.id = r.id AND ${veIni}`;
+    const enArea = c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)' : '1 = 1';
+    const fc = 'CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < @hoy) THEN CAST(@hoy AS date) ELSE r.fc END';
+    const fin = `CASE WHEN r.fin_plan IS NULL THEN ${fc} WHEN ${fc} IS NULL OR r.fin_plan > ${fc} THEN r.fin_plan ELSE ${fc} END`;
+    const carga = "r.es_prop = 0 AND r.lista = N'APIH_Proyectos' AND r.lider <> N'' AND r.estado NOT IN (N'', N'Finalizado', N'Cancelado', N'Stand By')";
+    const base = `SELECT r.id, r.lider, r.fase, r.rag, ISNULL(r.cap_ini, CAST(@hoy AS date)) AS s, ${fin} AS e, CASE WHEN ${enArea} THEN 1 ELSE 0 END AS en
+      FROM apih.iniciativa_resumen r ${ver} WHERE ${carga}`;
+    const meses = c.meses.map((_, k) => `SUM(CASE WHEN b.s <= @e${k} AND (b.e IS NULL OR b.e >= @s${k}) THEN 1 ELSE 0 END) AS m${k}`).join(', ');
+    const req = (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .input('area', sql.NVarChar(200), c.area).input('hoy', sql.NVarChar(10), c.hoy).input('abierta', sql.NVarChar(200), c.abierta).input('cap', sql.Float, c.cap).input('montos', sql.Bit, c.veMontos).input('tope', sql.Int, c.topeProyectos);
+    c.meses.forEach((m, k) => { req.input('s' + k, sql.NVarChar(10), m.s).input('e' + k, sql.NVarChar(10), m.e); });
+    // puntaje = (base + retorno × 15 + factor del líder × 10) / 5; quien ya lleva proyectos suma menos; el retorno solo para quien ve montos
+    const retorno = 'CASE WHEN @montos = 1 AND r.presupuesto > 0 THEN CASE WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 < 0 THEN 0 WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 > 1 THEN 1 ELSE (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 END * 75 ELSE 0 END';
+    const punto = `CASE WHEN r.pun_base IS NULL THEN 0 ELSE FLOOR((r.pun_base + ${retorno} + CASE WHEN r.lider = N'' THEN 0 ELSE
+      CASE WHEN 1 - ISNULL(l.n, 0) / @cap < 0 THEN 0 ELSE 1 - ISNULL(l.n, 0) / @cap END * 50 END) / 5.0 + 0.5) END`;
+    const rs = (await req.query(`
+      SELECT b.lider AS n, COUNT_BIG(*) AS np, ${meses} FROM (${base}) b GROUP BY b.lider HAVING SUM(b.en) > 0 OPTION (RECOMPILE);
+
+      SELECT TOP (@tope) b.id, CONVERT(char(10), b.s, 23) AS s, CONVERT(char(10), b.e, 23) AS e, ISNULL(x.titulo, N'') AS titulo, b.fase, b.rag
+      FROM (${base} AND r.lider = @abierta) b JOIN apih.iniciativas x ON x.id = b.id
+      WHERE EXISTS (SELECT 1 FROM (${base} AND r.lider = @abierta) q WHERE q.en = 1) ORDER BY b.id OPTION (RECOMPILE);
+
+      SELECT TOP (4) r.id, ISNULL(x.titulo, N'') AS titulo, r.fase, r.lider, ${punto} AS puntaje
+      FROM apih.iniciativa_resumen r JOIN apih.iniciativas x ON x.id = r.id ${c.alcance.todo ? '' : `JOIN apih.iniciativas i ON i.id = r.id AND ${veIni}`}
+      LEFT JOIN (SELECT r.lider, COUNT_BIG(*) AS n FROM apih.iniciativa_resumen r ${ver} WHERE r.es_prop = 0 AND r.lider <> N'' AND r.estado NOT IN (N'', N'Finalizado', N'Cancelado', N'Stand By') GROUP BY r.lider) l ON l.lider = r.lider
+      WHERE r.es_prop = 1 AND r.estado = N'Vigente' AND ${enArea} AND (r.fase = N'Aprobación' OR (r.fase = N'Evaluación' AND ${punto} >= 70))
+      ORDER BY puntaje DESC, r.lista, r.id OPTION (RECOMPILE);`)).recordsets as unknown as any[][];
+    const [gente, proyectos, candidatas] = rs;
+    return {
+      gente: gente.map(g => ({ n: g.n, np: Number(g.np), ns: c.meses.map((_, k) => Number(g['m' + k])) })),
+      proyectos, candidatas: candidatas.map(x => ({ id: x.id, titulo: x.titulo, fase: x.fase, lider: x.lider, puntaje: Number(x.puntaje) })),
     };
   }
   async hitosPagina(c: ConsultaHitos): Promise<PaginaHitos> {

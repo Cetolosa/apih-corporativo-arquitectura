@@ -11,6 +11,7 @@ import { escribirFila, borrarFila } from '../src/domain/pipeline.js';
 import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
+import { pantallaCapacidad } from '../src/commands/capacidad.js';
 import { inicio } from '../src/commands/inicio.js';
 import { contadores } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
@@ -160,6 +161,18 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       const [a, ref] = [await como(email, c => inicio(c, { p_filtros: f })), await como(email, c => inicio(c, { p_filtros: f }, true))];
       expect(a, `inicio ${email} ${JSON.stringify(f)}`).toEqual(ref);
       if (email === ADM) { expect((ref as any).kpis.total).toBeGreaterThan(3); expect((ref as any).criticos.length).toBeGreaterThan(0); expect((ref as any).riesgos.top.length).toBeGreaterThan(1); }
+    }
+    // Capacidad: desde el resumen da lo mismo que recorrer las listas, con candidatas evaluadas y sin evaluar
+    const score = { valor: 5, estrategia: 5, esfuerzo: 1, riesgo: 1 };
+    await poner('APIH_Propuestas', 'V10-Q2', { titulo: 'Evaluada', area: 'V10A', tipo: 'Propuesta', estado: 'Vigente', fase: 'Evaluación', lider: 'Ada Admin', score, presupuesto: 100, beneficio: 250 });
+    await poner('APIH_Propuestas', 'V10-Q3', { titulo: 'Por aprobar', area: 'V10B', tipo: 'Propuesta', estado: 'Vigente', fase: 'Aprobación', lider: 'Omar Op', score: { ...score, valor: 2 } });
+    await poner('APIH_Propuestas', 'V10-Q4', { titulo: 'Sin evaluar', area: 'V10A', tipo: 'Propuesta', estado: 'Vigente', fase: 'Aprobación', lider: '' });
+    await cargarResumenes(b, 200);
+    for (const email of [ADM, ED, RES, TODO]) for (const f of [{}, { area: 'V10A' }, { abierta: 'Ada Admin' }, { area: 'V10A', abierta: 'Omar Op' }]) {
+      const [a, ref] = [await como(email, c => pantallaCapacidad(c, { p_filtros: f })), await como(email, c => pantallaCapacidad(c, { p_filtros: f }, true))];
+      const orden = (d: any) => ({ ...d, gente: [...d.gente].sort((x: any, y: any) => (x.n < y.n ? -1 : 1)) });
+      expect(orden(a), `capacidad ${email} ${JSON.stringify(f)}`).toEqual(orden(ref));
+      if (email === ADM && !(f as any).area) { expect((ref as any).candidatas.length).toBeGreaterThan(2); expect((ref as any).gente.length).toBeGreaterThan(0); if ((f as any).abierta) expect((ref as any).gente.find((p: any) => p.n === 'Ada Admin').ps.length).toBeGreaterThan(0); }
     }
   }, 600_000);
 
@@ -422,6 +435,13 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         const t3 = Date.now(), r: any = await como(email, c => inicio(c, { p_filtros: {} })), ims = Date.now() - t3;
         console.log(`volumen inicio ${VOL} ${email}: ${ims} ms, total ${r.kpis.total}, salud ${r.salud.ids.length}`);
         expect(ims).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+      }
+      await pool.request().query("UPDATE apih.iniciativa_resumen SET lista = N'APIH_Proyectos' WHERE id LIKE N'vol-r%'");   // Capacidad solo mira proyectos
+      for (const email of [ADM, ED]) {
+        const t4 = Date.now(), r: any = await como(email, c => pantallaCapacidad(c, { p_filtros: { abierta: 'Persona 7' } })), cms = Date.now() - t4;
+        console.log(`volumen capacidad ${VOL} ${email}: ${cms} ms, personas ${r.gente.length}`);
+        expect(r.gente.length).toBeGreaterThan(100);
+        expect(cms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
       }
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
