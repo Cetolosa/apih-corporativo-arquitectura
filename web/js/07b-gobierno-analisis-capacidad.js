@@ -161,25 +161,41 @@ function motorAlertas() {
 const insightsFor = i => motorAlertas().filter(f => f.ini === i.id);
 
 /* ---------- Resumen ejecutivo automático ---------- */
-/* con lecturas por página se nombran hasta 10 */
-const nombrar = l => (porPagina() && l.length > 10 ? l.slice(0, 10).join(', ') + ` y ${l.length - 10} más` : l.join(', '));
-export function execSummary(tone) {
-  const K = kpis(), L = scope(), live = L.filter(isLive), det = tone === 'det', V = CALC.resumen.ventanas;   /* ventanas de días y tramos: del servidor */
-  const crit = live.filter(i => FASES_ACT.includes(i.fase)).sort(by(i => -critScore(i))).slice(0, det ? 4 : 3);
+/* Resumen ejecutivo: los datos salen del navegador o del servidor (apih_pantalla_resumen); el texto se redacta aquí, igual en ambos casos */
+function datosResumen() {
+  const K = kpis(), L = scope(), live = L.filter(isLive), V = CALC.resumen.ventanas;   /* ventanas de días y tramos: del servidor */
+  const crit = live.filter(i => FASES_ACT.includes(i.fase)).sort(by(i => -critScore(i))).slice(0, 4);
   const recent = HITOS().filter(h => h.completado && h.fechaReal && diffD(hoy(), h.fechaReal) <= V.hitosDias && byId(h.ini) && inArea(byId(h.ini)));
   const cerr = L.filter(i => i.estado === 'Finalizado' && i.finReal && diffD(hoy(), i.finReal) <= V.cierreDias);
   const nxt = HITOS().filter(h => !h.completado && h.fecha >= hoy() && diffD(h.fecha, hoy()) <= V.proximosDias && byId(h.ini) && inArea(byId(h.ini))).sort(by('fecha'));
-  const rc = riesgosCriticos(), pend = DECS().filter(d => d.estado === 'Pendiente');
-  const tone1 = tonoOnTrack(K.ontrackPct).txt;
+  const pend = DECS().filter(d => d.estado === 'Pendiente').sort(by('limite'));
+  return {
+    kpis: K, montos: K.M, cerrados: { n: cerr.length, titulos: cerr.map(i => i.titulo) }, hitos: { n: recent.length, nombres: recent.slice(0, 4).map(h => h.nombre) },
+    foco: crit.map(i => ({ titulo: i.titulo, rag: i.rag, avance: i.avance, desv: desv(i), why: ragSugerido(i).why })),
+    riesgos: riesgosCriticos().slice(0, 4).map(r => ({ desc: r.desc, proyecto: nameOf(r.ini), expo: expo(r) })),
+    decisiones: { n: pend.length, primeras: pend.slice(0, 6) }, proximos: nxt.slice(0, 6).map(h => ({ fecha: h.fecha, nombre: h.nombre, proyecto: nameOf(h.ini) }))
+  };
+}
+function redactarResumen(D, tone) {
+  const K = D.kpis, M = D.montos, det = tone === 'det', ontrackPct = K.activos ? K.ontrack / K.activos * 100 : 0;
+  const tone1 = tonoOnTrack(ontrackPct).txt, cerr = D.cerrados, rc = D.riesgos, pend = D.decisiones.primeras;
   const S = [];
-  S.push({ h: 'Titular', p: [`El portafolio de TI ${tone1}: ${K.activos} proyectos activos, ${pct(K.ontrackPct)} on track, ${K.atrasados} atrasado(s) y ${K.riesgosCrit} riesgo(s) crítico(s). Hay ${K.pipe} propuestas en el pipeline (${K.propAprob} listas para aprobación).`] });
-  S.push({ h: 'Logros recientes', p: [(cerr.length ? `Se completaron ${cerr.length} proyecto(s) en las últimas semanas: ${nombrar(cerr.map(i => i.titulo))}. ` : '') + (recent.length ? `Además se completaron ${recent.length} hitos en los últimos 30 días${det ? ' (' + recent.slice(0, 4).map(h => h.nombre).join('; ') + ')' : ''}.` : 'No se registran hitos completados en los últimos 30 días.')] });
-  S.push({ h: 'Foco y alertas', p: crit.map(i => { const w = ragSugerido(i).why; return `${i.titulo} (${i.rag}, ${pct(i.avance)})${desv(i) ? `: desviación de ${desv(i)} d respecto a la línea base` : ''}${w.length ? ' — ' + w.join(', ') : ''}.`; }) });
-  S.push({ h: 'Riesgos', p: [rc.length ? `Hay ${rc.length} riesgo(s) crítico(s): ${rc.slice(0, det ? 4 : 2).map(r => `“${r.desc}” (${nameOf(r.ini)}, exposición ${expo(r)})`).join('; ')}.` : 'No hay riesgos críticos abiertos.'] });
-  S.push({ h: 'Finanzas', p: [`Presupuesto en cartera ${fmtTot(K.M.pres)}, con ${fmtTot(K.M.gas)} consumidos (${pctMon(K.M.gas, K.M.pres)}%). Las propuestas en pipeline estiman ${fmtTot(K.M.presPipe)} adicionales y el beneficio esperado total asciende a ${fmtTot(K.M.beneficio)} (cifras de beneficio y presupuesto marcadas como estimadas deben validarse).`] });
-  S.push({ h: 'Decisiones requeridas', p: pend.length ? pend.sort(by('limite')).slice(0, det ? 6 : 4).map(d => `${d.tipo}: ${d.titulo}${d.limite < hoy() ? ' (vencida)' : ' — límite ' + fmtD(d.limite)}.`) : ['No hay decisiones pendientes.'] });
-  if (det) S.push({ h: 'Próximos 30 días', p: nxt.slice(0, 6).map(h => `${fmtD(h.fecha)} · ${h.nombre} (${nameOf(h.ini)})`) });
+  S.push({ h: 'Titular', p: [`El portafolio de TI ${tone1}: ${K.activos} proyectos activos, ${pct(ontrackPct)} on track, ${K.atrasados} atrasado(s) y ${K.riesgosCrit} riesgo(s) crítico(s). Hay ${K.pipe} propuestas en el pipeline (${K.propAprob} listas para aprobación).`] });
+  S.push({ h: 'Logros recientes', p: [(cerr.n ? `Se completaron ${cerr.n} proyecto(s) en las últimas semanas: ${cerr.titulos.join(', ')}${cerr.n > cerr.titulos.length ? ` y ${cerr.n - cerr.titulos.length} más` : ''}. ` : '') + (D.hitos.n ? `Además se completaron ${D.hitos.n} hitos en los últimos 30 días${det ? ' (' + D.hitos.nombres.join('; ') + ')' : ''}.` : 'No se registran hitos completados en los últimos 30 días.')] });
+  S.push({ h: 'Foco y alertas', p: D.foco.slice(0, det ? 4 : 3).map(i => `${i.titulo} (${i.rag}, ${pct(i.avance)})${i.desv ? `: desviación de ${i.desv} d respecto a la línea base` : ''}${i.why.length ? ' — ' + i.why.join(', ') : ''}.`) });
+  S.push({ h: 'Riesgos', p: [K.riesgosCrit ? `Hay ${K.riesgosCrit} riesgo(s) crítico(s): ${rc.slice(0, det ? 4 : 2).map(r => `“${r.desc}” (${r.proyecto}, exposición ${r.expo})`).join('; ')}.` : 'No hay riesgos críticos abiertos.'] });
+  S.push({ h: 'Finanzas', p: [`Presupuesto en cartera ${fmtTot(M.pres)}, con ${fmtTot(M.gas)} consumidos (${pctMon(M.gas, M.pres)}%). Las propuestas en pipeline estiman ${fmtTot(M.presPipe)} adicionales y el beneficio esperado total asciende a ${fmtTot(M.beneficio)} (cifras de beneficio y presupuesto marcadas como estimadas deben validarse).`] });
+  S.push({ h: 'Decisiones requeridas', p: pend.length ? pend.slice(0, det ? 6 : 4).map(d => `${d.tipo}: ${d.titulo}${d.limite < hoy() ? ' (vencida)' : ' — límite ' + fmtD(d.limite)}.`) : ['No hay decisiones pendientes.'] });
+  if (det) S.push({ h: 'Próximos 30 días', p: D.proximos.map(h => `${fmtD(h.fecha)} · ${h.nombre} (${h.proyecto})`) });
   return S;
+}
+export const execSummary = tone => redactarResumen(datosResumen(), tone);
+/* con lecturas por página los datos del resumen vienen del servidor */
+function resumenDe(tone) {
+  const srv = ENLACES.cifrasResumenEj();
+  if (!srv) return execSummary(tone);
+  if (srv.d && srv.d.kpis) return redactarResumen(srv.d, tone);
+  return [{ h: 'Resumen', p: [srv.error ? 'No se pudo leer: ' + srv.error : 'Redactando…'] }];
 }
 const execText = S => S.map(s => s.h.toUpperCase() + '\n' + s.p.map(x => '• ' + x).join('\n')).join('\n\n');
 
@@ -187,7 +203,7 @@ const lnk = (id, t) => `<a class="lnk" data-act="sel" data-t="ini" data-id="${id
 Chg.grptoggle = el => { St.cfg.reglas[el.dataset.id] = el.checked; refresh(); };
 Acts.anaf = d => { const f = F('analisis', {}); f.sev = f.sev === +d.s ? 0 : +d.s; render(); };
 Acts.anagr = d => { const f = F('analisis', {}); f.gr = f.gr === d.a ? '' : d.a; render(); };
-Acts.anatone = d => { UI.exec = { tone: d.t, S: execSummary(d.t), ts: new Date().toISOString().slice(0, 16) }; render(); };
+Acts.anatone = d => { UI.exec = { tone: d.t, S: resumenDe(d.t), ts: new Date().toISOString().slice(0, 16) }; render(); };
 Acts.execcopy = () => copyText(execText(UI.exec.S));
 Acts.execpres = () => { F('pres', {}).useExec = true; go('presentaciones'); };
 /* acciones sugeridas por hallazgos */
@@ -224,7 +240,8 @@ Views.analisis = {
       return `<article class="agent ${on ? '' : 'off'}" style="--c:${a.c}" title="${esc(a.d + ' Revisa: ' + a.rules.join(', ') + '.')}"><div class="a-h"><span class="a-i">${icon(a.ic, 18)}</span><div><h3>${a.n}</h3><small>${on ? 'Activo' : 'Desactivado'}</small></div><label class="sw" title="Activar/desactivar"><input type="checkbox" ${on ? 'checked' : ''} data-chg="grptoggle" data-id="${id}" aria-label="Activar ${a.n}"><i></i></label></div>
       <p>${a.d}</p><ul class="a-r">${a.rules.map(r => `<li>${icon('check', 12)} ${r}</li>`).join('')}</ul>
       <div class="a-f">${n != null ? `<span class="a-n">${n} hallazgos</span>` : '<span class="a-n">Resumen</span>'}</div></article>`; };
-    const ex = { tone: UI.exec?.tone || 'con', S: execSummary(UI.exec?.tone || 'con'), ts: '' };
+    const ex = { tone: UI.exec?.tone || 'con', S: resumenDe(UI.exec?.tone || 'con'), ts: '' };
+    UI.exec = ex;   // «Copiar» toma lo que está en pantalla
     return pageHead('Análisis del portafolio', 'Reglas fijas sobre los datos del portafolio. Los hallazgos se actualizan al cambiar los datos y sugieren acciones concretas.', '') + `
     <div class="agents">${['pmo', 'riesgos', 'roadmap', 'ejecutivo'].map(card).join('')}</div>
     <div class="grid12" style="margin-top:14px"><section class="card c7"><header><h2>Hallazgos de las reglas</h2><small>${n} de ${total}</small></header>

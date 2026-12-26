@@ -278,6 +278,19 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       if (local !== servidor || (area === 'Todas' && !sev && !gr && local.split('|')[0].length < 5)) { r.analisisPantalla = false; errs.push('análisis ' + area + '/' + sev + '/' + gr + ' ' + local.slice(0, 250) + ' ≠ ' + servidor.slice(0, 250)); }
     }
     await p.evaluate(() => Object.assign(F('analisis', {}), { sev: 0, gr: '' }));
+    // resumen ejecutivo: el texto con datos del servidor es igual al armado en el navegador, en ambos tonos
+    r.resumenEjecutivo = true;
+    for (const [area, tono] of [['Todas', 'con'], ['Todas', 'det'], ['BISE', 'det']]) {
+      const pintar = async local => {
+        await enNavegador(local);
+        await p.evaluate(([a, t]) => { St.cfg.areaGlobal = a; FL.resp = ''; ppInval(); UI.exec = { tone: t }; go('proyectos'); go('analisis'); }, [area, tono]);
+        await p.waitForFunction(() => { const x = document.querySelector('#main .exec'); return !!x && !x.textContent.includes('Redactando'); }, null, { timeout: 20000 });
+        await p.waitForTimeout(700);
+        return p.evaluate(() => document.querySelector('#main .exec').textContent);
+      };
+      const local = await pintar(true), servidor = await pintar(false);
+      if (local !== servidor || local.length < 200) { r.resumenEjecutivo = false; let k = 0; while (local[k] === servidor[k] && k < local.length) k++; errs.push('resumen ' + area + '/' + tono + ' ' + local.slice(k - 80, k + 160) + ' ≠ ' + servidor.slice(k - 80, k + 160)); }
+    }
     // al guardar, las cifras y el contador del menú se vuelven a pedir
     await p.evaluate(() => { St.cfg.areaGlobal = 'Todas'; FL.resp = ''; ppInval(); go('dashboard'); });
     await p.waitForSelector('#main .kpis', { timeout: 20000 });

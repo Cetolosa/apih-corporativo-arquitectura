@@ -98,3 +98,6 @@ Una presentación admite hasta 200 iniciativas; sobre ese tope no se arma ni se 
 ## `apih_pantalla_analisis` (Análisis)
 
 `p_filtros {area, persona, sev, grupo}` → `{filas, n, total, porSev, porGrupo}`: hasta 200 hallazgos, los más severos primero; `total`, `porSev` y `porGrupo` cuentan todos los del filtro global, `n` los que además cumplen `sev` y `grupo`. Respeta las reglas desactivadas. Hoy recorre las listas.
+
+## `apih_pantalla_resumen` (resumen ejecutivo de Análisis)
+Filtros `area` y `persona`. Devuelve las cifras y listas cortas con que la pantalla redacta el texto (hasta 10 proyectos cerrados, 4 hitos, 4 focos, 4 riesgos, 6 decisiones y 6 próximos hitos). Cálculo de referencia: recorre las listas; falta la versión indexada.

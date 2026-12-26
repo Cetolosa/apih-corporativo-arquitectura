@@ -141,6 +141,7 @@ function cifras(nombre) {
   return p;
 }
 ENLACES.cifrasAnalisis = () => (porPagina() ? cifras('analisis') : null);
+ENLACES.cifrasResumenEj = () => (porPagina() ? cifras('resumenEj') : null);
 ENLACES.cifrasHojaruta = () => (porPagina() ? cifras('hojaruta') : null);
 ENLACES.cifrasCapacidad = () => (porPagina() ? cifras('capacidad') : null);
 /* un ajuste guardado (umbrales, tolerancia, capacidad) cambia las cifras: se vuelven a pedir */
