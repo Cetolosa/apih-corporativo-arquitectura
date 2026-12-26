@@ -23,6 +23,8 @@ import { perfil } from './helpers.js';
 
 const SERVER = process.env.SQL_TEST_SERVER;
 const VOL = Number(process.env.APIH_VOLUMEN ?? 100_000);
+// Meta aprobada (26-12-2026): 100.000 iniciativas con 1.000.000 de hitos, riesgos y bitácora. La CI corre 100.000 de cada cosa.
+const VOL_INI = Number(process.env.APIH_VOLUMEN_INI ?? Math.min(VOL, 100_000));
 const base = { servidor: SERVER!, base: process.env.SQL_TEST_DB ?? 'apih_ci', usuario: process.env.SQL_TEST_USER ?? 'sa', clave: process.env.SQL_TEST_PASSWORD, identidadAdministrada: false, confiarCertificado: true };
 const ADM = 'v10.admin@aramark.cl', ED = 'v10.ed@aramark.cl', RES = 'v10.rest@aramark.cl', TODO = 'v10.todo@aramark.cl';
 
@@ -546,9 +548,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     expect([...lentos, ...lentas]).toEqual([]);
   }, 3_000_000);
 
-  it(`con ${VOL.toLocaleString('es-CL')} iniciativas una página de la tabla responde en menos de 3 s`, async () => {
-    // carga directa en el resumen (lo que mide es la lectura); el costo por guardado lo cubre la prueba anterior
-    await pool.request().input('v', sql.Int, VOL).query(`
+  /** Cartera sintética directamente en el resumen: se mide la lectura, no el guardado. */
+  const cargarCartera = async (n: number) => {
+    await pool.request().input('v', sql.Int, n).query(`
       WITH n AS (SELECT TOP (@v) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_objects a CROSS JOIN sys.all_objects b CROSS JOIN sys.all_objects c)
       SELECT k, CONCAT(N'vol-r', RIGHT(CONCAT(N'0000000', k), 7)) AS id INTO #n FROM n;
       INSERT INTO apih.iniciativa_resumen (id, lista, titulo_orden, lider, tini, fase, estado, rag, prioridad, fase_n, estado_n, rag_n, prio_n, es_prop, hecho, avance, afase, listos, total_hitos, hitos_r, fc, sube, fin_plan, inicio, fin, presupuesto, gastado, moneda, texto, beneficio, cuenta_atraso)
@@ -558,66 +560,71 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       INSERT INTO apih.registros (lista, id, datos, actualizado) SELECT N'APIH_Bitacora_vol', id, N'p1.{}', SYSUTCDATETIME() FROM #n;
       UPDATE apih.iniciativa_resumen SET lista = N'APIH_Bitacora_vol' WHERE id LIKE N'vol-r%';
       DROP TABLE #n;`);
+  };
+
+  it(`con ${VOL_INI.toLocaleString('es-CL')} iniciativas una página de la tabla responde en menos de 3 s`, async () => {
+    // carga directa en el resumen (lo que mide es la lectura); el costo por guardado lo cubre la prueba anterior
+    await cargarCartera(VOL_INI);
     await cargarResumenes(b);   // lo que marcaron las cargas directas anteriores
     try {
       for (const f of [{}, { orden: 'desv', dir: -1 }, { orden: 'avance' }, { orden: 'titulo' }, { q: '4321' }, { resp: 'Persona 7' }]) {
         const t0 = Date.now(), r: any = await como(ADM, c => listaPortafolio(c, { p_filtros: f }));
         const ms = Date.now() - t0;
-        console.log(`volumen portafolio ${VOL} ${JSON.stringify(f)}: ${ms} ms, total ${r.total}`);
+        console.log(`volumen portafolio ${VOL_INI} ${JSON.stringify(f)}: ${ms} ms, total ${r.total}`);
         expect(r.filas.length).toBeGreaterThan(0);
-        expect(ms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+        expect(ms).toBeLessThan(VOL_INI > 100_000 ? 8000 : 3000);
       }
       for (const fc of [{}, { group: 'area' }, { group: 'fase', fases: 'act' }]) {
         const t2 = Date.now(), g: any = await como(ADM, c => listaCronograma(c, { p_filtros: fc })), gms = Date.now() - t2;
-        console.log(`volumen cronograma ${VOL} ${JSON.stringify(fc)}: ${gms} ms, total ${g.total}`);
-        expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+        console.log(`volumen cronograma ${VOL_INI} ${JSON.stringify(fc)}: ${gms} ms, total ${g.total}`);
+        expect(gms).toBeLessThan(VOL_INI > 100_000 ? 8000 : 3000);
       }
       for (const lane of ['area', 'lider']) {
         const t2 = Date.now(), g: any = await como(ADM, c => listaRoadmap(c, { p_filtros: { lane, desde: '2026-01-01' } })), gms = Date.now() - t2;
-        console.log(`volumen roadmap ${VOL} ${lane}: ${gms} ms, total ${g.total}, carriles ${g.carriles.length}`);
-        expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+        console.log(`volumen roadmap ${VOL_INI} ${lane}: ${gms} ms, total ${g.total}, carriles ${g.carriles.length}`);
+        expect(gms).toBeLessThan(VOL_INI > 100_000 ? 8000 : 3000);
       }
       for (const fc of [{}, { tipos: ['Vencimiento'] }]) {
         const t2 = Date.now(), g: any = await como(ADM, c => listaCalendario(c, { p_filtros: { desde: '2026-10-26', hasta: '2026-12-06', listaDesde: '2026-11-01', listaHasta: '2026-11-30', ...fc } })), gms = Date.now() - t2;
-        console.log(`volumen calendario ${VOL} ${JSON.stringify(fc)}: ${gms} ms, mes ${g.total}, todas ${g.universo}`);
-        expect(gms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+        console.log(`volumen calendario ${VOL_INI} ${JSON.stringify(fc)}: ${gms} ms, mes ${g.total}, todas ${g.universo}`);
+        expect(gms).toBeLessThan(VOL_INI > 100_000 ? 8000 : 3000);
       }
       // Inicio recorre todas las iniciativas: se copian las de volumen a la tabla indexada
       await pool.request().query("INSERT INTO apih.iniciativas (id, titulo, lider, estado, es_prop, comun, con_ficha) SELECT id, titulo_orden, lider, estado, es_prop, 1, 0 FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'");
       for (const email of [ADM, ED]) {
         const t3 = Date.now(), r: any = await como(email, c => inicio(c, { p_filtros: {} })), ims = Date.now() - t3;
-        console.log(`volumen inicio ${VOL} ${email}: ${ims} ms, total ${r.kpis.total}, salud ${r.salud.ids.length}`);
-        expect(ims).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+        console.log(`volumen inicio ${VOL_INI} ${email}: ${ims} ms, total ${r.kpis.total}, salud ${r.salud.ids.length}`);
+        expect(ims).toBeLessThan(VOL_INI > 100_000 ? 8000 : 3000);
       }
       await pool.request().query("UPDATE apih.iniciativa_resumen SET lista = N'APIH_Proyectos' WHERE id LIKE N'vol-r%'");   // Capacidad solo mira proyectos
       for (const email of [ADM, ED]) {
         const t4 = Date.now(), r: any = await como(email, c => pantallaCapacidad(c, { p_filtros: { abierta: 'Persona 7' } })), cms = Date.now() - t4;
-        console.log(`volumen capacidad ${VOL} ${email}: ${cms} ms, personas ${r.gente.length}`);
+        console.log(`volumen capacidad ${VOL_INI} ${email}: ${cms} ms, personas ${r.gente.length}`);
         expect(r.gente.length).toBeGreaterThan(100);
-        expect(cms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+        expect(cms).toBeLessThan(VOL_INI > 100_000 ? 8000 : 3000);
       }
       await pool.request().query("UPDATE apih.iniciativa_resumen SET prioritaria = 1 WHERE id LIKE N'vol-r%' AND listos % 50 = 0");
       const t5 = Date.now(), h: any = await como(ADM, c => pantallaHojaRuta(c, { p_filtros: {} })), hms = Date.now() - t5;
-      console.log(`volumen hoja de ruta ${VOL}: ${hms} ms, marcadas ${h.total}, devueltas ${h.ids.length}`);
+      console.log(`volumen hoja de ruta ${VOL_INI}: ${hms} ms, marcadas ${h.total}, devueltas ${h.ids.length}`);
       expect(h.ids.length).toBe(200);
       expect(hms).toBeLessThan(1500);
       const t6 = Date.now(), p = (await como(ADM, c => hallazgosDeProyectos(c, '')))!, pms = Date.now() - t6;   // sin documentos de prueba: mide conteo y orden
-      console.log(`volumen hallazgos de proyectos ${VOL}: ${pms} ms, ${JSON.stringify(p.porSev)}`);
-      expect(pms).toBeLessThan(VOL > 100_000 ? 20_000 : 3000);
+      console.log(`volumen hallazgos de proyectos ${VOL_INI}: ${pms} ms, ${JSON.stringify(p.porSev)}`);
+      expect(pms).toBeLessThan(VOL_INI > 100_000 ? 20_000 : 3000);
       const t7 = Date.now(), q = (await como(ADM, c => hallazgosDeRoadmap(c, '')))!, qms = Date.now() - t7;
-      console.log(`volumen hallazgos de roadmap ${VOL}: ${qms} ms, ${JSON.stringify(q.porSev)}`);
-      expect(qms).toBeLessThan(VOL > 100_000 ? 40_000 : 8000);
+      console.log(`volumen hallazgos de roadmap ${VOL_INI}: ${qms} ms, ${JSON.stringify(q.porSev)}`);
+      expect(qms).toBeLessThan(VOL_INI > 100_000 ? 40_000 : 8000);
       const t8 = Date.now(), an: any = await como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })), ams = Date.now() - t8;
-      console.log(`volumen análisis ${VOL}: ${ams} ms, total ${an.total}, filas ${an.filas.length}`);
+      console.log(`volumen análisis ${VOL_INI}: ${ams} ms, total ${an.total}, filas ${an.filas.length}`);
       expect(an.filas.length).toBe(200);
-      expect(ams).toBeLessThan(VOL > 100_000 ? 60_000 : 12_000);
+      expect(ams).toBeLessThan(VOL_INI > 100_000 ? 60_000 : 12_000);
       const t9 = Date.now(), re: any = await como(ADM, c => resumenEjecutivo(c, { p_filtros: {} })), rms = Date.now() - t9;
-      console.log(`volumen resumen ejecutivo ${VOL}: ${rms} ms, activos ${re.kpis.activos}, foco ${re.foco.length}`);
-      expect(rms).toBeLessThan(VOL > 100_000 ? 60_000 : 8000);
+      console.log(`volumen resumen ejecutivo ${VOL_INI}: ${rms} ms, activos ${re.kpis.activos}, foco ${re.foco.length}`);
+      expect(rms).toBeLessThan(VOL_INI > 100_000 ? 60_000 : 8000);
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
-      console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
+      console.log(`volumen tablero ${VOL_INI}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
       expect(k.filas.length).toBeLessThanOrEqual(8 * 50);
-      expect(tms).toBeLessThan(VOL > 100_000 ? 8000 : 3000);
+      expect(tms).toBeLessThan(VOL_INI > 100_000 ? 8000 : 3000);
     } finally {
       await pool.request().query("DELETE FROM apih.registros WHERE lista = N'APIH_Bitacora_vol'; DELETE FROM apih.iniciativas WHERE id LIKE N'vol-r%'; DELETE FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'; DELETE FROM apih.resumen_palabras WHERE id LIKE N'vol-r%'");
     }
@@ -684,5 +691,29 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       if (ms >= 2000) lentas.push(`contadores ${email} ${JSON.stringify(f)} ${ms} ms`);
     }
     expect(lentas).toEqual([]);
+  }, 3_000_000);
+
+  it(`meta: ${VOL_INI.toLocaleString('es-CL')} iniciativas con todas las listas cargadas: Inicio, resumen ejecutivo y Análisis`, async () => {
+    await cargarResumenes(b);
+    await cargarCartera(VOL_INI);
+    await cargarResumenes(b);
+    try {
+      await pool.request().query("INSERT INTO apih.iniciativas (id, titulo, lider, estado, es_prop, comun, con_ficha) SELECT id, titulo_orden, lider, estado, es_prop, 1, 0 FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'");
+      const [hn, rn] = (await pool.request().query('SELECT (SELECT COUNT_BIG(*) FROM apih.hitos) AS h, (SELECT COUNT_BIG(*) FROM apih.riesgos) AS r')).recordset.map((x: any) => [Number(x.h), Number(x.r)])[0];
+      console.log(`meta ${VOL_INI}: con ${hn} hitos y ${rn} riesgos cargados`);
+      expect(hn).toBeGreaterThanOrEqual(VOL);
+      expect(rn).toBeGreaterThanOrEqual(VOL);
+      const medir = async (nombre: string, f: () => Promise<any>) => {
+        for (const vez of [1, 2]) { const t = Date.now(), r = await f(), ms = Date.now() - t; console.log(`meta ${nombre} (${vez}): ${ms} ms`); if (vez === 2) { expect(r).toBeTruthy(); tiempos.push(`${nombre} ${ms}`); if (ms >= LIMITE) lentas.push(`${nombre} ${ms}`); } }
+      };
+      const tiempos: string[] = [], lentas: string[] = [], LIMITE = 3500;
+      for (const email of [ADM, ED]) await medir('inicio ' + email.split('@')[0], () => como(email, c => inicio(c, { p_filtros: {} })));
+      await medir('resumen', () => como(ADM, c => resumenEjecutivo(c, { p_filtros: {} })));
+      await medir('analisis', () => como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
+      console.log(`meta ${VOL_INI}: ${tiempos.join(' · ')}`);
+      expect(lentas).toEqual([]);
+    } finally {
+      await pool.request().query("DELETE FROM apih.iniciativas WHERE id LIKE N'vol-r%'; DELETE FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'; DELETE FROM apih.registros WHERE lista = N'APIH_Bitacora_vol'; DELETE FROM apih.resumen_palabras WHERE id LIKE N'vol-r%'");
+    }
   }, 3_000_000);
 });
