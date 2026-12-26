@@ -434,9 +434,11 @@ export class AzureSqlBackend implements Backend {
     const sana = `(i.id IS NULL OR (i.estado <> N'Stand By' AND r.hecho = 0 AND ${enArea('i')}))`;
     const critico = 'h.cerrado = 0 AND h.prob * h.imp >= COALESCE(o.u, @umbral)';
     const conUmbral = `LEFT JOIN OPENJSON(@um) WITH (lider nvarchar(200), u int) o ON o.lider ${bin} = LOWER(LTRIM(RTRIM(i.lider)))`;
-    const req = (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+    const req = await this.req();
+    const lt = limite(req, 'tol', c.tolerancia, '@org');
+    req.input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.NVarChar(10), c.hoy).input('umbral', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
-      .input('org', sql.Float, c.tolerancia.org).input('tol', sql.NVarChar(sql.MAX), JSON.stringify(c.tolerancia.lideres));
+      .input('org', sql.Float, c.tolerancia.org);
     const R = c.resumen;
     if (R) req.input('cierre', sql.Int, R.cierreDias).input('hdias', sql.Int, R.hitosDias).input('pdias', sql.Int, R.proximosDias);
     const dia = (x: string) => `TRY_CONVERT(date, NULLIF(LEFT(${x}, 10), N''), 23)`;
@@ -460,12 +462,12 @@ export class AzureSqlBackend implements Backend {
       SELECT TOP (6) g.datos FROM apih.tramites h ${suIni} JOIN apih.registros g ON g.lista = h.origen COLLATE DATABASE_DEFAULT AND g.id = h.reg COLLATE DATABASE_DEFAULT
         WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB} ORDER BY CASE WHEN h.fecha = N'' THEN 1 ELSE 0 END, h.fecha, h.id OPTION (RECOMPILE);`;
     const rs = (await req.query(`
+      ${lt.preparar}
       SELECT r.id, r.es_prop, r.estado, r.fase, r.rag, r.prioridad, r.hecho, r.moneda, r.presupuesto, r.gastado, r.beneficio,
         ${desv} AS desv, ${fc} AS fc, r.fin_real,
-        CAST(CASE WHEN r.es_prop = 0 AND r.cuenta_atraso = 1 AND ${desv} > ISNULL(CONVERT(float, t.[value]), @org) THEN 1 ELSE 0 END AS bit) AS atrasado
+        CAST(CASE WHEN r.es_prop = 0 AND r.cuenta_atraso = 1 AND ${desv} > ${lt.de('r.lider')} THEN 1 ELSE 0 END AS bit) AS atrasado
       INTO #b
       FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id
-      LEFT JOIN OPENJSON(@tol) t ON t.[key] COLLATE DATABASE_DEFAULT = LOWER(LTRIM(RTRIM(r.lider))) COLLATE DATABASE_DEFAULT
       WHERE r.estado <> N'Stand By' AND ${veIni} AND ${enArea('r')} OPTION (RECOMPILE);
 
       SELECT es_prop, estado, fase, rag, hecho, moneda, atrasado, COUNT_BIG(*) AS n, SUM(presupuesto) AS p, SUM(gastado) AS g, SUM(beneficio) AS b
