@@ -573,7 +573,7 @@ export class AzureSqlBackend implements Backend {
     const desde = (union = '') => `FROM apih.tramites h ${union} LEFT JOIN (SELECT y.id FROM apih.iniciativas y WHERE ${veIni}) i ON i.id = h.ini
       WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${vence} < @hoy ${veDec} AND (h.ini = N'' OR (i.id IS NOT NULL AND ${enArea('i.id')}))`;
     const escalada = `${vence} < DATEADD(day, -@esc, CONVERT(date, @hoy, 23))`;
-    const filasDe = (cond: string) => `SELECT TOP (@tope) h.id, r.datos ${desde('JOIN apih.registros r ON r.lista = h.origen AND r.id = h.reg COLLATE DATABASE_DEFAULT')} AND ${cond} ORDER BY h.id OPTION (RECOMPILE);`;
+    const filasDe = (cond: string) => `SELECT TOP (@tope) h.id, r.datos ${desde('JOIN apih.registros r ON r.lista = h.origen COLLATE DATABASE_DEFAULT AND r.id = h.reg COLLATE DATABASE_DEFAULT')} AND ${cond} ORDER BY h.id OPTION (RECOMPILE);`;
     const dec = (await (await pedir()).query(`
       SELECT COUNT_BIG(*) AS vencidas, COUNT_BIG(CASE WHEN ${escalada} THEN 1 END) AS escaladas ${desde()} OPTION (RECOMPILE);
       ${filasDe('1 = 1')} ${filasDe(escalada)}`)).recordsets as any[];
