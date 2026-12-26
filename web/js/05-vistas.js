@@ -3,13 +3,12 @@ import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASE
 import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, download, empty, estPill, fasePill, go, iniLink, openForm, pageHead, prioPill, prog, ragPill, render, selOpts, stackBar, toCSV, toast } from './03-interfaz.js';
 import { cmdServidor, myWork, priorScore, semFase } from './04-flujos.js';
 import { CALC, ventanasSrv } from './01-nucleo.js';
-import { cifras, porPagina } from './05c-vistas-seguimiento.js';
 
 
 /* ======================= DASHBOARD ======================= */
 Views.dashboard = {
   render() {
-    const srv = porPagina() ? cifras('inicio') : null;
+    const srv = (0, ENLACES.cifrasInicio)();   // null = se calcula en el navegador
     const titulo = () => pageHead('Dashboard ejecutivo', `<span class="ph-s2"><span>Portafolio TI · ${esc(St.cfg.areaGlobal === 'Todas' ? 'Todas las áreas' : St.cfg.areaGlobal)}</span><span>al ${fmtDL(hoy())}</span></span>`, btn('Presentación<br>ejecutiva', 'go', { d: { v: 'presentaciones' }, ic: 'slides', cls: 'pri v22-main ph-2l', title: 'Presentación ejecutiva' }));
     if (srv && !(srv.d && srv.d.kpis)) return titulo() + (srv.error ? `<div class="strip" role="alert">${icon('warn', 16)}<span>No se pudo leer: ${esc(srv.error)}</span>${btn('Reintentar', 'cifrasotra', { d: { v: 'inicio' } })}</div>` : `<div class="strip" role="status">${icon('spark', 16)}<span>Calculando indicadores…</span></div>`);
     const m = srv ? delServidor(srv.d) : delNavegador();

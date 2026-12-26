@@ -124,7 +124,7 @@ export const porPagina = () => !!(DataService.svc && DataService.svc.paginas);
 /* Cifras calculadas en el servidor (Inicio y contadores del menú). Se vuelven a pedir cuando cambian los datos en pantalla o el filtro;
    mientras llega la relectura se muestra lo anterior, salvo que sea de otro filtro. */
 const CIFRAS = {};
-export function cifras(nombre) {
+function cifras(nombre) {
   const filtros = { area: St.cfg.areaGlobal, persona: respSel() || '' }, clave = JSON.stringify(filtros), v = version(); let p = CIFRAS[nombre];
   if (!p || p.clave !== clave || p.v !== v) {
     p = CIFRAS[nombre] = { nombre, clave, v, d: p && p.clave === clave ? p.d : null, error: '' };
@@ -137,6 +137,7 @@ export function cifras(nombre) {
   }
   return p;
 }
+ENLACES.cifrasInicio = () => (porPagina() ? cifras('inicio') : null);
 Acts.cifrasotra = d => { delete CIFRAS[d.v]; render(); };
 /* contadores del menú; null = contar en el navegador (sin lecturas del servidor, o si fallan) */
 ENLACES.contador = k => {
