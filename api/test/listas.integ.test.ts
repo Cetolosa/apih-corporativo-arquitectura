@@ -12,7 +12,7 @@ import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../sr
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
 import { pantallaCapacidad } from '../src/commands/capacidad.js';
-import { pantallaAnalisis, hallazgosDeRiesgos } from '../src/commands/analisis.js';
+import { pantallaAnalisis, hallazgosDeRiesgos, hallazgosDeHitosYDecisiones } from '../src/commands/analisis.js';
 import { pantallaHojaRuta } from '../src/commands/hojaruta.js';
 import { inicio } from '../src/commands/inicio.js';
 import { contadores } from '../src/commands/contadores.js';
@@ -282,6 +282,28 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await como(null, c => borrarFila(c, 'APIH_Config', 'cfgU:' + ADM), true);
   }, 600_000);
 
+  it('análisis: hitos y decisiones vencidos, igual que las reglas de referencia', async () => {
+    for (const [id, ini, n] of [['v10-ha1', 'V10-1', -45], ['v10-ha2', 'V10-1', -40], ['v10-ha3', 'V10-1', -35], ['v10-ha4', 'V10-1', -3], ['v10-ha5', 'V10-5', -2], ['v10-ha6', 'V10-3', -50]] as const)
+      await poner('APIH_Hitos', id, { ini, nombre: 'Atrasado ' + id, fecha: dia(n), completado: false });
+    for (const [id, ini, n, estado] of [['v10-da1', 'V10-1', -3, 'Pendiente'], ['v10-da2', 'V10-2', -40, 'Pendiente'], ['v10-da3', '', -40, 'Pendiente'], ['v10-da4', 'NO-EXISTE', -40, 'Pendiente'], ['v10-da5', 'V10-3', -2, 'Pendiente'], ['v10-da6', 'V10-1', 5, 'Pendiente'], ['v10-da7', 'V10-1', -40, 'Aprobada']] as const)
+      await poner('APIH_Decisiones', id, { ini: ini || null, titulo: 'Decidir ' + id, tipo: 'Mantener', solicita: 'Omar Op', estado, limite: dia(n) });
+    for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
+      const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo: 'PMO' } }));
+      expect(ref.n, 'la referencia debe caber entera').toBeLessThan(200);
+      const esperado = ref.filas.filter((x: any) => ['Hito vencido', 'Decisión vencida', 'Decisión escalada'].includes(x.regla)).map(({ uid, ...x }: any) => x);
+      const r = (await como(email, c => hallazgosDeHitosYDecisiones(c, area)))!;
+      expect(r.filas, `hitos y decisiones ${email} ${area}`).toEqual(esperado);
+      expect(Object.values(r.porSev).reduce((a, x) => a + x, 0)).toBe(esperado.length);
+      if (email === ADM && !area) expect(new Set(esperado.map((x: any) => x.regla)).size).toBe(3);
+    }
+    // un hito sin fecha tampoco cuenta como vencido en Inicio
+    for (const id of ['v10-ha7', 'v10-ha8', 'v10-ha9']) await poner('APIH_Hitos', id, { ini: 'V10-2', nombre: 'Sin fecha', fecha: '', completado: false });
+    await cargarResumenes(b, 200);
+    // solo lo que depende del puntaje: riesgosCrit difiere en riesgos sin iniciativa visible (ver nota del plan)
+    const [x, y]: any[] = [await como(ADM, c => inicio(c, { p_filtros: {} })), await como(ADM, c => inicio(c, { p_filtros: {} }, true))];
+    expect([x.criticos, x.salud]).toEqual([y.criticos, y.salud]);
+  }, 600_000);
+
   it('ficha: en SQL trae lo mismo que filtrar las listas completas', async () => {
     for (const email of [ADM, ED, RES, TODO]) for (const id of ['V10-1', 'V10-2', 'V10-3']) {
       const r: any = await como(email, c => listaFicha(c, { p_filtros: { ini: id } }));
@@ -416,6 +438,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       catch (e: any) { if (e?.name === 'AssertionError') throw e; texto = `FALLÓ a los ${Date.now() - t0} ms: ${e.message.slice(0, 80)}`; if (exigir) lentas.push(texto); }
       console.log(`volumen ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${texto}`);
     }
+    for (const [email, area] of [[ADM, ''], [ED, 'V10A']] as const) {
+      const t0 = Date.now(), r = (await como(email, c => hallazgosDeHitosYDecisiones(c, area)))!, ms = Date.now() - t0;
+      console.log(`volumen hallazgos de hitos ${VOL} ${email.split('@')[0]} ${area}: ${ms} ms, ${JSON.stringify(r.porSev)}`);
+      if (ms >= 2000) lentas.push(`hallazgos de hitos ${email} ${area} ${ms} ms`);
+    }
     expect([...lentos, ...lentas]).toEqual([]);
   }, 3_000_000);
 
@@ -538,6 +565,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     for (const [email, f] of [[ADM, {}], [ED, {}], [ED, { area: 'V10A' }]] as const) {
       const t0 = Date.now(), r: any = await como(email, c => contadores(c, { p_filtros: f })), ms = Date.now() - t0;
       console.log(`volumen contadores ${VOL} ${email.split('@')[0]} ${JSON.stringify(f)}: ${ms} ms ${JSON.stringify(r)}`);
+      const t1 = Date.now(), h: any = await como(email, c => hallazgosDeHitosYDecisiones(c, (f as any).area ?? '')), hms = Date.now() - t1;
+      console.log(`volumen hallazgos de decisiones ${VOL / 10} ${email.split('@')[0]} ${JSON.stringify(f)}: ${hms} ms ${JSON.stringify(h.porSev)}`);
+      if (hms >= 2000) lentas.push(`hallazgos de decisiones ${email} ${hms} ms`);
       if (ms >= 2000) lentas.push(`contadores ${email} ${JSON.stringify(f)} ${ms} ms`);
     }
     expect(lentas).toEqual([]);

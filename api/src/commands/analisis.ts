@@ -1,10 +1,11 @@
 /* Análisis del portafolio (docs/contrato-lectura.md): hasta 200 hallazgos, los más severos primero, con los conteos sobre todos.
  * Por ahora las reglas se evalúan recorriendo las listas; falta la versión indexada. */
 import { isObj, num, type Obj } from '../lib/j.js';
+import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
 import { calculosBase } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
-import { hallazgos, reglasRiesgo } from './hallazgos.js';
+import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo } from './hallazgos.js';
 import { alcance, umbrales } from './listas.js';
 import { cmdLectura } from './tipos.js';
 
@@ -22,6 +23,25 @@ export async function hallazgosDeRiesgos(ctx: Ctx, area: string): Promise<{ porS
   const filas = r.filas.flatMap(x => reglasRiesgo(x.id, { desc: x.desc, mit: x.mit, estado: x.estado, dueno: x.dueno, prob: x.prob, imp: x.imp }, x.ini || null, x.enM, x.prob * x.imp >= x.u, x.prob * x.imp));
   const sev = (s: number): Obj[] => filas.filter(x => x.sev === s).slice(0, TOPE_HALLAZGOS);
   return { porSev: r.porSev, filas: [...sev(3), ...sev(2)] };
+}
+
+/** Hitos vencidos y decisiones vencidas o escaladas, con lectura indexada. Faltan el resto de las reglas PMO. */
+export async function hallazgosDeHitosYDecisiones(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
+  const leer = ctx.uow.backend.hallazgosPmo?.bind(ctx.uow.backend);
+  if (!leer) return null;
+  const cfg = await ctx.cfg();
+  if ((await ctx.rol()) === null || (isObj(cfg.reglas) && cfg.reglas.pmo === false)) return { porSev: {}, filas: [] };
+  const hoy = await ctx.hoy(), esc = Math.round(await ctx.cfgNum('decEscalaDias'));
+  const r = await leer({ ...(await alcance(ctx)), area, hoy, escala: esc, tope: TOPE_HALLAZGOS });
+  const atraso = (j: Obj): number => dia(hoy) - dia(fechaDe(j, 'limite')!);
+  const hitos = r.hitos.filas.map(x => reglaHitoVencido(x.ini, x.titulo, x.docs.map(d => JSON.parse(d) as Obj), x.n, hoy));
+  const vencidas = r.decisiones.filasVencidas.map(x => { const j = JSON.parse(x.doc) as Obj; return reglaDecisionVencida(x.id, j, atraso(j)); });
+  const escaladas = r.decisiones.filasEscaladas.map(x => { const j = JSON.parse(x.doc) as Obj; return reglaDecisionEscalada(x.id, j, atraso(j), esc); });
+  const porSev: Record<string, number> = {}, sumar = (s: string, n: number) => { if (n) porSev[s] = (porSev[s] ?? 0) + n; };
+  for (const [s, n] of Object.entries(r.hitos.porSev)) sumar(s, n);
+  sumar('3', r.decisiones.escaladas); sumar('2', r.decisiones.vencidas);
+  const sev = (s: number): Obj[] => [...hitos, ...vencidas, ...escaladas].filter(x => x.sev === s).slice(0, TOPE_HALLAZGOS);
+  return { porSev, filas: [...sev(3), ...sev(2)] };
 }
 
 export async function pantallaAnalisis(ctx: Ctx, a: Obj): Promise<Obj> {
