@@ -721,7 +721,7 @@ export class AzureSqlBackend implements Backend {
           WHERE h.cerrado = 0 ${veRiesgo} AND h.ini IN (SELECT dep FROM #d)
             AND h.prob * h.imp >= ISNULL((SELECT TOP (1) o.u FROM OPENJSON(@um) WITH (lider nvarchar(200), u int) o WHERE o.lider ${bin} = LOWER(TRIM(y.lider)) ${bin}), @uorg)
           GROUP BY h.ini;
-        INSERT INTO #p SELECT 0, v.id, v.sub, CASE WHEN v.rojo + v.atrasada + CASE WHEN v.rc > 0 THEN 1 ELSE 0 END > 1 THEN 3 ELSE 2 END, v.dep, v.rc, 0
+        INSERT INTO #p WITH (TABLOCK) SELECT 0, v.id, v.sub, CASE WHEN v.rojo + v.atrasada + CASE WHEN v.rc > 0 THEN 1 ELSE 0 END > 1 THEN 3 ELSE 2 END, v.dep, v.rc, 0
         FROM (SELECT d.id, d.sub, d.dep, CASE WHEN p.rag = N'Rojo' THEN 1 ELSE 0 END AS rojo,
                 CASE WHEN p.cuenta_atraso = 1 AND p.fin_plan IS NOT NULL AND DATEDIFF(day, p.fin_plan, p.fc) > ${lt.de('p.lider')} AND p.fc > p.fin_plan THEN 1 ELSE 0 END AS atrasada,
                 ISNULL(x.rc, 0) AS rc
@@ -731,25 +731,25 @@ export class AzureSqlBackend implements Backend {
       END
       IF @road = 1
       BEGIN
-        INSERT INTO #p SELECT 1, g.lider, 0, 2, NULL, 0, 0 FROM #carga g WHERE g.n > @cap
+        INSERT INTO #p WITH (TABLOCK) SELECT 1, g.lider, 0, 2, NULL, 0, 0 FROM #carga g WHERE g.n > @cap
           AND EXISTS (SELECT 1 FROM #b b WHERE b.lider = g.lider AND ${activa} AND b.fase IN ${tres} AND ${enArea('b.id')});
-        INSERT INTO #p SELECT 2, b.id, d.sub, 2, d.dep, 0, 0 FROM #d d JOIN #b b ON b.id = d.id JOIN #b p ON p.id = d.dep
+        INSERT INTO #p WITH (TABLOCK) SELECT 2, b.id, d.sub, 2, d.dep, 0, 0 FROM #d d JOIN #b b ON b.id = d.id JOIN #b p ON p.id = d.dep
           WHERE p.estado NOT IN (N'Finalizado', N'Cancelado', N'Aprobada', N'Rechazada', N'Retirada', N'Stand By') AND p.fase <> N'' AND p.fase <> N'Cierre'
             AND b.ip < CONVERT(char(10), p.fc, 23) AND b.estado = N'En curso' AND (b.fase = N'Planificación' OR b.ip > @hoy);
-        INSERT INTO #p SELECT 2, b.id, 999999, 1, NULL, 0, 0 FROM #b b WHERE ${activa} AND b.fase IN ${tres} AND b.fin_plan IS NOT NULL AND b.fc IS NOT NULL AND ${enArea('b.id')}
+        INSERT INTO #p WITH (TABLOCK) SELECT 2, b.id, 999999, 1, NULL, 0, 0 FROM #b b WHERE ${activa} AND b.fase IN ${tres} AND b.fin_plan IS NOT NULL AND b.fc IS NOT NULL AND ${enArea('b.id')}
           AND DATEPART(year, b.fc) * 4 + DATEPART(quarter, b.fc) > DATEPART(year, b.fin_plan) * 4 + DATEPART(quarter, b.fin_plan);
-        INSERT INTO #p SELECT 3, t.id, 0, 1, NULL, 0, t.pt FROM (
+        INSERT INTO #p WITH (TABLOCK) SELECT 3, t.id, 0, 1, NULL, 0, t.pt FROM (
           SELECT TOP (3) r.id, ${punto} AS pt FROM #b r
           LEFT JOIN (SELECT y.lider, COUNT_BIG(*) AS n FROM #b y WHERE y.es_prop = 0 AND y.lider <> N'' AND y.estado NOT IN (N'Finalizado', N'Cancelado', N'Stand By') GROUP BY y.lider) l ON l.lider = r.lider
           WHERE r.es_prop = 1 AND r.estado = N'Vigente' AND (r.fase = N'Aprobación' OR (r.fase = N'Evaluación' AND ${punto} >= 70)) ORDER BY pt DESC, r.id) t WHERE ${enArea('t.id')};
         SELECT b.id, b.estado, b.fase, b.est_rev, b.sin_sponsor, b.sin_bc, b.presupuesto, b.beneficio, ISNULL(DATEDIFF(day, b.desde, @hoy), 0) AS dias,
           ${la.de('b.lider')} AS amb, ${lr.de('b.lider')} AS roj
           INTO #q FROM #b b WHERE b.es_prop = 1 AND b.estado NOT IN (N'Aprobada', N'Rechazada', N'Retirada', N'Stand By') AND ${enArea('b.id')};
-        INSERT INTO #p SELECT 4, q.id, 0, CASE WHEN q.dias > q.roj THEN 2 ELSE 1 END, NULL, 0, 0 FROM #q q WHERE q.estado = N'Vigente' AND q.dias > q.amb;
-        INSERT INTO #p SELECT 4, q.id, 1, 1, NULL, 0, 0 FROM #q q WHERE q.estado = N'En espera' AND q.est_rev < CAST(@hoy AS date);
-        INSERT INTO #p SELECT 4, q.id, 2, 1, NULL, 0, 0 FROM #q q WHERE q.estado = N'Vigente'
+        INSERT INTO #p WITH (TABLOCK) SELECT 4, q.id, 0, CASE WHEN q.dias > q.roj THEN 2 ELSE 1 END, NULL, 0, 0 FROM #q q WHERE q.estado = N'Vigente' AND q.dias > q.amb;
+        INSERT INTO #p WITH (TABLOCK) SELECT 4, q.id, 1, 1, NULL, 0, 0 FROM #q q WHERE q.estado = N'En espera' AND q.est_rev < CAST(@hoy AS date);
+        INSERT INTO #p WITH (TABLOCK) SELECT 4, q.id, 2, 1, NULL, 0, 0 FROM #q q WHERE q.estado = N'Vigente'
           AND (q.sin_sponsor = 1 OR (q.fase IN (N'Caso de Negocio', N'Aprobación') AND (q.sin_bc = 1 OR @montos = 0 OR NOT (q.presupuesto > 0) OR NOT (q.beneficio > 0))));
-        INSERT INTO #p SELECT 5, b.id, 0, 1, NULL, 0, 0 FROM #b b JOIN #carga g ON g.lider = b.lider
+        INSERT INTO #p WITH (TABLOCK) SELECT 5, b.id, 0, 1, NULL, 0, 0 FROM #b b JOIN #carga g ON g.lider = b.lider
           WHERE ${activa} AND b.prioridad = N'Baja' AND b.fase = N'Planificación' AND g.n > @cap AND ${enArea('b.id')};
       END
 
