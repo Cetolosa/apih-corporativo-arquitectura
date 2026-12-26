@@ -12,7 +12,7 @@ import { listaHitos, listaIniciativas, listaBitacora, listaRiesgos } from '../sr
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 import { cargarResumenes } from '../src/tools/resumir.js';
 import { pantallaCapacidad } from '../src/commands/capacidad.js';
-import { pantallaAnalisis, hallazgosDeRiesgos, hallazgosDeHitosYDecisiones, hallazgosDeProyectos } from '../src/commands/analisis.js';
+import { pantallaAnalisis, hallazgosDeRiesgos, hallazgosDeHitosYDecisiones, hallazgosDeProyectos, hallazgosDeRoadmap } from '../src/commands/analisis.js';
 import { pantallaHojaRuta } from '../src/commands/hojaruta.js';
 import { inicio } from '../src/commands/inicio.js';
 import { contadores } from '../src/commands/contadores.js';
@@ -335,6 +335,41 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
   }, 600_000);
 
+  it('análisis: dependencias y roadmap, igual que las reglas de referencia', async () => {
+    const base = { area: 'V10A', tipo: 'Proyecto', estado: 'En curso', fase: 'Ejecución', lider: 'Lia Carga', inicioPlan: dia(-200), finPlan: dia(200), actualizada: dia(0), rag: 'Verde', avance: 50 };
+    const prj: any[] = [
+      { rag: 'Rojo', finPlan: dia(-45), lider: 'Ada Admin' },          // R1: predecesora en rojo y atrasada
+      { deps: ['V10-R1', 'NO-EXISTE', 'V10-R3'], fase: 'Planificación', inicioPlan: dia(5) },   // depende de R1 y R3; parte antes de que terminen
+      { finPlan: dia(150), finEst: dia(300), lider: 'Ada Admin' },      // R3: se corre de trimestre
+      { fase: 'Planificación', prioridad: 'Baja' }, {}, {}, {},         // líder sobre su capacidad y uno para pausar
+      { deps: ['V10-R1'], estado: 'Finalizado' },                       // terminado: no depende
+    ];
+    for (const [k, e] of prj.entries()) await poner('APIH_Proyectos', `V10-R${k + 1}`, { ...base, titulo: `Ruta ${k + 1}`, ...e });
+    const score = { valor: 5, estrategia: 5, esfuerzo: 1, riesgo: 1 };
+    const prop = { area: 'V10A', tipo: 'Propuesta', estado: 'Vigente', fase: 'Evaluación', lider: 'Ada Admin', sponsor: 'Sonia', faseDesde: dia(0), score };
+    const props: any[] = [
+      { faseDesde: dia(-400) }, { faseDesde: dia(-40) }, { estado: 'En espera', estadoRev: dia(-3), estadoMotivo: 'Sin fondos' },
+      { fase: 'Aprobación', sponsor: '' }, { fase: 'Aprobación', bc: 'Caso', presupuesto: 100, beneficio: 500 }, { fase: 'Caso de Negocio', lider: 'Lia Carga' }, { estado: 'Retirada', faseDesde: dia(-400) },
+    ];
+    for (const [k, e] of props.entries()) await poner('APIH_Propuestas', `V10-S${k + 1}`, { ...prop, titulo: `Idea ${k + 1}`, ...e });
+    await poner('APIH_Riesgos', 'v10-rdep', { ini: 'V10-R1', desc: 'Atraso', prob: 5, imp: 5, estado: 'Abierto' });
+    await cargarResumenes(b, 200);
+    const nombres = ['Dependencias críticas', 'Sobrecarga de líder', 'Secuencia de dependencias', 'Desfase de trimestre', 'Candidatos a iniciar', 'Propuesta estancada', 'Propuesta incompleta'];
+    for (const email of [ADM, ED, RES, TODO]) for (const area of ['', 'V10A', 'V10B']) {
+      const ref: any[] = [];
+      for (const grupo of ['Riesgos', 'Roadmap']) {
+        const r: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { area, grupo } }));
+        expect(r.n, 'la referencia debe caber entera').toBeLessThan(200);
+        ref.push(...r.filas.filter((x: any) => nombres.includes(x.regla)).map(({ uid, ...x }: any) => x));
+      }
+      const r = (await como(email, c => hallazgosDeRoadmap(c, area)))!;
+      const orden = (a: any, b: any) => b.sev - a.sev;
+      expect([...r.filas].sort(orden), `roadmap ${email} ${area}`).toEqual([...ref].sort(orden));
+      expect(Object.values(r.porSev).reduce((a, x) => a + x, 0)).toBe(ref.length);
+      if (email === ADM && !area) expect([...new Set(ref.map((x: any) => x.regla))].sort()).toEqual([...nombres].sort());
+    }
+  }, 600_000);
+
   it('ficha: en SQL trae lo mismo que filtrar las listas completas', async () => {
     for (const email of [ADM, ED, RES, TODO]) for (const id of ['V10-1', 'V10-2', 'V10-3']) {
       const r: any = await como(email, c => listaFicha(c, { p_filtros: { ini: id } }));
@@ -535,6 +570,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       const t6 = Date.now(), p = (await como(ADM, c => hallazgosDeProyectos(c, '')))!, pms = Date.now() - t6;   // sin documentos de prueba: mide conteo y orden
       console.log(`volumen hallazgos de proyectos ${VOL}: ${pms} ms, ${JSON.stringify(p.porSev)}`);
       expect(pms).toBeLessThan(VOL > 100_000 ? 20_000 : 3000);
+      const t7 = Date.now(), q = (await como(ADM, c => hallazgosDeRoadmap(c, '')))!, qms = Date.now() - t7;
+      console.log(`volumen hallazgos de roadmap ${VOL}: ${qms} ms, ${JSON.stringify(q.porSev)}`);
+      expect(qms).toBeLessThan(VOL > 100_000 ? 40_000 : 8000);
       const t1 = Date.now(), k: any = await como(ADM, c => listaTablero(c, { p_filtros: {} })), tms = Date.now() - t1;
       console.log(`volumen tablero ${VOL}: ${tms} ms, total ${k.total}, tarjetas ${k.filas.length}`);
       expect(k.filas.length).toBeLessThanOrEqual(8 * 50);

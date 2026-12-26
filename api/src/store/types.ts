@@ -63,6 +63,7 @@ export interface Resumen {
   fc: string | null; sube: boolean; fin_plan: string | null; inicio: string; fin: string; presupuesto: number; gastado: number; moneda: string; texto: string;
   beneficio: number; cuenta_atraso: boolean; area: string; cap_ini: string | null; pun_base: number | null; prioritaria: boolean; atencion: string;
   base_pres: number; base_ini: string | null; base_fin: string | null; act: string | null; est_rev: string | null;
+  deps: string; desde: string | null; sin_sponsor: boolean; sin_bc: boolean;
 }
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
@@ -167,6 +168,7 @@ export interface Backend {
   tableroPagina?(c: ConsultaTablero): Promise<PaginaTablero | null>;
   inicio?(q: ConsultaInicio): Promise<Record<string, unknown> | null>;
   hallazgosPmo?(q: ConsultaHallazgosPmo): Promise<HallazgosPmo>;
+  hallazgosRoadmap?(q: ConsultaHallazgosRoadmap): Promise<{ porSev: Record<string, number>; filas: HallazgoRoadmap[] } | null>;
   hallazgosProyectos?(q: ConsultaHallazgosProyectos): Promise<{ porSev: Record<string, number>; filas: HallazgoProyecto[] } | null>;
   hallazgosRiesgos?(q: ConsultaHallazgosRiesgos): Promise<{ porSev: Record<string, number>; filas: HallazgoRiesgo[] }>;
   hojaRuta?(q: ConsultaHojaRuta): Promise<{ ids: string[]; total: number } | null>;
@@ -207,6 +209,16 @@ export interface ConsultaHallazgosProyectos { alcance: ConsultaHitos['alcance'];
 /** orden: 0 atrasado, 1 línea base, 2 sin actualización, 3 revisión de «Pausado» vencida (el orden de las reglas dentro de una iniciativa) */
 export interface HallazgoProyecto {
   ini: string; orden: number; sev: number; doc: string; fc: string | null; desv: number; avance: number; du: number; spi: number | null; cpi: number | null; dfin: number | null; hv: number; rc: number;
+}
+export interface ConsultaHallazgosRoadmap {
+  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; cap: number; dependencias: boolean; roadmap: boolean;
+  tolerancia: Tolerancia; amb: Tolerancia; rojo: Tolerancia; umbral: number; propios: { lider: string; u: number }[];
+}
+/** bloque: 0 dependencia crítica, 1 líder sobrecargado, 2 secuencia y desfase, 3 candidata, 4 propuesta, 5 pausar (el orden de las reglas de referencia).
+ *  sub: posición de la predecesora (999999 = desfase) o regla de la propuesta (0 estancada, 1 revisión vencida, 2 incompleta). */
+export interface HallazgoRoadmap {
+  bloque: number; clave: string; sub: number; sev: number; doc: string | null; dep: string | null; depTitulo: string | null; fc: string | null; finPlan: string | null; inicio: string | null;
+  rojo: boolean; atrasada: boolean; desv: number; rc: number; pt: number; nl: number; dias: number; inis: string[]; titulos: (string | null)[];
 }
 /** documentos tal como se guardaron (JSON), para redactar con las mismas reglas que el cálculo de referencia */
 export interface HallazgosPmo {

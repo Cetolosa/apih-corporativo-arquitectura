@@ -1,11 +1,12 @@
 /* Análisis del portafolio (docs/contrato-lectura.md): hasta 200 hallazgos, los más severos primero, con los conteos sobre todos.
  * Por ahora las reglas se evalúan recorriendo las listas; falta la versión indexada. */
-import { T, isObj, num, type Obj } from '../lib/j.js';
+import { T, isObj, num, vacio, type Obj } from '../lib/j.js';
 import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
 import { calculosBase, esperado, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
-import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida } from './hallazgos.js';
+import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida, reglaDependencia, reglaSobrecarga, reglaSecuencia, reglaDesfase, reglaCandidata, reglaEstancada, reglaEsperaVencida, reglaIncompleta, reglaPausar, faltaPropuesta } from './hallazgos.js';
+import { CFG_DEF } from '../domain/ctx.js';
 import { alcance, umbrales } from './listas.js';
 import { tolerancias } from './listaPortafolio.js';
 import { cmdLectura } from './tipos.js';
@@ -64,6 +65,38 @@ export async function hallazgosDeProyectos(ctx: Ctx, area: string): Promise<{ po
     } else if (x.orden === 1) filas.push(reglaLineaBase(x.ini, T(j, 'titulo'), x.spi, x.cpi, x.dfin));
     else if (x.orden === 2) filas.push(reglaSinActualizar(x.ini, j, x.du, await ctx.umbral(j, 'diasSinUpdate')));
     else filas.push(reglaPausaVencida(x.ini, j, fechaDe(j, 'estadoRev')!));
+  }
+  return { porSev: r.porSev, filas };
+}
+
+/** Dependencias críticas y reglas de roadmap, con lectura indexada. `null` si no está disponible. */
+export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
+  const leer = ctx.uow.backend.hallazgosRoadmap?.bind(ctx.uow.backend);
+  if (!leer) return null;
+  const cfg = await ctx.cfg(), reglas: Obj = isObj(cfg.reglas) ? cfg.reglas : {};
+  const dependencias = reglas.riesgos !== false, roadmap = reglas.roadmap !== false;
+  if ((await ctx.rol()) === null || (!dependencias && !roadmap)) return { porSev: {}, filas: [] };
+  const hoy = await ctx.hoy(), cap = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
+  const dias = async (k: 'propDiasAmb' | 'propDiasRojo') => {   // 0 = el valor de fábrica
+    const t = await tolerancias(ctx, k), v = (n: number) => n || CFG_DEF[k];
+    return { org: v(t.org), lideres: Object.fromEntries(Object.entries(t.lideres).map(([l, n]) => [l, v(n)])) };
+  };
+  const amb = await dias('propDiasAmb'), rojo = await dias('propDiasRojo');
+  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, cap, dependencias, roadmap, tolerancia: await tolerancias(ctx), amb, rojo });
+  if (!r) return null;
+  const ve = await ctx.veMontos(), filas: Obj[] = [];
+  for (const x of r.filas) {
+    const j = x.doc === null ? {} : JSON.parse(x.doc) as Obj, k = x.clave;
+    if (x.bloque === 0) {
+      const why = [x.rojo ? 'RAG Rojo' : '', x.atrasada ? `atrasada +${x.desv} d` : '', x.rc > 0 ? `${x.rc} riesgo(s) crítico(s)` : ''].filter(Boolean);
+      filas.push(reglaDependencia(k, j, x.dep!, x.depTitulo, why, x.fc));
+    } else if (x.bloque === 1) filas.push(reglaSobrecarga(k, x.inis, x.titulos, cap));
+    else if (x.bloque === 2) filas.push(x.sub === 999999 ? reglaDesfase(k, j, x.finPlan!, x.fc!)! : reglaSecuencia(k, j, x.inicio!, x.depTitulo, x.fc!));
+    else if (x.bloque === 3) filas.push(reglaCandidata(k, j, x.pt, x.nl, cap));
+    else if (x.bloque === 5) filas.push(reglaPausar(k, T(j, 'titulo')));
+    else if (x.sub === 0) filas.push(reglaEstancada(k, j, x.dias, await ctx.umbral(j, 'propDiasAmb') || CFG_DEF.propDiasAmb, await ctx.umbral(j, 'propDiasRojo') || CFG_DEF.propDiasRojo));
+    else if (x.sub === 1) filas.push(reglaEsperaVencida(k, j, fechaDe(j, 'estadoRev')!));
+    else filas.push(reglaIncompleta(k, j, faltaPropuesta(T(j, 'fase'), { sponsor: vacio(j, 'sponsor'), bc: vacio(j, 'bc'), costo: !ve || !(num(j, 'presupuesto') > 0), beneficio: !ve || !(num(j, 'beneficio') > 0) })));
   }
   return { porSev: r.porSev, filas };
 }
