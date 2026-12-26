@@ -63,7 +63,7 @@ export interface Resumen {
   fc: string | null; sube: boolean; fin_plan: string | null; inicio: string; fin: string; presupuesto: number; gastado: number; moneda: string; texto: string;
   beneficio: number; cuenta_atraso: boolean; area: string; cap_ini: string | null; pun_base: number | null; prioritaria: boolean; atencion: string;
   base_pres: number; base_ini: string | null; base_fin: string | null; act: string | null; est_rev: string | null;
-  deps: string; desde: string | null; sin_sponsor: boolean; sin_bc: boolean;
+  deps: string; fin_real: string | null; desde: string | null; sin_sponsor: boolean; sin_bc: boolean;
 }
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
@@ -193,7 +193,12 @@ export type { Obj };
 
 export interface ConsultaContadores { alcance: ConsultaHitos['alcance']; area: string; yo: string; hoy: string; umbral: number; propios: { lider: string; u: number }[] }
 export interface Contadores { propuestas: number; riesgos: number; hitos: number; compromisos: number; cambios: number; decisiones: number }
-export interface ConsultaInicio { alcance: ConsultaHitos['alcance']; area: string; hoy: string; veMontos: boolean; umbral: number; propios: { lider: string; u: number }[]; tolerancia: Tolerancia }
+export interface ConsultaInicio { alcance: ConsultaHitos['alcance']; area: string; hoy: string; veMontos: boolean; umbral: number; propios: { lider: string; u: number }[]; tolerancia: Tolerancia; resumen?: { hitosDias: number; cierreDias: number; proximosDias: number } }
+/** listas cortas del resumen ejecutivo; `doc` es el registro tal como se guardó (JSON) */
+export interface DatosResumen {
+  cerrados: { n: number; titulos: string[] }; hitos: { n: number; nombres: string[] }; proximos: { fecha: string; nombre: string; proyecto: string }[];
+  foco: { doc: string; desv: number; hv: number; rc: number }[]; riesgos: { desc: string; proyecto: string | null; expo: number }[]; decisiones: { n: number; docs: string[] };
+}
 export interface ConsultaCapacidad { alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; veMontos: boolean; topeProyectos: number }
 export interface DatosCapacidad {
   gente: { n: string; np: number; ns: number[] }[];

@@ -1,10 +1,13 @@
 /* Resumen ejecutivo (docs/contrato-lectura.md): las cifras y listas cortas con que la pantalla redacta el texto. La redacción queda en la pantalla. */
-import { T, isArr, isObj, type Obj } from '../lib/j.js';
+import { T, isArr, isObj, num, vacio, type Obj } from '../lib/j.js';
 import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
-import { calculosBase, resumen } from './calculos.js';
+import { calculosBase, esperado, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
 import { inicio } from './inicio.js';
+import { alcance, umbrales } from './listas.js';
+import { tolerancias } from './listaPortafolio.js';
+import type { DatosResumen } from '../store/types.js';
 import { cmdLectura } from './tipos.js';
 
 const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
@@ -12,15 +15,45 @@ const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
 const orden = <X>(lista: X[], clave: (x: X) => string | number | null, dir = 1): X[] =>
   [...lista].sort((a, b) => { const x = clave(a), y = clave(b); return Number(x == null) - Number(y == null) || (x! > y! ? dir : x! < y! ? -dir : 0); });
 
-export async function resumenEjecutivo(ctx: Ctx, a: Obj): Promise<Obj> {
+const VENTANAS = { hitosDias: 30, cierreDias: 45, proximosDias: 30 };
+
+/** Desde las tablas indexadas. `null` si el almacén no lo ofrece o faltan resúmenes. */
+async function indexado(ctx: Ctx, area: string, hoy: string): Promise<Obj | null> {
+  const leer = ctx.uow.backend.inicio?.bind(ctx.uow.backend);
+  if (!leer) return null;
+  const r = await leer({ ...(await alcance(ctx)), area, hoy, veMontos: await ctx.veMontos(), ...(await umbrales(ctx)), tolerancia: await tolerancias(ctx), resumen: VENTANAS }) as Obj | null;
+  if (!r) return null;
+  const k = r.kpis as Obj, m = r.montos as Obj, x = r.resumen as DatosResumen;
+  const t = (j: Obj, c: string): string => T(j, c) ?? '';
+  const foco: Obj[] = [];
+  for (const f of x.foco) {
+    const j = JSON.parse(f.doc) as Obj, dsu = vacio(j, 'actualizada') ? 999 : (fechaDe(j, 'actualizada') === null ? 0 : dia(hoy) - dia(fechaDe(j, 'actualizada')!));
+    const { why } = semaforo({ ds: f.desv, tol: await ctx.umbral(j, 'tolDesv'), hv: f.hv, rc: f.rc, atrasoAvance: esperado(j, hoy) - num(j, 'avance'), enFases: true, sinUpdate: dsu > (await ctx.umbral(j, 'diasSinUpdate')) * 2 });
+    foco.push({ titulo: t(j, 'titulo'), rag: t(j, 'rag'), avance: Number(j.avance) || 0, desv: f.desv, why });
+  }
+  return {
+    kpis: { activos: k.activos, ontrack: k.ontrack, atrasados: k.atrasados, riesgosCrit: k.riesgosCrit, pipe: k.pipe, propAprob: k.propAprob },
+    montos: { pres: m.pres, gas: m.gas, presPipe: m.presPipe, beneficio: m.beneficio },
+    cerrados: x.cerrados, hitos: x.hitos, foco,
+    riesgos: x.riesgos.map(q => ({ desc: q.desc, proyecto: q.proyecto ?? '—', expo: q.expo })),
+    decisiones: { n: x.decisiones.n, primeras: x.decisiones.docs.map(d => { const j = JSON.parse(d) as Obj; return { tipo: t(j, 'tipo'), titulo: t(j, 'titulo'), limite: T(j, 'limite') }; }) },
+    proximos: x.proximos,
+  };
+}
+
+export async function resumenEjecutivo(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   if ((await ctx.rol()) === null) return {};
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const area = s('area') === 'Todas' ? '' : s('area'), hoy = await ctx.hoy();
-  const base = await inicio(ctx, a);
+  if (!referencia && !s('persona')) {
+    const r = await indexado(ctx, area, hoy);
+    if (r) return r;
+  }
+  const base = await inicio(ctx, a, referencia);
   const g = await filtroGlobal(ctx, area, s('persona'));
   const calc = await calculosBase(ctx), ci = calc.ini as Record<string, Obj>, cr = calc.riesgos as Record<string, Obj>;
-  const V = (await resumen(ctx, calc)).ventanas as { hitosDias: number; cierreDias: number; proximosDias: number };
+  const V = VENTANAS;
   const t = (j: Obj, k: string): string => T(j, k) ?? '';
   const nombre = (ini: string): string => { const i = g.inis.get(ini); return i ? t(i.j, 'titulo') : '—'; };
   const L = [...g.inis].map(([id, i]) => ({ id, ...i })).filter(x => !x.prop && !g.sb(x.id) && g.enFiltro(x.id));
