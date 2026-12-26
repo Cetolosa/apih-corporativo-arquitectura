@@ -54,6 +54,58 @@ export function reglaPausaVencida(k: string, j: Obj, er: string): Obj {
   return hf('PMO', 'Proyecto atrasado', 1, k, [k], cat(T(j, 'titulo'), ': revisión de “Pausado” vencida (', fd(er), ')'),
     `Motivo: ${(T(j, 'estadoMotivo') ?? '') === '' ? '—' : T(j, 'estadoMotivo')}. Decidir si se reanuda o se cancela.`, [{ t: 'Abrir proyecto', a: 'fxsel', id: k }]);
 }
+export function reglaDependencia(k: string, j: Obj, dep: string, tituloDep: string | null, why: string[], fc: string | null): Obj {
+  return hf('Riesgos', 'Dependencias críticas', why.length > 1 ? 3 : 2, k, [k], cat(T(j, 'titulo'), ' depende de ', tituloDep, ' (', why.join(', '), ')'),
+    cat('Fin proyectado de la predecesora: ', fd(fc), '. Un retraso se propaga a ', T(j, 'titulo'), '.'),
+    [{ t: 'Registrar riesgo de dependencia', a: 'fxdeprisk', id: k, dep }]);
+}
+export function reglaSobrecarga(lider: string, inis: string[], titulos: (string | null)[], cap: number): Obj {
+  return hf('Roadmap', 'Sobrecarga de líder', 2, null, inis, `${lider} lidera ${inis.length} proyectos activos (capacidad ${cap})`,
+    titulos.filter(x => x !== null).join(' · '), [{ t: 'Priorizar cierres', a: 'go', v: 'portfolio' }]);
+}
+export function reglaSecuencia(k: string, j: Obj, ip: string, tituloDep: string | null, fe: string): Obj {
+  return hf('Roadmap', 'Secuencia de dependencias', 2, k, [k], cat(T(j, 'titulo'), ' inicia (', fd(ip), ') antes de que termine ', tituloDep, ' (', fd(fe), ')'),
+    'Conflicto de secuencia en el roadmap. Ajusta fechas o rompe la dependencia.', [{ t: 'Editar fechas', a: 'edit', t2: 'ini', id: k }]);
+}
+/** `null` si el fin proyectado no cae en un trimestre posterior al del plan */
+export function reglaDesfase(k: string, j: Obj, fp: string, fc: string): Obj | null {
+  const pq = trimestre(fp), fq = trimestre(fc), py = Number(fp.slice(0, 4)), fy = Number(fc.slice(0, 4));
+  if (fy * 4 + fq <= py * 4 + pq) return null;
+  return hf('Roadmap', 'Desfase de trimestre', 1, k, [k], cat(T(j, 'titulo'), ' se desplaza de Q', pq, ' ', py, ' a Q', fq, ' ', fy),
+    `Fin plan ${fd(fp)} → proyectado ${fd(fc)}. Comunica el cambio al comité.`,
+    [{ t: 'Crear decisión', a: 'mkdec', id: k, tp: 'Mantener', ti: cat('Reprogramar ', T(j, 'titulo'), ' a Q', fq, ' ', fy), rec: `Pronóstico ${fd(fc)} vs línea base ${fd(fp)}.` }]);
+}
+export function reglaCandidata(k: string, j: Obj, pt: number, nl: number, cap: number): Obj {
+  return hf('Roadmap', 'Candidatos a iniciar', 1, k, [k], cat('Propuesta candidata a iniciar: ', T(j, 'titulo'), ' (puntaje ', pt, ')'),
+    cat(T(j, 'lider'), nl < cap ? ` tiene capacidad disponible (${nl}/${cap}).` : ' está al límite de capacidad: considera reasignar.'),
+    [{ t: 'Proponer “Iniciar”', a: 'mkdec', id: k, tp: 'Iniciar', ti: cat('Iniciar ', T(j, 'titulo')), rec: `Puntaje de priorización ${pt}; ${nl < cap ? 'hay capacidad' : 'revisar capacidad'}.` }]);
+}
+const abrirPropuesta = (k: string) => [{ t: 'Abrir propuesta', a: 'fxsel', id: k }];
+export function reglaEstancada(k: string, j: Obj, dias: number, amb: number, roj: number): Obj {
+  return hf('Roadmap', 'Propuesta estancada', dias > roj ? 2 : 1, k, [k], cat(T(j, 'titulo'), ' lleva ', dias, ' d en la fase ', T(j, 'fase')),
+    cat('Umbral ', int(amb), ' d (rojo ', int(roj), ' d). Responsable: ', T(j, 'lider') ?? '', '. Avanzar, poner en espera o retirar.'), abrirPropuesta(k));
+}
+export function reglaEsperaVencida(k: string, j: Obj, er: string): Obj {
+  return hf('Roadmap', 'Propuesta estancada', 1, k, [k], cat(T(j, 'titulo'), ': revisión de “En espera” vencida (', fd(er), ')'),
+    `Motivo: ${(T(j, 'estadoMotivo') ?? '') === '' ? '—' : T(j, 'estadoMotivo')}. Decidir si se retoma, se rechaza o se retira.`, abrirPropuesta(k));
+}
+export function reglaIncompleta(k: string, j: Obj, falta: string[]): Obj {
+  return hf('Roadmap', 'Propuesta incompleta', 1, k, [k], cat(T(j, 'titulo'), ': falta ', falta.join(', ')), 'Completa los datos para poder avanzar a la siguiente fase.', abrirPropuesta(k));
+}
+/** datos que le faltan a una propuesta para avanzar */
+export function faltaPropuesta(fase: string | null, x: { sponsor: boolean; bc: boolean; costo: boolean; beneficio: boolean }): string[] {
+  const falta = x.sponsor ? ['sponsor'] : [];
+  if (en(fase, ['Caso de Negocio', 'Aprobación'])) {
+    if (x.bc) falta.push('business case');
+    if (x.costo) falta.push('costo estimado');
+    if (x.beneficio) falta.push('beneficio estimado');
+  }
+  return falta;
+}
+export function reglaPausar(k: string, titulo: string | null): Obj {
+  return hf('Roadmap', 'Sobrecarga de líder', 1, k, [k], cat('Considera pausar ', titulo, ' (prioridad baja, líder sobrecargado)'), 'Libera capacidad para proyectos de mayor prioridad.',
+    [{ t: 'Proponer “Pausar”', a: 'mkdec', id: k, tp: 'Pausar', ti: cat('Pausar ', titulo), rec: 'Prioridad baja y líder sobre su capacidad.' }]);
+}
 export function reglaHitoVencido(k: string, titulo: string | null, hv: Obj[], nhv: number, hoy: string): Obj {
   const mx = dia(hoy) - dia(fechaDe(hv[0], 'fecha')!);
   const lista = hv.slice(0, 3).map(h => cat('“', T(h, 'nombre'), '” (', fd(fechaDe(h, 'fecha')), ', hace ', dia(hoy) - dia(fechaDe(h, 'fecha')!), ' d)')).filter(x => x !== null);
@@ -172,16 +224,13 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
       if (c.ini?.[dep]?.atrasado === true) why.push(`atrasada +${c.ini[dep].desv ?? '0'} d`);
       const rc = riesgos.filter(q => T(q.j, 'ini') === dep && c.riesgos?.[q.id]?.critico === true).length;
       if (rc > 0) why.push(`${rc} riesgo(s) crítico(s)`);
-      if (why.length > 0) out.push(hf('Riesgos', 'Dependencias críticas', why.length > 1 ? 3 : 2, k, [k], cat(T(j, 'titulo'), ' depende de ', T(dj, 'titulo'), ' (', why.join(', '), ')'),
-        cat('Fin proyectado de la predecesora: ', fd(c.ini?.[dep]?.forecast ?? null), '. Un retraso se propaga a ', T(j, 'titulo'), '.'),
-        [{ t: 'Registrar riesgo de dependencia', a: 'fxdeprisk', id: k, dep }]));
+      if (why.length > 0) out.push(reglaDependencia(k, j, dep, T(dj, 'titulo'), why, c.ini?.[dep]?.forecast ?? null));
     }
   }
   // ===== Reglas de roadmap =====
   for (const l of Object.keys(carga).sort()) {
     const a = carga[l];
-    if (a.length > cap) out.push(hf('Roadmap', 'Sobrecarga de líder', 2, null, a, `${l} lidera ${a.length} proyectos activos (capacidad ${cap})`,
-      a.map(t => T(M[t], 'titulo')).filter(x => x !== null).join(' · '), [{ t: 'Priorizar cierres', a: 'go', v: 'portfolio' }]));
+    if (a.length > cap) out.push(reglaSobrecarga(l, a, a.map(t => T(M[t], 'titulo')), cap));
   }
   for (const k of ids) {
     const j = M[k]; if (j._prop || en(T(j, 'estado'), FIN)) continue;
@@ -194,18 +243,14 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
         if (en(T(dj, 'estado'), ['Finalizado', 'Cancelado', 'Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
         const fe = c.ini?.[dep]?.forecast ?? null, ip = fechaDe(j, 'inicioPlan');
         if (fe !== null && ip !== null && ip < fe && (T(dj, 'fase') !== null && T(dj, 'fase') !== 'Cierre') && T(j, 'estado') === 'En curso' && (T(j, 'fase') === 'Planificación' || ip > hoy))
-          out.push(hf('Roadmap', 'Secuencia de dependencias', 2, k, [k], cat(T(j, 'titulo'), ' inicia (', fd(ip), ') antes de que termine ', T(dj, 'titulo'), ' (', fd(fe), ')'),
-            'Conflicto de secuencia en el roadmap. Ajusta fechas o rompe la dependencia.', [{ t: 'Editar fechas', a: 'edit', t2: 'ini', id: k }]));
+          out.push(reglaSecuencia(k, j, ip, T(dj, 'titulo'), fe));
       }
     }
     if (en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición']) && !vacio(j, 'finPlan') && ci) {
       const fp = fechaDe(j, 'finPlan'), fc: string | null = ci.forecast ?? null;
       if (fp !== null && fc !== null) {
-        const pq = trimestre(fp), fq = trimestre(fc), py = Number(fp.slice(0, 4)), fy = Number(fc.slice(0, 4));
-        if (fy * 4 + fq > py * 4 + pq)
-          out.push(hf('Roadmap', 'Desfase de trimestre', 1, k, [k], cat(T(j, 'titulo'), ' se desplaza de Q', pq, ' ', py, ' a Q', fq, ' ', fy),
-            `Fin plan ${fd(fp)} → proyectado ${fd(fc)}. Comunica el cambio al comité.`,
-            [{ t: 'Crear decisión', a: 'mkdec', id: k, tp: 'Mantener', ti: cat('Reprogramar ', T(j, 'titulo'), ' a Q', fq, ' ', fy), rec: `Pronóstico ${fd(fc)} vs línea base ${fd(fp)}.` }]));
+        const h = reglaDesfase(k, j, fp, fc);
+        if (h) out.push(h);
       }
     }
   }
@@ -214,9 +259,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     .map(k => ({ k, pt: Math.round(Number(pun[k] ?? 0)) })).sort((a, b) => b.pt - a.pt || (a.k < b.k ? -1 : 1)).slice(0, 3);
   for (const cd of cands) {
     const j = M[cd.k], nl = (carga[T(j, 'lider') ?? '\u0000'] ?? []).length;
-    out.push(hf('Roadmap', 'Candidatos a iniciar', 1, cd.k, [cd.k], cat('Propuesta candidata a iniciar: ', T(j, 'titulo'), ' (puntaje ', cd.pt, ')'),
-      cat(T(j, 'lider'), nl < cap ? ` tiene capacidad disponible (${nl}/${cap}).` : ' está al límite de capacidad: considera reasignar.'),
-      [{ t: 'Proponer “Iniciar”', a: 'mkdec', id: cd.k, tp: 'Iniciar', ti: cat('Iniciar ', T(j, 'titulo')), rec: `Puntaje de priorización ${cd.pt}; ${nl < cap ? 'hay capacidad' : 'revisar capacidad'}.` }]));
+    out.push(reglaCandidata(cd.k, j, cd.pt, nl, cap));
   }
   for (const k of ids) {
     const j = M[k]; if (!j._prop || en(T(j, 'estado'), ['Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
@@ -224,30 +267,17 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     const dias = dia(hoy) - dia(f0);
     const ua = await ctx.umbral(j, 'propDiasAmb'), ur = await ctx.umbral(j, 'propDiasRojo');
     const amb = ua || CFG_DEF.propDiasAmb, roj = ur || CFG_DEF.propDiasRojo;
-    const x = [{ t: 'Abrir propuesta', a: 'fxsel', id: k }];
     semm[k] = { dias, nivel: dias > roj ? 'rojo' : dias > amb ? 'amb' : 'ok' };
-    if (T(j, 'estado') === 'Vigente' && dias > amb)
-      out.push(hf('Roadmap', 'Propuesta estancada', dias > roj ? 2 : 1, k, [k], cat(T(j, 'titulo'), ' lleva ', dias, ' d en la fase ', T(j, 'fase')),
-        cat('Umbral ', int(amb), ' d (rojo ', int(roj), ' d). Responsable: ', T(j, 'lider') ?? '', '. Avanzar, poner en espera o retirar.'), x));
+    if (T(j, 'estado') === 'Vigente' && dias > amb) out.push(reglaEstancada(k, j, dias, amb, roj));
     const er = fechaDe(j, 'estadoRev');
-    if (T(j, 'estado') === 'En espera' && !vacio(j, 'estadoRev') && er !== null && er < hoy)
-      out.push(hf('Roadmap', 'Propuesta estancada', 1, k, [k], cat(T(j, 'titulo'), ': revisión de “En espera” vencida (', fd(er), ')'),
-        `Motivo: ${(T(j, 'estadoMotivo') ?? '') === '' ? '—' : T(j, 'estadoMotivo')}. Decidir si se retoma, se rechaza o se retira.`, x));
-    const falta: string[] = [];
-    if (vacio(j, 'sponsor')) falta.push('sponsor');
-    if (en(T(j, 'fase'), ['Caso de Negocio', 'Aprobación'])) {
-      if (vacio(j, 'bc')) falta.push('business case');
-      if (!(num(j, 'presupuesto') > 0)) falta.push('costo estimado');
-      if (!(num(j, 'beneficio') > 0)) falta.push('beneficio estimado');
-    }
-    if (falta.length > 0 && T(j, 'estado') === 'Vigente')
-      out.push(hf('Roadmap', 'Propuesta incompleta', 1, k, [k], cat(T(j, 'titulo'), ': falta ', falta.join(', ')), 'Completa los datos para poder avanzar a la siguiente fase.', x));
+    if (T(j, 'estado') === 'En espera' && !vacio(j, 'estadoRev') && er !== null && er < hoy) out.push(reglaEsperaVencida(k, j, er));
+    const falta = faltaPropuesta(T(j, 'fase'), { sponsor: vacio(j, 'sponsor'), bc: vacio(j, 'bc'), costo: !(num(j, 'presupuesto') > 0), beneficio: !(num(j, 'beneficio') > 0) });
+    if (falta.length > 0 && T(j, 'estado') === 'Vigente') out.push(reglaIncompleta(k, j, falta));
   }
   for (const k of ids) {
     const j = M[k]; if (j._prop || en(T(j, 'estado'), FIN)) continue;
     if (T(j, 'prioridad') === 'Baja' && T(j, 'fase') === 'Planificación' && (carga[T(j, 'lider') ?? '\u0000'] ?? []).length > cap)
-      out.push(hf('Roadmap', 'Sobrecarga de líder', 1, k, [k], cat('Considera pausar ', T(j, 'titulo'), ' (prioridad baja, líder sobrecargado)'), 'Libera capacidad para proyectos de mayor prioridad.',
-        [{ t: 'Proponer “Pausar”', a: 'mkdec', id: k, tp: 'Pausar', ti: cat('Pausar ', T(j, 'titulo')), rec: 'Prioridad baja y líder sobre su capacidad.' }]));
+      out.push(reglaPausar(k, T(j, 'titulo')));
   }
   // cambios que quien llama puede resolver
   const per = await ctx.perfil();
