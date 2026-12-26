@@ -5,6 +5,7 @@ import { DataService } from './02-datos.js';
 import { Acts, Chg, F, Modal, UI, Views, btn, copyText, download, empty, go, kv, openForm, pageHead, refresh, render, selOpts, selectEntity, spark, toCSV, toast } from './03-interfaz.js';
 import { decForm, hitoForm, riskForm, toggleHito } from './03b-interfaz-excel-formularios.js';
 import { priorScore } from './04-flujos.js';
+import { porPagina } from './05c-vistas-seguimiento.js';
 import { pasosCocinaHTML, semOf, semSet } from './05b-vistas-portafolio-fases.js';
 import { notifUserCard } from './06-administracion.js';
 import { cut, rondaIds } from './06b-administracion-herramientas.js';
@@ -160,6 +161,8 @@ function motorAlertas() {
 const insightsFor = i => motorAlertas().filter(f => f.ini === i.id);
 
 /* ---------- Resumen ejecutivo automático ---------- */
+/* con lecturas por página se nombran hasta 10 */
+const nombrar = l => (porPagina() && l.length > 10 ? l.slice(0, 10).join(', ') + ` y ${l.length - 10} más` : l.join(', '));
 export function execSummary(tone) {
   const K = kpis(), L = scope(), live = L.filter(isLive), det = tone === 'det', V = CALC.resumen.ventanas;   /* ventanas de días y tramos: del servidor */
   const crit = live.filter(i => FASES_ACT.includes(i.fase)).sort(by(i => -critScore(i))).slice(0, det ? 4 : 3);
@@ -170,7 +173,7 @@ export function execSummary(tone) {
   const tone1 = tonoOnTrack(K.ontrackPct).txt;
   const S = [];
   S.push({ h: 'Titular', p: [`El portafolio de TI ${tone1}: ${K.activos} proyectos activos, ${pct(K.ontrackPct)} on track, ${K.atrasados} atrasado(s) y ${K.riesgosCrit} riesgo(s) crítico(s). Hay ${K.pipe} propuestas en el pipeline (${K.propAprob} listas para aprobación).`] });
-  S.push({ h: 'Logros recientes', p: [(cerr.length ? `Se completaron ${cerr.length} proyecto(s) en las últimas semanas: ${cerr.map(i => i.titulo).join(', ')}. ` : '') + (recent.length ? `Además se completaron ${recent.length} hitos en los últimos 30 días${det ? ' (' + recent.slice(0, 4).map(h => h.nombre).join('; ') + ')' : ''}.` : 'No se registran hitos completados en los últimos 30 días.')] });
+  S.push({ h: 'Logros recientes', p: [(cerr.length ? `Se completaron ${cerr.length} proyecto(s) en las últimas semanas: ${nombrar(cerr.map(i => i.titulo))}. ` : '') + (recent.length ? `Además se completaron ${recent.length} hitos en los últimos 30 días${det ? ' (' + recent.slice(0, 4).map(h => h.nombre).join('; ') + ')' : ''}.` : 'No se registran hitos completados en los últimos 30 días.')] });
   S.push({ h: 'Foco y alertas', p: crit.map(i => { const w = ragSugerido(i).why; return `${i.titulo} (${i.rag}, ${pct(i.avance)})${desv(i) ? `: desviación de ${desv(i)} d respecto a la línea base` : ''}${w.length ? ' — ' + w.join(', ') : ''}.`; }) });
   S.push({ h: 'Riesgos', p: [rc.length ? `Hay ${rc.length} riesgo(s) crítico(s): ${rc.slice(0, det ? 4 : 2).map(r => `“${r.desc}” (${nameOf(r.ini)}, exposición ${expo(r)})`).join('; ')}.` : 'No hay riesgos críticos abiertos.'] });
   S.push({ h: 'Finanzas', p: [`Presupuesto en cartera ${fmtTot(K.M.pres)}, con ${fmtTot(K.M.gas)} consumidos (${pctMon(K.M.gas, K.M.pres)}%). Las propuestas en pipeline estiman ${fmtTot(K.M.presPipe)} adicionales y el beneficio esperado total asciende a ${fmtTot(K.M.beneficio)} (cifras de beneficio y presupuesto marcadas como estimadas deben validarse).`] });
@@ -189,7 +192,7 @@ Acts.execcopy = () => copyText(execText(UI.exec.S));
 Acts.execpres = () => { F('pres', {}).useExec = true; go('presentaciones'); };
 /* acciones sugeridas por hallazgos */
 Acts.fx = d => {
-  const f = motorAlertas().find(x => x.uid === d.u); const a = f && f.fx[+d.k]; if (!a) return;
+  const srv = ENLACES.cifrasAnalisis(), f = ((srv && srv.d && srv.d.filas) || motorAlertas()).find(x => x.uid === d.u); const a = f && f.fx[+d.k]; if (!a) return;
   if (soloLectura() && !['go', 'fxrisk'].includes(a.a)) return toast(RO_MSG, 'err');
   const i = byId(a.id);
   switch (a.a) {
@@ -211,8 +214,11 @@ Acts.fx = d => {
 /* ---------- vista Análisis del portafolio ---------- */
 Views.analisis = {
   render() {
-    const f = F('analisis', { sev: 0, gr: '' }); const all = motorAlertas(); let rows = all; if (f.sev) rows = rows.filter(x => x.sev === f.sev); if (f.gr) rows = rows.filter(x => x.grupo === f.gr);
-    const cnt = g => all.filter(x => x.grupo === g).length;
+    const f = F('analisis', { sev: 0, gr: '' }); const srv = ENLACES.cifrasAnalisis();
+    if (srv && !(srv.d && srv.d.filas)) return pageHead('Análisis del portafolio', 'Reglas fijas sobre los datos del portafolio.', '') + (srv.error ? `<div class="strip" role="alert">${icon('warn', 16)}<span>No se pudo leer: ${esc(srv.error)}</span>${btn('Reintentar', 'cifrasotra', { d: { v: 'analisis' } })}</div>` : `<div class="strip" role="status">${icon('spark', 16)}<span>Evaluando las reglas…</span></div>`);
+    const all = srv ? [] : motorAlertas(); let rows = srv ? srv.d.filas : all; if (!srv && f.sev) rows = rows.filter(x => x.sev === f.sev); if (!srv && f.gr) rows = rows.filter(x => x.grupo === f.gr);
+    const cnt = g => (srv ? srv.d.porGrupo[g] || 0 : all.filter(x => x.grupo === g).length), cntSev = s => (srv ? srv.d.porSev[s] || 0 : all.filter(x => x.sev === s).length);
+    const total = srv ? srv.d.total : all.length, n = srv ? srv.d.n : rows.length;
     const nm = { pmo: 'PMO', riesgos: 'Riesgos', roadmap: 'Roadmap' };
     const card = id => { const a = GRUPOS_REGLAS[id], on = St.cfg.reglas[id], n = id === 'ejecutivo' ? null : cnt(nm[id]);
       return `<article class="agent ${on ? '' : 'off'}" style="--c:${a.c}" title="${esc(a.d + ' Revisa: ' + a.rules.join(', ') + '.')}"><div class="a-h"><span class="a-i">${icon(a.ic, 18)}</span><div><h3>${a.n}</h3><small>${on ? 'Activo' : 'Desactivado'}</small></div><label class="sw" title="Activar/desactivar"><input type="checkbox" ${on ? 'checked' : ''} data-chg="grptoggle" data-id="${id}" aria-label="Activar ${a.n}"><i></i></label></div>
@@ -221,8 +227,9 @@ Views.analisis = {
     const ex = { tone: UI.exec?.tone || 'con', S: execSummary(UI.exec?.tone || 'con'), ts: '' };
     return pageHead('Análisis del portafolio', 'Reglas fijas sobre los datos del portafolio. Los hallazgos se actualizan al cambiar los datos y sugieren acciones concretas.', '') + `
     <div class="agents">${['pmo', 'riesgos', 'roadmap', 'ejecutivo'].map(card).join('')}</div>
-    <div class="grid12" style="margin-top:14px"><section class="card c7"><header><h2>Hallazgos de las reglas</h2><small>${rows.length} de ${all.length}</small></header>
-      <div class="toolbar flat"><div class="chips">${[3, 2, 1].map(s => `<button class="chip ${f.sev === s ? 'on' : ''}" style="--c:${s === 3 ? '#D13438' : s === 2 ? '#F2A100' : '#0D446A'}" data-act="anaf" data-s="${s}"><i></i>${SEVT[s]} · ${all.filter(x => x.sev === s).length}</button>`).join('')}${['PMO', 'Riesgos', 'Roadmap'].map(a => `<button class="chip ${f.gr === a ? 'on' : ''}" style="--c:#605E5C" data-act="anagr" data-a="${a}"><i></i>${a} · ${cnt(a)}</button>`).join('')}</div></div>
+    <div class="grid12" style="margin-top:14px"><section class="card c7"><header><h2>Hallazgos de las reglas</h2><small>${n} de ${total}</small></header>
+      <div class="toolbar flat"><div class="chips">${[3, 2, 1].map(s => `<button class="chip ${f.sev === s ? 'on' : ''}" style="--c:${s === 3 ? '#D13438' : s === 2 ? '#F2A100' : '#0D446A'}" data-act="anaf" data-s="${s}"><i></i>${SEVT[s]} · ${cntSev(s)}</button>`).join('')}${['PMO', 'Riesgos', 'Roadmap'].map(a => `<button class="chip ${f.gr === a ? 'on' : ''}" style="--c:#605E5C" data-act="anagr" data-a="${a}"><i></i>${a} · ${cnt(a)}</button>`).join('')}</div></div>
+      ${n > rows.length ? `<p class="mut">Se muestran los ${rows.length} más severos de ${n}.</p>` : ''}
       <div class="finds">${rows.map(x => `<article class="find s-${x.sev}"><span class="sev s-${x.sev}"></span><div class="fb"><div class="f-m"><b>${esc(x.titulo)}</b></div><small class="mut">${x.grupo} · ${x.regla} · ${SEVT[x.sev]}</small><p>${esc(x.detalle)}</p><div class="f-a">${x.ini ? `<button class="btn sm" data-act="sel" data-t="ini" data-id="${x.ini}">Ver ficha</button>` : ''}${x.fx.map((a, k) => `<button class="btn sm pri edit-ok" data-act="fx" data-u="${x.uid}" data-k="${k}">${a.t}</button>`).join('')}</div></div></article>`).join('') || empty('Sin hallazgos: no se detectan desviaciones con las reglas actuales.', 'check')}</div></section>
       <section class="card c5"><header><h2>Resumen ejecutivo del portafolio</h2><small>Vista actual</small></header>
       <div class="toolbar flat"><div class="seg"><button class="${ex.tone === 'con' ? 'on' : ''}" data-act="anatone" data-t="con">Conciso</button><button class="${ex.tone === 'det' ? 'on' : ''}" data-act="anatone" data-t="det">Detallado</button></div><span style="margin-left:auto" class="chips">${btn('Copiar', 'execcopy', { ic: 'copy', cls: 'sm' })}${btn('A presentación', 'execpres', { ic: 'slides', cls: 'sm pri' })}</span></div>

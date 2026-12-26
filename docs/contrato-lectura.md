@@ -94,3 +94,7 @@ Una presentación admite hasta 200 iniciativas; sobre ese tope no se arma ni se 
 ## `apih_pantalla_hojaruta` (Hoja de ruta)
 
 `p_filtros {area, persona}` → `{ids, total}`: las prioritarias vigentes que la persona ve, ordenadas por nivel de atención, hasta 200. Azure SQL las toma del resumen (V026). El agregador de prioritarias usa `apih_lista_iniciativas`.
+
+## `apih_pantalla_analisis` (Análisis)
+
+`p_filtros {area, persona, sev, grupo}` → `{filas, n, total, porSev, porGrupo}`: hasta 200 hallazgos, los más severos primero; `total`, `porSev` y `porGrupo` cuentan todos los del filtro global, `n` los que además cumplen `sev` y `grupo`. Respeta las reglas desactivadas. Hoy recorre las listas.

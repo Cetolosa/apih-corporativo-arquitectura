@@ -127,6 +127,7 @@ const CIFRAS = {};
 function cifras(nombre) {
   const filtros = { area: St.cfg.areaGlobal, persona: respSel() || '' }, mismo = JSON.stringify(filtros);
   if (nombre === 'capacidad') filtros.abierta = F('cap', {}).open || '';   // los proyectos de la persona desplegada
+  if (nombre === 'analisis') { const a = F('analisis', { sev: 0, gr: '' }); filtros.sev = a.sev; filtros.grupo = a.gr; }
   const clave = JSON.stringify(filtros), v = version(); let p = CIFRAS[nombre];
   if (!p || p.clave !== clave || p.v !== v) {
     p = CIFRAS[nombre] = { nombre, clave, mismo, v, d: p && p.mismo === mismo ? p.d : null, error: '' };
@@ -139,6 +140,7 @@ function cifras(nombre) {
   }
   return p;
 }
+ENLACES.cifrasAnalisis = () => (porPagina() ? cifras('analisis') : null);
 ENLACES.cifrasHojaruta = () => (porPagina() ? cifras('hojaruta') : null);
 ENLACES.cifrasCapacidad = () => (porPagina() ? cifras('capacidad') : null);
 /* un ajuste guardado (umbrales, tolerancia, capacidad) cambia las cifras: se vuelven a pedir */
