@@ -247,6 +247,23 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     await p.waitForSelector('#main .cp-in', { timeout: 20000 });
     await p.evaluate(() => { const i = document.querySelector('#main .cp-in'); i.value = 9; i.dispatchEvent(new Event('change', { bubbles: true })); });
     r.capacidadAjuste = await p.waitForFunction(() => { const i = document.querySelector('#main .cp-in'); return !!i && i.value === '9'; }, null, { timeout: 5000 }).then(() => p.waitForTimeout(2500)).then(() => p.evaluate(async () => document.querySelector('#main .cp-in').value === '9' && (await DataService.svc.capacidad({})).gente.some(x => x.cap === 9)), () => false);
+    // Hoja de ruta: la lista del servidor es la misma que la del navegador, con niveles de atención y filtro
+    await p.evaluate(async () => {
+      const ids = St.ini.filter(x => x.tipo !== 'Propuesta').slice(0, 2).map(x => x.id).concat(St.ini.find(x => x.titulo === 'Candidata capacidad').id);
+      for (const [k, id] of ids.entries()) await cmdServidor('apih_hoja_ruta_guardar', { p_id: id, p_datos: { prioritaria: true, atencion: k === 1 ? 'Urgencia actual' : '' } });
+    });
+    r.hojaRutaPantalla = true;
+    for (const [area, persona] of [['Todas', ''], ['BISE', ''], ['Todas', 'Nadie']]) {
+      const pintar = async local => {
+        await enNavegador(local);
+        await p.evaluate(([a, q]) => { St.cfg.areaGlobal = a; FL.resp = q; ppInval(); go('proyectos'); go('hojaruta'); }, [area, persona]);
+        await p.waitForSelector('#main .hr-wrap, #main .empty', { timeout: 20000 });
+        await p.waitForTimeout(500);
+        return p.evaluate(() => [...document.querySelectorAll('#main .hr-item')].map(x => x.dataset.id).join(',') + '|' + (document.querySelector('#main .hr-t') || {}).innerHTML);
+      };
+      const local = await pintar(true), servidor = await pintar(false);
+      if (local !== servidor || (persona === '' && area === 'Todas' && !local.split('|')[0].includes(','))) { r.hojaRutaPantalla = false; errs.push('hoja de ruta ' + area + '/' + persona + ' ' + local.slice(0, 200) + ' ≠ ' + servidor.slice(0, 200)); }
+    }
     // al guardar, las cifras y el contador del menú se vuelven a pedir
     await p.evaluate(() => { St.cfg.areaGlobal = 'Todas'; FL.resp = ''; ppInval(); go('dashboard'); });
     await p.waitForSelector('#main .kpis', { timeout: 20000 });

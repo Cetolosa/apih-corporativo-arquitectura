@@ -61,7 +61,7 @@ export interface Resumen {
   lista: string; titulo_orden: string; lider: string; tini: string; fase: string; estado: string; rag: string; prioridad: string; fase_n: number; estado_n: number; rag_n: number; prio_n: number;
   es_prop: boolean; hecho: boolean; avance: number; afase: number; listos: number; total_hitos: number; hitos_r: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null;
   fc: string | null; sube: boolean; fin_plan: string | null; inicio: string; fin: string; presupuesto: number; gastado: number; moneda: string; texto: string;
-  beneficio: number; cuenta_atraso: boolean; area: string; cap_ini: string | null; pun_base: number | null;
+  beneficio: number; cuenta_atraso: boolean; area: string; cap_ini: string | null; pun_base: number | null; prioritaria: boolean; atencion: string;
 }
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
@@ -165,6 +165,7 @@ export interface Backend {
   calendarioPagina?(c: ConsultaCalendario): Promise<PaginaCalendario | null>;
   tableroPagina?(c: ConsultaTablero): Promise<PaginaTablero | null>;
   inicio?(q: ConsultaInicio): Promise<Record<string, unknown> | null>;
+  hojaRuta?(q: ConsultaHojaRuta): Promise<{ ids: string[]; total: number } | null>;
   capacidad?(q: ConsultaCapacidad): Promise<DatosCapacidad | null>;
   contadores?(q: ConsultaContadores): Promise<Contadores>;
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
@@ -193,3 +194,4 @@ export interface DatosCapacidad {
   proyectos: { id: string; s: string; e: string | null; titulo: string; fase: string; rag: string }[];
   candidatas: { id: string; titulo: string; fase: string; lider: string; puntaje: number }[];
 }
+export interface ConsultaHojaRuta { alcance: ConsultaHitos['alcance']; area: string; atenciones: string[]; tope: number }

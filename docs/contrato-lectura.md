@@ -90,3 +90,7 @@ Una presentación admite hasta 200 iniciativas; sobre ese tope no se arma ni se 
 ## `apih_pantalla_capacidad` (Capacidad)
 
 `p_filtros {area, persona, abierta}` → `{meses, gente, candidatas}`: la carga por líder de `apih_calculos.capacidad` con la cantidad de proyectos (`np`); la lista `ps` (título, fase, RAG; hasta 200) solo de la persona `abierta`. Solo quienes tienen alguno dentro del filtro, y hasta 4 propuestas candidatas por puntaje. Azure SQL lo agrega desde el resumen (V025); el filtro por persona usa el cálculo sobre las listas.
+
+## `apih_pantalla_hojaruta` (Hoja de ruta)
+
+`p_filtros {area, persona}` → `{ids, total}`: las prioritarias vigentes que la persona ve, ordenadas por nivel de atención, hasta 200. Azure SQL las toma del resumen (V026). El agregador de prioritarias usa `apih_lista_iniciativas`.

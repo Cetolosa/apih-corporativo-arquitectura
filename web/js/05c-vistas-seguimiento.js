@@ -139,6 +139,7 @@ function cifras(nombre) {
   }
   return p;
 }
+ENLACES.cifrasHojaruta = () => (porPagina() ? cifras('hojaruta') : null);
 ENLACES.cifrasCapacidad = () => (porPagina() ? cifras('capacidad') : null);
 /* un ajuste guardado (umbrales, tolerancia, capacidad) cambia las cifras: se vuelven a pedir */
 ENLACES.ajustesGuardados = () => { if (!porPagina()) return; VERSION.delete(St); render(); };

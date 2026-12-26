@@ -44,6 +44,7 @@ export async function resumenDe(ctx: Ctx, lista: string, j: Obj, id: string): Pr
     prox_id: prox ? String(prox.id ?? '') : null, prox_nombre: prox ? String(prox.nombre ?? '').slice(0, 400) : null, prox_fecha: prox ? String(prox.fecha).slice(0, 40) : null,
     fc: fecha(fc), sube: estado !== 'Finalizado' && !hecho && estado !== 'Stand By' && enFases && num(j, 'avance') < 100, fin_plan: fecha(finPlan),
     inicio: t('inicioPlan').slice(0, 40), fin: t('finPlan').slice(0, 40), presupuesto: num(j, 'presupuesto'), gastado: num(j, 'gastado'),
+    prioritaria: j.prioritaria === true, atencion: t('atencion').slice(0, 200),
     cap_ini: fecha(fechaDe(j, 'inicioPlan') ?? fechaDe(j, 'inicioReal') ?? fechaDe(j, 'creada')),
     pun_base: puntajeBase(j),
     beneficio: num(j, 'beneficio'), area: t('area').slice(0, 400), cuenta_atraso: !hecho && estado !== 'Stand By' && enFases,

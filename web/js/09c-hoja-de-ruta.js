@@ -1,8 +1,10 @@
 /* 09c-hoja-de-ruta — pantalla «Hoja de ruta iniciativas prioritarias»: marca, texto generado, texto que va a la lámina y vista de la lámina.
    Todo se guarda con apih_hoja_ruta_guardar: el servidor autoriza, valida y decide qué texto se conserva al volver a generar. */
+import { ENLACES } from './00-registro.js';
 import { $, St, byId, clone, diffD, esProp, esc, fmtD, hitosDe, hoy, icon, inArea, isLive, riesgoAbierto, riesgosDe, scopeAll } from './01-nucleo.js';
 import { HR_COLS, HR_ETAPAS, atencionDe, atenciones, hrLista, hrMesTx, hrVigente, rutaDe } from './02b-hoja-ruta-datos.js';
 import { Acts, Chg, F, Modal, UI, Views, btn, copyText, pageHead, render, selOpts, toast } from './03-interfaz.js';
+import { DataService } from './02-datos.js';
 import { downloadBlob } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor } from './04-flujos.js';
 import { esAdministra, puedeEditarIni, soloLectura } from './07b-gobierno-analisis-capacidad.js';
@@ -82,6 +84,15 @@ Acts.hrbardel = d => { const i = byId(d.id); if (!i) return; tramos(i).splice(+d
 Acts.hrguardar = async d => { const x = borrador(d.id); if (!Object.keys(x).length) return toast('No hay cambios que guardar'); if (await guardar(d.id, { final: x }, 'Texto de la lámina guardado') !== null) { delete F('hr', {}).d[d.id]; render(); } };
 Acts.hrusar = async d => { const i = byId(d.id); if (!i) return; const ks = d.k ? [d.k] : Object.keys(rutaDe(i).gen); if (!ks.length) return toast('Todavía no hay texto generado'); if (await guardar(d.id, { usar: ks }, 'Se volvió al texto generado') !== null) { const x = borrador(d.id); ks.forEach(k => delete x[k]); render(); } };
 Acts.hrsel = d => { F('hr', { sel: '', d: {} }).sel = d.id; render(); };
+/* sin la cartera en el navegador se agrega escribiendo: el servidor sugiere */
+Chg.hrbuscar = async el => {
+  const t = el.value.trim(), dl = $('#dl-hradd'); if (!t || !dl) return;
+  const op = [...dl.options].find(o => o.value === t);
+  if (op && op.dataset.id) { el.value = ''; return Chg.hradd({ value: op.dataset.id }); }
+  const r = await DataService.svc.buscarIni({ area: St.cfg.areaGlobal, q: t });
+  if (el.value.trim() !== t || !dl.isConnected) return;
+  dl.replaceChildren(...r.filas.map(x => { const o = document.createElement('option'); o.value = x.id + ' · ' + (x.titulo || ''); o.dataset.id = x.id; return o; }));
+};
 Chg.hradd = el => { if (el.value) { F('hr', { sel: '', d: {} }).sel = el.value; guardar(el.value, { prioritaria: true }, 'Marcada como prioritaria'); } };
 
 /* ---------- lámina ---------- */
@@ -107,12 +118,15 @@ function detalle(i) {
 }
 Views.hojaruta = {
   render() {
-    const L = hrLista().filter(inArea), f = F('hr', { sel: '', d: {} }), sel = L.find(i => i.id === f.sel) || L[0];
-    const otras = marca() ? scopeAll().filter(i => !i.prioritaria && isLive(i) && hrVigente(i)) : [];
-    const agregar = marca() ? `<select class="hr-add" data-chg="hradd" aria-label="Agregar iniciativa">${selOpts([{ v: '', t: '+ Agregar iniciativa…' }, ...otras.map(i => ({ v: i.id, t: i.titulo }))], '')}</select>` : '';
-    return pageHead('Hoja de ruta iniciativas prioritarias', 'Foco, estatus y línea de tiempo de cada prioridad.') +
+    const srv = (0, ENLACES.cifrasHojaruta)(), titulo = () => pageHead('Hoja de ruta iniciativas prioritarias', 'Foco, estatus y línea de tiempo de cada prioridad.');
+    if (srv && !(srv.d && srv.d.ids)) return titulo() + (srv.error ? `<div class="strip" role="alert">${icon('warn', 16)}<span>No se pudo leer: ${esc(srv.error)}</span>${btn('Reintentar', 'cifrasotra', { d: { v: 'hojaruta' } })}</div>` : `<div class="strip" role="status">${icon('spark', 16)}<span>Leyendo las prioritarias…</span></div>`);
+    const L = srv ? srv.d.ids.map(byId).filter(Boolean) : hrLista().filter(inArea), f = F('hr', { sel: '', d: {} }), sel = L.find(i => i.id === f.sel) || L[0];
+    const otras = marca() && !srv ? scopeAll().filter(i => !i.prioritaria && isLive(i) && hrVigente(i)) : [];
+    const mas = srv && srv.d.total > srv.d.ids.length ? `<p class="mut">Se muestran ${srv.d.ids.length} de ${srv.d.total} prioritarias.</p>` : '';
+    const agregar = !marca() ? '' : srv ? `<input type="search" class="hr-add" list="dl-hradd" data-key="hradd" data-chg="hrbuscar" placeholder="+ Agregar iniciativa: escribe para buscar" aria-label="Agregar iniciativa" autocomplete="off"><datalist id="dl-hradd"></datalist>` : `<select class="hr-add" data-chg="hradd" aria-label="Agregar iniciativa">${selOpts([{ v: '', t: '+ Agregar iniciativa…' }, ...otras.map(i => ({ v: i.id, t: i.titulo }))], '')}</select>`;
+    return titulo() +
       (L.length ? `<div class="chips hr-acc">${btn('Copiar instrucciones (todas)', 'hrcopiar', { ic: 'copy' })}${soloLectura() ? '' : btn('Pegar resultado', 'hrpegar', { ic: 'up' })}${btn('Ver lámina', 'hrlamina', { ic: 'slides' })}</div>` : '') +
-      (L.length ? `<div class="hr-wrap"><section class="card hr-lista">${L.map(i => { const [t, c] = estado(i), at = atencionDe(i); return `<button class="hr-item ${i.id === sel.id ? 'on' : ''}" data-act="hrsel" data-id="${esc(i.id)}"><i style="background:${at ? esc(at.c) : 'transparent'}"></i><span><b>${esc(i.titulo)}</b><small>${esc(at ? at.n : 'Sin nivel')}</small></span><em class="pill" style="--c:${c}">${t}</em></button>`; }).join('')}${agregar}</section>${detalle(sel)}</div>`
+      (L.length ? `<div class="hr-wrap"><section class="card hr-lista">${L.map(i => { const [t, c] = estado(i), at = atencionDe(i); return `<button class="hr-item ${i.id === sel.id ? 'on' : ''}" data-act="hrsel" data-id="${esc(i.id)}"><i style="background:${at ? esc(at.c) : 'transparent'}"></i><span><b>${esc(i.titulo)}</b><small>${esc(at ? at.n : 'Sin nivel')}</small></span><em class="pill" style="--c:${c}">${t}</em></button>`; }).join('')}${mas}${agregar}</section>${detalle(sel)}</div>`
         : `<div class="empty">${icon('flag', 28)}<p>Aún no hay iniciativas prioritarias.${marca() ? ' Agrega la primera.' : ' Las marca el rol Administra.'}</p>${agregar}</div>`);
   }
 };
