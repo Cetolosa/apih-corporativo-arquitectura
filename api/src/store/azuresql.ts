@@ -712,13 +712,13 @@ export class AzureSqlBackend implements Backend {
         CONVERT(char(10), b.fin_plan, 23) AS finPlan, b.ip AS inicio, CAST(CASE WHEN p.rag = N'Rojo' THEN 1 ELSE 0 END AS bit) AS rojo,
         CAST(CASE WHEN p.cuenta_atraso = 1 AND p.fc > p.fin_plan AND DATEDIFF(day, p.fin_plan, p.fc) > ${propio('@tol', '@org', 'p.lider')} THEN 1 ELSE 0 END AS bit) AS atrasada,
         CASE WHEN p.fc > p.fin_plan THEN DATEDIFF(day, p.fin_plan, p.fc) ELSE 0 END AS desv,
-        ISNULL(cg.n, 0) AS nl, ISNULL(DATEDIFF(day, b.desde, @hoy), 0) AS dias
+        ISNULL(CASE WHEN t.bloque = 1 THEN (SELECT z.n FROM #carga z WHERE z.lider = t.clave) ELSE cg.n END, 0) AS nl, ISNULL(DATEDIFF(day, b.desde, @hoy), 0) AS dias
       FROM #t t LEFT JOIN #b b ON t.bloque <> 1 AND b.id = t.clave LEFT JOIN #b p ON p.id = t.dep LEFT JOIN apih.iniciativas y ON y.id = t.dep
         LEFT JOIN #carga cg ON cg.lider = b.lider
         LEFT JOIN apih.registros g ON g.lista = b.lista COLLATE DATABASE_DEFAULT AND g.id = b.id COLLATE DATABASE_DEFAULT
       ORDER BY t.bloque, t.pt DESC, t.clave, t.sub OPTION (RECOMPILE);
-      SELECT b.lider, b.id, y.titulo FROM #t t JOIN #b b ON t.bloque = 1 AND b.lider = t.clave JOIN apih.iniciativas y ON y.id = b.id
-        WHERE ${activa} AND b.fase IN ${tres} ORDER BY b.lider, b.id OPTION (RECOMPILE);`)).recordsets as any[];
+      SELECT z.lider, z.id, z.titulo FROM (SELECT b.lider, b.id, y.titulo, ROW_NUMBER() OVER (PARTITION BY b.lider ORDER BY b.id) AS k FROM #t t JOIN #b b ON t.bloque = 1 AND b.lider = t.clave JOIN apih.iniciativas y ON y.id = b.id
+        WHERE ${activa} AND b.fase IN ${tres}) z WHERE z.k <= 10 ORDER BY z.lider, z.id OPTION (RECOMPILE);`)).recordsets as any[];
     const porSev: Record<string, number> = {}, porSevDep: Record<string, number> = {};
     for (const x of rs[0]) { porSev[String(x.sev)] = (porSev[String(x.sev)] ?? 0) + Number(x.n); if (x.dependencia) porSevDep[String(x.sev)] = Number(x.n); }
     const lideres = new Map<string, { inis: string[]; titulos: (string | null)[] }>();

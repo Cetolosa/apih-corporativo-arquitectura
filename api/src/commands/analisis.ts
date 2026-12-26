@@ -5,7 +5,7 @@ import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
 import { calculosBase, esperado, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
-import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida, reglaDependencia, reglaSobrecarga, reglaSecuencia, reglaDesfase, reglaCandidata, reglaEstancada, reglaEsperaVencida, reglaIncompleta, reglaPausar, faltaPropuesta } from './hallazgos.js';
+import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida, reglaDependencia, reglaSobrecarga, reglaSecuencia, reglaDesfase, reglaCandidata, reglaEstancada, reglaEsperaVencida, reglaIncompleta, reglaPausar, faltaPropuesta, NOMBRADOS } from './hallazgos.js';
 import { CFG_DEF } from '../domain/ctx.js';
 import { alcance, umbrales } from './listas.js';
 import { tolerancias } from './listaPortafolio.js';
@@ -90,7 +90,7 @@ export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porS
     if (x.bloque === 0) {
       const why = [x.rojo ? 'RAG Rojo' : '', x.atrasada ? `atrasada +${x.desv} d` : '', x.rc > 0 ? `${x.rc} riesgo(s) crítico(s)` : ''].filter(Boolean);
       filas.push(reglaDependencia(k, j, x.dep!, x.depTitulo, why, x.fc));
-    } else if (x.bloque === 1) filas.push(reglaSobrecarga(k, x.inis, x.titulos, cap));
+    } else if (x.bloque === 1) filas.push(reglaSobrecarga(k, x.inis, x.titulos, cap, x.nl));
     else if (x.bloque === 2) filas.push(x.sub === 999999 ? reglaDesfase(k, j, x.finPlan!, x.fc!)! : reglaSecuencia(k, j, x.inicio!, x.depTitulo, x.fc!));
     else if (x.bloque === 3) filas.push(reglaCandidata(k, j, x.pt, x.nl, cap));
     else if (x.bloque === 5) filas.push(reglaPausar(k, T(j, 'titulo')));
@@ -141,7 +141,8 @@ export async function pantallaAnalisis(ctx: Ctx, a: Obj, referencia = false): Pr
   const porSev: Obj = {}, porGrupo: Obj = {};
   for (const x of todos) { porSev[x.sev as number] = ((porSev[x.sev as number] as number) ?? 0) + 1; porGrupo[x.grupo as string] = ((porGrupo[x.grupo as string] as number) ?? 0) + 1; }
   const elegidos = todos.filter(x => (!sev || x.sev === sev) && (!grupo || x.grupo === grupo));
-  return { filas: elegidos.slice(0, TOPE_HALLAZGOS), n: elegidos.length, total: todos.length, porSev, porGrupo };
+  // para el filtro ya se usaron todas sus iniciativas; a la pantalla van las nombradas
+  return { filas: elegidos.slice(0, TOPE_HALLAZGOS).map(x => (x.regla === 'Sobrecarga de líder' ? { ...x, inis: (x.inis as string[]).slice(0, NOMBRADOS) } : x)), n: elegidos.length, total: todos.length, porSev, porGrupo };
 }
 
 export const analisis = {

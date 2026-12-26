@@ -59,9 +59,11 @@ export function reglaDependencia(k: string, j: Obj, dep: string, tituloDep: stri
     cat('Fin proyectado de la predecesora: ', fd(fc), '. Un retraso se propaga a ', T(j, 'titulo'), '.'),
     [{ t: 'Registrar riesgo de dependencia', a: 'fxdeprisk', id: k, dep }]);
 }
-export function reglaSobrecarga(lider: string, inis: string[], titulos: (string | null)[], cap: number): Obj {
-  return hf('Roadmap', 'Sobrecarga de líder', 2, null, inis, `${lider} lidera ${inis.length} proyectos activos (capacidad ${cap})`,
-    titulos.filter(x => x !== null).join(' · '), [{ t: 'Priorizar cierres', a: 'go', v: 'portfolio' }]);
+/** el detalle nombra hasta 10 proyectos; `total` cuenta todos */
+export const NOMBRADOS = 10;
+export function reglaSobrecarga(lider: string, inis: string[], titulos: (string | null)[], cap: number, total = inis.length): Obj {
+  return hf('Roadmap', 'Sobrecarga de líder', 2, null, inis, `${lider} lidera ${total} proyectos activos (capacidad ${cap})`,
+    titulos.filter(x => x !== null).slice(0, NOMBRADOS).join(' · ') + (total > NOMBRADOS ? ` · y ${total - NOMBRADOS} más` : ''), [{ t: 'Priorizar cierres', a: 'go', v: 'portfolio' }]);
 }
 export function reglaSecuencia(k: string, j: Obj, ip: string, tituloDep: string | null, fe: string): Obj {
   return hf('Roadmap', 'Secuencia de dependencias', 2, k, [k], cat(T(j, 'titulo'), ' inicia (', fd(ip), ') antes de que termine ', tituloDep, ' (', fd(fe), ')'),
