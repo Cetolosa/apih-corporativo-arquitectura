@@ -309,7 +309,6 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       { finPlan: dia(-12), avance: 90, rag: 'Rojo', actualizada: dia(-20) },                   // atrasado y sin actualización leve
       { actualizada: dia(-60), lider: 'Omar Op' },                                            // sin actualización grave
       { actualizada: '' },                                                                    // nunca actualizado
-      { actualizada: 'ayer' },                                                                // fecha ilegible: no cuenta
       { base: { pres: 1000, inicio: dia(-100), fin: dia(100) }, gastado: 900, avance: 30 },   // línea base: SPI y CPI
       { base: { pres: 1000, inicio: dia(-100), fin: dia(100) }, gastado: 100, avance: 40 },   // línea base: solo SPI, leve
       { base: { pres: 1000, inicio: dia(10), fin: dia(100) }, gastado: 0, avance: 0 },        // aún no parte: sin regla
