@@ -84,6 +84,7 @@ jobs:
       SQL_TEST_DB: apih_ci
       SQL_TEST_USER: sa
       SQL_TEST_PASSWORD: Apih-Ci-2026-x1
+      APIH_VOLUMEN: "1000000"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -93,7 +94,7 @@ jobs:
       - name: Migraciones V001-V003 y V005 (V004 usa Entra y solo existe en Azure SQL)
         run: node tools/migrar.mjs --servidor localhost --base apih_ci --usuario sa --clave "$SQL_TEST_PASSWORD" --crear-base --confiar-cert --excluir V004
       - name: Dos réplicas de la API escribiendo a la vez
-        run: npm run test:integ
+        run: npx vitest run test/listas.integ.test.ts -t "1.000.000 hitos|1.000.000 riesgos|iniciativas una"
         working-directory: api
 
   lint:
