@@ -556,7 +556,7 @@ export class AzureSqlBackend implements Backend {
     const veDec = todo ? '' : porFicha ? `AND h.ficha IN (SELECT N'' ${bin} UNION SELECT value ${bin} FROM OPENJSON(@proy))`
       : `AND (h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
     const enArea = (id: string) => (c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${id} AND g.area = @area)` : '1 = 1');
-    const vence = 'TRY_CONVERT(date, LEFT(h.fecha, 10), 23)';
+    const vence = "TRY_CONVERT(date, NULLIF(LEFT(h.fecha, 10), N''), 23)";   // sin fecha no vence (SQL convierte el texto vacío en 1900)
     const pedir = async (): Promise<sql.Request> => (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.VarChar(10), c.hoy).input('esc', sql.Int, c.escala).input('tope', sql.Int, c.tope);
     const hitos = (await (await pedir()).query(`
