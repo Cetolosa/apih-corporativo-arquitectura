@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, DatosCapacidad, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -547,6 +547,35 @@ export class AzureSqlBackend implements Backend {
       WHERE r.prioritaria = 1 AND r.estado NOT IN (N'Stand By', N'Cancelado', N'Rechazada', N'Aprobada') AND ${enArea}
       ORDER BY ISNULL(o.k, 99), r.id OPTION (RECOMPILE);`)).recordset;
     return { ids: filas.map(x => x.id as string), total: Number(filas[0]?.total ?? 0) };
+  }
+  /** Riesgos que disparan una regla de Análisis: cuántos hallazgos hay por severidad y los primeros `tope` de cada una, por id */
+  async hallazgosRiesgos(c: ConsultaHallazgosRiesgos): Promise<{ porSev: Record<string, number>; filas: HallazgoRiesgo[] }> {
+    const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos, todo = c.alcance.todo;
+    const veRiesgo = todo ? '' : porFicha ? `AND h.ficha IN (SELECT N'' ${bin} UNION SELECT value ${bin} FROM OPENJSON(@proy))`
+      : `AND (h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
+    const veIni = todo ? '1 = 1' : porFicha ? `(y.con_ficha = 0 OR y.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
+      : `(y.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = y.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    const enArea = c.area ? 'AND (i.id IS NULL OR EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area))' : '';
+    const pedir = async (): Promise<sql.Request> => (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .input('area', sql.NVarChar(200), c.area).input('org', sql.Int, c.umbral).input('tope', sql.Int, c.tope);
+    const um: { ini: string; u: number }[] = c.propios.length ? (await (await this.req()).input('l', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
+      .query(`SELECT i.id AS ini, o.u FROM apih.iniciativas i JOIN OPENJSON(@l) WITH (lider nvarchar(200), u int) o ON LOWER(TRIM(i.lider)) ${bin} = o.lider ${bin}`)).recordset : [];
+    const u = um.length ? 'CASE WHEN i.id IS NULL THEN @org ELSE ISNULL(o.u, @org) END' : '@org';
+    const desde = `FROM apih.riesgos h
+      LEFT JOIN (SELECT y.id, y.estado FROM apih.iniciativas y WHERE ${veIni}) i ON i.id = h.ini
+      ${um.length ? `LEFT JOIN OPENJSON(@um) WITH (ini nvarchar(100), u int) o ON o.ini ${bin} = h.ini` : ''}
+      WHERE h.cerrado = 0 ${veRiesgo} AND (i.id IS NULL OR i.estado NOT IN (N'Finalizado', N'Cancelado', N'Aprobada', N'Rechazada', N'Retirada', N'Stand By')) ${enArea}`;
+    const critico = `h.prob * h.imp >= ${u}`, alto = `(${critico} OR h.imp >= 4 OR h.prob >= 4)`, sinMit = `(h.prob * h.imp >= 10 AND h.mit = N'')`;
+    const cols = `h.id, h.ini, h.descripcion AS [desc], h.mit, h.estado, h.dueno, h.prob, h.imp, CAST(CASE WHEN i.id IS NULL THEN 0 ELSE 1 END AS bit) AS enM, ${u} AS u`;
+    const q = async (s: string): Promise<any[]> => (await (await pedir()).input('um', sql.NVarChar(sql.MAX), JSON.stringify(um)).query(s)).recordset;
+    const [n] = await q(`SELECT COUNT_BIG(CASE WHEN ${critico} THEN 1 END) AS criticos, COUNT_BIG(CASE WHEN NOT (${critico}) AND ${alto} THEN 1 END) AS altos, COUNT_BIG(CASE WHEN ${sinMit} THEN 1 END) AS sin_mit ${desde} OPTION (RECOMPILE)`);
+    const tres = await q(`SELECT TOP (@tope) ${cols} ${desde} AND ${critico} ORDER BY h.id OPTION (RECOMPILE)`);
+    const dos = await q(`SELECT TOP (@tope) ${cols} ${desde} AND ((NOT (${critico}) AND ${alto}) OR ${sinMit}) ORDER BY h.id OPTION (RECOMPILE)`);
+    const filas = new Map<string, HallazgoRiesgo>([...tres, ...dos].map(x => [x.id as string, x as HallazgoRiesgo]));
+    const porSev: Record<string, number> = {};
+    if (Number(n.criticos)) porSev['3'] = Number(n.criticos);
+    if (Number(n.altos) + Number(n.sin_mit)) porSev['2'] = Number(n.altos) + Number(n.sin_mit);
+    return { porSev, filas: [...filas.values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)) };
   }
   async hitosPagina(c: ConsultaHitos): Promise<PaginaHitos> {
     const hasta7 = masDias(c.hoy, 7), fin = masDias(c.hoy, 69);
