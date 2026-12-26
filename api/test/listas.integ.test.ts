@@ -722,6 +722,25 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       DIAG = 'meta';
       await medir('analisis', () => leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
       DIAG = '';
+      // diagnóstico: máquina y esperas de la base en cada variante
+      const q = async (s: string): Promise<any[]> => (await pool.request().query(s)).recordset;
+      console.log('ESPERA maquina ' + JSON.stringify((await q("SELECT cpu_count, physical_memory_kb/1024 AS mb, committed_target_kb/1024 AS objetivo_mb FROM sys.dm_os_sys_info"))[0]));
+      const esperas = async () => new Map((await q("SELECT wait_type, wait_time_ms FROM sys.dm_os_wait_stats")).map(x => [x.wait_type as string, Number(x.wait_time_ms)]));
+      const ver = async (n: string, f: () => Promise<any>) => {
+        const a = await esperas(), t = Date.now(); await f(); const ms = Date.now() - t, z = await esperas();
+        const d = [...z].map(([k, v]) => [k, v - (a.get(k) ?? 0)] as const).filter(([k, v]) => v > 150 && !/SLEEP|IDLE|QUEUE|XE_|BROKER|DIRTY_PAGE_POLL|HADR|WAITFOR|REQUEST_FOR|CHECKPOINT_QUEUE|DISPATCHER|TRACEWRITE/.test(k)).sort((x, y) => y[1] - x[1]).slice(0, 8);
+        console.log(`ESPERA ${n}: ${ms} ms · ${d.map(x => x.join(' ')).join(' · ')}`);
+      };
+      const todas = async (etapa: string) => {
+        await ver(`${etapa} inicio ed`, () => leer(ED, c => inicio(c, { p_filtros: {} })));
+        await ver(`${etapa} resumen`, () => leer(ADM, c => resumenEjecutivo(c, { p_filtros: {} })));
+        await ver(`${etapa} analisis paralelo`, () => leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
+        await ver(`${etapa} analisis en fila`, () => como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
+      };
+      for (const v of ['A1', 'A2']) await todas(v);
+      await q('CHECKPOINT');
+      await new Promise(r => setTimeout(r, 90_000));
+      for (const v of ['B1', 'B2']) await todas(v);
       // en paralelo (sin transacción) y en fila (con ella) deben dar lo mismo
       expect(await leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} }))).toEqual(await como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
       console.log(`meta ${VOL_INI}: ${tiempos.join(' · ')}`);
