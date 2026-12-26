@@ -612,12 +612,12 @@ export class AzureSqlBackend implements Backend {
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.VarChar(10), c.hoy).input('tope', sql.Int, c.tope)
       .input('org', sql.Float, c.tolerancia.org).input('tol', sql.NVarChar(sql.MAX), JSON.stringify(c.tolerancia.lideres))
       .input('sorg', sql.Float, c.sinUpdate.org).input('sin', sql.NVarChar(sql.MAX), JSON.stringify(c.sinUpdate.lideres))
-      .input('uorg', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios));
+      .input('montos', sql.Bit, c.veMontos).input('uorg', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios));
     const rs = (await req.query(`
       SELECT * INTO #b FROM (${base}) x OPTION (RECOMPILE);
       SELECT p.id, p.lista, p.orden, p.sev INTO #p FROM (
         SELECT b.id, b.lista, 0 AS orden, CASE WHEN b.desv > 30 THEN 3 ELSE 2 END AS sev FROM #b b WHERE b.activo = 1 AND b.desv > b.tol
-        UNION ALL SELECT b.id, b.lista, 1, CASE WHEN ${spi} < 0.7E0 OR ${cpi} < 0.7E0 THEN 3 ELSE 2 END FROM #b b WHERE b.activo = 1 AND (${spi} < 0.85E0 OR ${cpi} < 0.85E0)
+        UNION ALL SELECT b.id, b.lista, 1, CASE WHEN ${spi} < 0.7E0 OR ${cpi} < 0.7E0 THEN 3 ELSE 2 END FROM #b b WHERE @montos = 1 AND b.activo = 1 AND (${spi} < 0.85E0 OR ${cpi} < 0.85E0)
         UNION ALL SELECT b.id, b.lista, 2, CASE WHEN b.du > b.thr * 2 THEN 2 ELSE 1 END FROM #b b WHERE b.activo = 1 AND b.du > b.thr
         UNION ALL SELECT b.id, b.lista, 3, 1 FROM #b b WHERE b.estado = N'Pausado' AND b.est_rev < CAST(@hoy AS date)) p;
       SELECT sev, COUNT_BIG(*) AS n FROM #p GROUP BY sev;
