@@ -495,7 +495,7 @@ export class AzureSqlBackend implements Backend {
         SELECT TOP (6) h.id FROM apih.riesgos h ${suIni} WHERE ${permiso} AND h.cerrado = 0 AND ${noSB} ORDER BY h.clave OPTION (RECOMPILE);
 
       SELECT COUNT_BIG(*) AS n FROM apih.hitos h JOIN #v v ON v.id = h.ini WHERE h.completado = 0 AND h.fecha < @hoy OPTION (RECOMPILE);
-      SELECT TOP (6) h.id FROM apih.hitos h JOIN #v v ON v.id = h.ini WHERE h.completado = 0 AND h.fecha >= @hoy ORDER BY h.fecha, h.id OPTION (RECOMPILE);
+      SELECT TOP (6) h.id FROM apih.hitos h JOIN #v v ON v.id = h.ini WHERE h.completado = 0 AND h.fecha >= @hoy ORDER BY h.fecha, h.id OPTION (RECOMPILE, HASH JOIN);
 
       SELECT COUNT_BIG(*) AS n FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB} OPTION (RECOMPILE);
       SELECT TOP (5) h.id FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.estado = N'Pendiente' AND ${permiso} AND ${noSB} ORDER BY h.clave OPTION (RECOMPILE);
