@@ -277,6 +277,13 @@ function pedirSuelto(sel) {
   if (!c || !svc || !svc.paginas || St[c[1]].some(r => r.id === sel.id)) return false;
   return traer(sel.t + ':' + sel.id, () => svc.porCodigo([c[0]], [sel.id]), r => { const x = r.filas[0]; if (x) sumar(c[1], Object.assign({ id: x.id }, x.registro), x.puedeEditar); });
 }
+/* Las filas que una tarjeta del servidor nombra y el navegador no tiene */
+export function pedirVarios(t, ids) {
+  const c = SUELTOS[t], svc = DataService.svc;
+  if (!c || !svc || !svc.paginas) return;
+  const faltan = ids.filter(id => !St[c[1]].some(r => r.id === id));
+  if (faltan.length) traer(t + ':' + faltan.join(), () => svc.porCodigo([c[0]], faltan), r => r.filas.forEach(x => sumar(c[1], Object.assign({ id: x.id }, x.registro), x.puedeEditar)));
+}
 /* Lo mismo para una iniciativa completa (panel y ficha): ella, lo que cuelga de ella y aquellas de las que depende */
 export function pedirFicha(id) {
   const svc = DataService.svc;
