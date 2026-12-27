@@ -294,7 +294,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
       const pintar = async local => {
         await enNavegador(local);
         await p.evaluate(([a, t]) => { St.cfg.areaGlobal = a; FL.resp = ''; ppInval(); UI.exec = { tone: t }; go('proyectos'); go('analisis'); }, [area, tono]);
-        await p.waitForFunction(() => { const x = document.querySelector('#main .exec'); return !!x && !x.textContent.includes('Redactando'); }, null, { timeout: 20000 });
+        await p.waitForFunction(() => { const x = document.querySelector('#main .exec'); return !!x && !x.textContent.includes('Cargando'); }, null, { timeout: 20000 });
         await p.waitForTimeout(700);
         return p.evaluate(() => document.querySelector('#main .exec').textContent);
       };

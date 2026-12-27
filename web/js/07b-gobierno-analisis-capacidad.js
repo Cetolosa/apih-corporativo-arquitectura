@@ -195,7 +195,7 @@ function resumenDe(tone) {
   const srv = ENLACES.cifrasResumenEj();
   if (!srv) return execSummary(tone);
   if (srv.d && srv.d.kpis) return redactarResumen(srv.d, tone);
-  return [{ h: 'Resumen', p: [srv.error ? 'No se pudo leer: ' + srv.error : 'Redactando…'] }];
+  return [{ h: 'Resumen', p: [srv.error ? 'No se pudo leer: ' + srv.error : 'Cargando…'] }];
 }
 const execText = S => S.map(s => s.h.toUpperCase() + '\n' + s.p.map(x => '• ' + x).join('\n')).join('\n\n');
 
@@ -231,25 +231,27 @@ Acts.fx = d => {
 Views.analisis = {
   render() {
     const f = F('analisis', { sev: 0, gr: '' }); const srv = ENLACES.cifrasAnalisis();
-    if (srv && !(srv.d && srv.d.filas)) return pageHead('Análisis del portafolio', 'Reglas fijas sobre los datos del portafolio.', '') + (srv.error ? `<div class="strip" role="alert">${icon('warn', 16)}<span>No se pudo leer: ${esc(srv.error)}</span>${btn('Reintentar', 'cifrasotra', { d: { v: 'analisis' } })}</div>` : `<div class="strip" role="status">${icon('spark', 16)}<span>Evaluando las reglas…</span></div>`);
-    const all = srv ? [] : motorAlertas(); let rows = srv ? srv.d.filas : all; if (!srv && f.sev) rows = rows.filter(x => x.sev === f.sev); if (!srv && f.gr) rows = rows.filter(x => x.grupo === f.gr);
-    const cnt = g => (srv ? srv.d.porGrupo[g] || 0 : all.filter(x => x.grupo === g).length), cntSev = s => (srv ? srv.d.porSev[s] || 0 : all.filter(x => x.sev === s).length);
-    const total = srv ? srv.d.total : all.length, n = srv ? srv.d.n : rows.length;
+    const listo = !srv || !!(srv.d && srv.d.filas);   // cada bloque se muestra apenas llega el suyo
+    const all = srv ? [] : motorAlertas(); let rows = srv ? (listo ? srv.d.filas : []) : all; if (!srv && f.sev) rows = rows.filter(x => x.sev === f.sev); if (!srv && f.gr) rows = rows.filter(x => x.grupo === f.gr);
+    const cnt = g => (srv ? (listo ? srv.d.porGrupo[g] || 0 : 0) : all.filter(x => x.grupo === g).length), cntSev = s => (srv ? (listo ? srv.d.porSev[s] || 0 : 0) : all.filter(x => x.sev === s).length);
+    const total = srv && listo ? srv.d.total : all.length, n = srv && listo ? srv.d.n : rows.length;
     const nm = { pmo: 'PMO', riesgos: 'Riesgos', roadmap: 'Roadmap' };
     const card = id => { const a = GRUPOS_REGLAS[id], on = St.cfg.reglas[id], n = id === 'ejecutivo' ? null : cnt(nm[id]);
       return `<article class="agent ${on ? '' : 'off'}" style="--c:${a.c}" title="${esc(a.d + ' Revisa: ' + a.rules.join(', ') + '.')}"><div class="a-h"><span class="a-i">${icon(a.ic, 18)}</span><div><h3>${a.n}</h3><small>${on ? 'Activo' : 'Desactivado'}</small></div><label class="sw" title="Activar/desactivar"><input type="checkbox" ${on ? 'checked' : ''} data-chg="grptoggle" data-id="${id}" aria-label="Activar ${a.n}"><i></i></label></div>
       <p>${a.d}</p><ul class="a-r">${a.rules.map(r => `<li>${icon('check', 12)} ${r}</li>`).join('')}</ul>
-      <div class="a-f">${n != null ? `<span class="a-n">${n} hallazgos</span>` : '<span class="a-n">Resumen</span>'}</div></article>`; };
+      <div class="a-f">${n != null ? `<span class="a-n">${listo ? n + ' hallazgos' : 'Cargando…'}</span>` : '<span class="a-n">Resumen</span>'}</div></article>`; };
     const ex = { tone: UI.exec?.tone || 'con', S: resumenDe(UI.exec?.tone || 'con'), ts: '' };
+    const r = ENLACES.cifrasResumenEj(), hayResumen = !r || !!(r.d && r.d.kpis), espera = hayResumen ? '' : ' disabled';   // sin resumen no hay qué copiar
     UI.exec = ex;   // «Copiar» toma lo que está en pantalla
     return pageHead('Análisis del portafolio', 'Reglas fijas sobre los datos del portafolio. Los hallazgos se actualizan al cambiar los datos y sugieren acciones concretas.', '') + `
     <div class="agents">${['pmo', 'riesgos', 'roadmap', 'ejecutivo'].map(card).join('')}</div>
-    <div class="grid12" style="margin-top:14px"><section class="card c7"><header><h2>Hallazgos de las reglas</h2><small>${n} de ${total}</small></header>
-      <div class="toolbar flat"><div class="chips">${[3, 2, 1].map(s => `<button class="chip ${f.sev === s ? 'on' : ''}" style="--c:${s === 3 ? '#D13438' : s === 2 ? '#F2A100' : '#0D446A'}" data-act="anaf" data-s="${s}"><i></i>${SEVT[s]} · ${cntSev(s)}</button>`).join('')}${['PMO', 'Riesgos', 'Roadmap'].map(a => `<button class="chip ${f.gr === a ? 'on' : ''}" style="--c:#605E5C" data-act="anagr" data-a="${a}"><i></i>${a} · ${cnt(a)}</button>`).join('')}</div></div>
+    <div class="grid12" style="margin-top:14px"><section class="card c7"><header><h2>Hallazgos de las reglas</h2><small>${listo ? n + ' de ' + total : ''}</small></header>
+      ${listo ? '' : srv.error ? `<div class="strip" role="alert">${icon('warn', 16)}<span>No se pudo leer: ${esc(srv.error)}</span>${btn('Reintentar', 'cifrasotra', { d: { v: 'analisis' } })}</div>` : '<p class="mut" role="status">Cargando…</p>'}
+      <div class="toolbar flat"${listo ? '' : ' style="display:none"'}><div class="chips">${[3, 2, 1].map(s => `<button class="chip ${f.sev === s ? 'on' : ''}" style="--c:${s === 3 ? '#D13438' : s === 2 ? '#F2A100' : '#0D446A'}" data-act="anaf" data-s="${s}"><i></i>${SEVT[s]} · ${cntSev(s)}</button>`).join('')}${['PMO', 'Riesgos', 'Roadmap'].map(a => `<button class="chip ${f.gr === a ? 'on' : ''}" style="--c:#605E5C" data-act="anagr" data-a="${a}"><i></i>${a} · ${cnt(a)}</button>`).join('')}</div></div>
       ${n > rows.length ? `<p class="mut">Se muestran los ${rows.length} más severos de ${n}.</p>` : ''}
-      <div class="finds">${rows.map(x => `<article class="find s-${x.sev}"><span class="sev s-${x.sev}"></span><div class="fb"><div class="f-m"><b>${esc(x.titulo)}</b></div><small class="mut">${x.grupo} · ${x.regla} · ${SEVT[x.sev]}</small><p>${esc(x.detalle)}</p><div class="f-a">${x.ini ? `<button class="btn sm" data-act="sel" data-t="ini" data-id="${x.ini}">Ver ficha</button>` : ''}${x.fx.map((a, k) => `<button class="btn sm pri edit-ok" data-act="fx" data-u="${x.uid}" data-k="${k}">${a.t}</button>`).join('')}</div></div></article>`).join('') || empty('Sin hallazgos: no se detectan desviaciones con las reglas actuales.', 'check')}</div></section>
+      <div class="finds"${listo ? '' : ' style="display:none"'}>${rows.map(x => `<article class="find s-${x.sev}"><span class="sev s-${x.sev}"></span><div class="fb"><div class="f-m"><b>${esc(x.titulo)}</b></div><small class="mut">${x.grupo} · ${x.regla} · ${SEVT[x.sev]}</small><p>${esc(x.detalle)}</p><div class="f-a">${x.ini ? `<button class="btn sm" data-act="sel" data-t="ini" data-id="${x.ini}">Ver ficha</button>` : ''}${x.fx.map((a, k) => `<button class="btn sm pri edit-ok" data-act="fx" data-u="${x.uid}" data-k="${k}">${a.t}</button>`).join('')}</div></div></article>`).join('') || empty('Sin hallazgos: no se detectan desviaciones con las reglas actuales.', 'check')}</div></section>
       <section class="card c5"><header><h2>Resumen ejecutivo del portafolio</h2><small>Vista actual</small></header>
-      <div class="toolbar flat"><div class="seg"><button class="${ex.tone === 'con' ? 'on' : ''}" data-act="anatone" data-t="con">Conciso</button><button class="${ex.tone === 'det' ? 'on' : ''}" data-act="anatone" data-t="det">Detallado</button></div><span style="margin-left:auto" class="chips">${btn('Copiar', 'execcopy', { ic: 'copy', cls: 'sm' })}${btn('A presentación', 'execpres', { ic: 'slides', cls: 'sm pri' })}</span></div>
+      <div class="toolbar flat"><div class="seg"><button class="${ex.tone === 'con' ? 'on' : ''}" data-act="anatone" data-t="con">Conciso</button><button class="${ex.tone === 'det' ? 'on' : ''}" data-act="anatone" data-t="det">Detallado</button></div><span style="margin-left:auto" class="chips">${btn('Copiar', 'execcopy', { ic: 'copy', cls: 'sm' }).replace('<button', '<button' + espera)}${btn('A presentación', 'execpres', { ic: 'slides', cls: 'sm pri' }).replace('<button', '<button' + espera)}</span></div>
       <div class="exec">${ex.S.map(s => `<h4>${s.h}</h4><ul>${s.p.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`).join('')}</div></section></div>`;
   }
 };

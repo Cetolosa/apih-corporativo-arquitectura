@@ -246,12 +246,12 @@ document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== 
 const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
 const SIN_LISTAS = ['dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
 const LIBRES = ['go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
-  'acuv', 'chge', 'caph', 'capopen', 'cday', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
+  'acuv', 'chge', 'anaf', 'anagr', 'anatone', 'execcopy', 'cifrasotra', 'pagotra', 'caph', 'capopen', 'cday', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
 /* Crear o editar un registro solo necesita ese registro (las iniciativas y los comités ya están; el resto lo valida el servidor) */
 const tengo = (t, id) => St[SUELTOS[t][1]].some(r => r.id === id);
 const DE_UNO = { hitotoggle: 'hito', resolvedec: 'dec', acuedit: 'acu', acutoggle: 'acu', chgedit: 'chg', chgdec: 'chg' };
 const deUno = (a, d) => { const t = a === 'edit' ? d.t : DE_UNO[a]; return SUELTOS[t] ? [t, d.id] : null; };
-const libre = (a, d) => ['msave', 'mdanger', 'mconfirm', 'comment', 'applyrag', 'acunew', 'chgnew', 'ctoggle', 'etapaacc', 'repforma', 'copiartxt'].includes(a) || ((a === 'new' || a === 'edit') && d.t === 'com') || (a === 'new' && (!!SUELTOS[d.t] || ['prop', 'ini', 'prj'].includes(d.t)));
+const libre = (a, d) => ['msave', 'mdanger', 'mconfirm', 'comment', 'applyrag', 'acunew', 'chgnew', 'ctoggle', 'etapaacc', 'repforma', 'copiartxt', 'grptoggle'].includes(a) || ((a === 'new' || a === 'edit') && d.t === 'com') || (a === 'new' && (!!SUELTOS[d.t] || ['prop', 'ini', 'prj'].includes(d.t)));
 /* acciones sobre una iniciativa: les basta lo de ella (lo mismo que la ficha) */
 const DE_INI = ['etapa', 'advance', 'estado', 'etapago', 'informe', 'reporte', 'sfnew', 'sfedit', 'fnota', 'fasefechas', 'reabrirPrj', 'reopen', 'avauto'];
 const DEL_REPORTE = ['repcopy', 'repdl', 'reppng', 'reppdf'];
