@@ -416,6 +416,22 @@ export class AzureSqlBackend implements Backend {
         OPTION (RECOMPILE)`)).recordset[0] as Record<string, unknown>;
     return { propuestas: Number(r.propuestas), riesgos: Number(r.riesgos), hitos: Number(r.hitos), compromisos: Number(r.compromisos), cambios: Number(r.cambios), decisiones: Number(r.decisiones) };
   }
+  /** nombres distintos de responsables de hitos, dueños de riesgos y solicitantes de decisiones, según lo que la persona ve */
+  async responsables(c: Pick<ConsultaContadores, 'alcance'>): Promise<string[]> {
+    const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
+    const veIni = porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
+      : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
+    const permiso = c.alcance.todo ? '1 = 1' : porFicha ? `h.ficha IN (SELECT N'' COLLATE Latin1_General_BIN2 UNION SELECT value ${bin} FROM OPENJSON(@proy))`
+      : `(h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
+    const hitoVisible = c.alcance.todo ? '1 = 1' : `EXISTS (SELECT 1 FROM apih.iniciativas i WHERE i.id = h.ini AND ${veIni})`;
+    const suIni = `LEFT JOIN apih.iniciativas i ON i.id = h.ini AND ${c.alcance.todo ? '1 = 1' : veIni}`;
+    const r = await (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .query(`SELECT h.resp AS n FROM apih.hitos h WHERE h.resp <> N'' AND h.ini <> N'' AND ${hitoVisible}
+        UNION SELECT h.dueno FROM apih.riesgos h WHERE h.dueno <> N'' AND h.ini <> N'' AND ${permiso}
+        UNION SELECT h.persona FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.origen = N'APIH_Decisiones' AND h.persona <> N'' AND h.ini <> N'' AND (i.id IS NULL OR i.estado <> N'Stand By') AND ${permiso}
+        OPTION (RECOMPILE)`);
+    return r.recordset.map((x: any) => String(x.n));
+  }
   /** Inicio desde el resumen por iniciativa y las tablas indexadas: un solo viaje, con las mismas reglas que el cálculo de referencia (sin filtro por persona) */
   async inicio(c: ConsultaInicio): Promise<Record<string, unknown> | null> {
     if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;

@@ -322,6 +322,13 @@ export let esAdminReal = () => !!(PERM.ctx && (PERM.ctx.esAdmin || PERM.ctx.como
 export const esAdmin = () => !!(PERM.ctx && PERM.ctx.esAdmin);
 export let _PP = null;                                                     // nombre → Set de iniciativas donde participa (se invalida en render/save)
 export const ppInval = () => { _PP = null; };
+/* nombres que no dependen de las listas: participantes de las iniciativas y de las acciones de comité */
+export function nombresSinListas() {
+  const s = new Set();
+  St.ini.forEach(i => [i.lider, i.sponsor, i.negocio, i.propuestoPor, i.solicita].forEach(nm => String(nm || '').split(/\s+-\s+|,/).forEach(x => x.trim() && s.add(x.trim()))));
+  St.comites.forEach(c => [...(c.acciones || []), ...(c.compromisos || [])].forEach(a => a.resp && a.ini && s.add(a.resp)));
+  return [...s];
+}
 export function personProjects(n) {
   if (!_PP) {
     _PP = {}; const add = (nm, id) => { if (nm && id) (_PP[nm] = _PP[nm] || new Set()).add(id); };

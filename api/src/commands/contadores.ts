@@ -56,4 +56,20 @@ export async function contadores(ctx: Ctx, a: Obj, referencia = false): Promise<
   };
 }
 
-export const contadoresCmd = { apih_contadores: cmdLectura((ctx, a) => contadores(ctx, a)) };
+/** Nombres del filtro «Responsable» que salen de hitos, riesgos y decisiones (los de iniciativas, comités y usuarios ya están en la pantalla) */
+export async function responsables(ctx: Ctx, referencia = false): Promise<string[]> {
+  if ((await ctx.rol()) === null) return [];
+  const indexada = referencia ? undefined : ctx.uow.backend.responsables?.bind(ctx.uow.backend);
+  if (indexada) return (await indexada(await alcance(ctx))).sort();
+  const sb = new Set((await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')).filter(r => T(r.j, 'estado') === 'Stand By').map(r => r.id));
+  const nombres = new Set<string>();
+  for (const [lista, campo] of [['APIH_Hitos', 'resp'], ['APIH_Riesgos', 'dueno'], ['APIH_Decisiones', 'solicita']] as const) {
+    for (const r of await vis(ctx, lista)) {
+      const n = T(r.j, campo), ini = T(r.j, 'ini');
+      if (n && ini && !(lista === 'APIH_Decisiones' && sb.has(ini))) nombres.add(n);
+    }
+  }
+  return [...nombres].sort();
+}
+
+export const contadoresCmd = { apih_contadores: cmdLectura((ctx, a) => contadores(ctx, a)), apih_responsables: cmdLectura(ctx => responsables(ctx)) };

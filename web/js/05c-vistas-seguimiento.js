@@ -125,8 +125,9 @@ export const porPagina = () => !!(DataService.svc && DataService.svc.paginas);
    mientras llega la relectura se muestra lo anterior, salvo que sea de otro filtro. */
 const CIFRAS = {};
 function cifras(nombre) {
-  if (nombre !== 'contadores') DataService.usoServidor = true;
-  const filtros = { area: St.cfg.areaGlobal, persona: respSel() || '' }, mismo = JSON.stringify(filtros);
+  const marco = nombre === 'contadores' || nombre === 'responsables';   // menú y filtros: no son contenido de la vista
+  if (!marco) DataService.usoServidor = true;
+  const filtros = nombre === 'responsables' ? {} : { area: St.cfg.areaGlobal, persona: respSel() || '' }, mismo = JSON.stringify(filtros);
   if (nombre === 'capacidad') filtros.abierta = F('cap', {}).open || '';   // los proyectos de la persona desplegada
   if (nombre === 'analisis') { const a = F('analisis', { sev: 0, gr: '' }); filtros.sev = a.sev; filtros.grupo = a.gr; }
   const clave = JSON.stringify(filtros), v = version(); let p = CIFRAS[nombre];
@@ -144,6 +145,7 @@ function cifras(nombre) {
 ENLACES.cifrasAnalisis = () => (porPagina() ? cifras('analisis') : null);
 ENLACES.cifrasResumenEj = () => (porPagina() ? cifras('resumenEj') : null);
 ENLACES.cifrasHojaruta = () => (porPagina() ? cifras('hojaruta') : null);
+ENLACES.cifrasResponsables = () => (porPagina() ? cifras('responsables') : null);
 ENLACES.cifrasCapacidad = () => (porPagina() ? cifras('capacidad') : null);
 /* un ajuste guardado (umbrales, tolerancia, capacidad) cambia las cifras: se vuelven a pedir */
 ENLACES.ajustesGuardados = () => { if (!porPagina()) return; VERSION.delete(St); render(); };
