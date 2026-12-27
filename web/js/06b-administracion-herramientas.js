@@ -233,7 +233,7 @@ function acuForm(a, pre) {
     title: nw ? 'Nuevo compromiso' : 'Editar compromiso ' + a.id, values: v, saveLabel: nw ? 'Registrar' : 'Guardar', danger: nw ? null : 'Eliminar',
     fields: [
       { k: 'texto', l: '¿Qué se comprometió?', t: 'textarea', req: true, w: 3 }, { k: 'resp', l: 'Responsable (quien debe hacerlo)', list: people(), req: true, w: 2 }, { k: 'de', l: 'Solicitado por', list: people() },
-      { k: 'limite', l: 'Fecha comprometida', t: 'date', req: true }, { k: 'ini', l: 'Iniciativa', t: 'select', opts: [GEN_OPT, ...iniOpts()], w: 2 }, { k: 'tema', l: 'Tema o persona', w: 1 },
+      { k: 'limite', l: 'Fecha comprometida', t: 'date', req: true }, { k: 'ini', l: 'Iniciativa', t: 'ini', opts: () => [GEN_OPT, ...iniOpts()], blank: '', w: 2 }, { k: 'tema', l: 'Tema o persona', w: 1 },
       ...(nw ? [] : [{ k: 'estado', l: 'Estado', t: 'select', opts: ['Abierto', 'Cumplido', 'Cancelado'] }])
     ],
     onDanger: () => confirmBox('¿Eliminar este compromiso?', () => (0, ENLACES.eliminarEnServidor)('APIH_Compromisos', a.id, 'Compromiso eliminado').then(r => { if (r) refresh(); }), 'Eliminar', true),
@@ -330,7 +330,7 @@ function chgForm(c, pre) {
   openForm({
     title: nw ? 'Nueva solicitud de cambio' : 'Editar solicitud ' + c.id, values: v, saveLabel: nw ? 'Registrar solicitud' : 'Guardar', danger: nw ? null : 'Eliminar',
     fields: [
-      { k: 'ini', l: 'Proyecto', t: 'select', opts: iniOpts(), req: true, w: 2 }, { k: 'tipo', l: 'Tipo de cambio', t: 'select', opts: CHG_TIPOS },
+      { k: 'ini', l: 'Proyecto', t: 'ini', opts: iniOpts, req: true, w: 2 }, { k: 'tipo', l: 'Tipo de cambio', t: 'select', opts: CHG_TIPOS },
       { k: 'desc', l: 'Qué cambia', t: 'textarea', req: true, w: 3 }, { k: 'motivo', l: 'Por qué (motivo)', t: 'textarea', req: true, w: 3 }, { k: 'impacto', l: 'Impacto en alcance, costo, calidad o equipo', t: 'textarea', w: 3 },
       { k: 'fNue', l: 'Nueva fecha de fin plan', t: 'date', hint: 'Déjala vacía si no cambia la fecha' }, { k: 'pNue', l: 'Nuevo presupuesto (en la moneda del proyecto)', t: 'number', min: 0, hint: '0 = sin cambio · CLP en MM, USD en miles, UF en unidades' }
     ],

@@ -59,7 +59,7 @@ Filtros propios: `q`, `cat`, `est` (over, soon, ok, done), `ini`, `resp`. Orden:
 - Etapa 4, bitácora (V012), medida a 1.000.000: páginas habituales 50–450 ms; publicar 111 ms. **Deuda:** filtro por área 2,3 s, perfil restringido a proyectos 5,5 s, texto 3,7–12,7 s. Sin filtro por persona.
 - Búsqueda de la bitácora (V014): por inicio de palabra, todas las escritas deben aparecer, en el texto, autor, tema o título de la iniciativa. Índice propio `apih.bitacora_palabras`, actualizado al guardar. Al buscar, `total` se cuenta hasta 10.000; si hay más, llega `totalMinimo: true`.
 - El almacén en memoria calcula sobre todas las filas; es la referencia contra la que se compara Azure SQL.
-- El filtro «Todas las iniciativas» es un buscador (`apih_lista_iniciativas`, V018): `q` por inicio de palabra del código o título, filtros `area`, `tipo`, `persona` (líder), sin Stand By; 20 por consulta, total hasta 10.000. **Sin medir** con volumen.
+- El filtro «Todas las iniciativas» es un buscador (`apih_lista_iniciativas`, V018): `q` por inicio de palabra del código o título, filtros `area`, `tipo`, `persona`, `sb` (incluye Stand By; lo usan los formularios) (líder), sin Stand By; 20 por consulta, total hasta 10.000. **Sin medir** con volumen.
 - Etapa 4, trámites (V016), medida a 1.000.000 de compromisos más 100.000 decisiones y 100.000 cambios: guardar 58 ms (primero en frío, 4 s); lecturas 44–792 ms. **Deuda:** «lo que debo» 1,6 s (primera lectura tras la carga) y filtro por persona 1,2 s.
 - Búsqueda de hitos (V017), medida a 1.000.000: 241–428 ms (antes 5,6 s); el resto de las páginas 46–544 ms; editar 68 ms, crear 85 ms, primero en frío 2,0 s. La deuda de texto de la etapa 3 queda resuelta.
 

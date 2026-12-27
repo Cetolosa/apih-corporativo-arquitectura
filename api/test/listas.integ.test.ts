@@ -80,7 +80,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       return { filas: out.filter(x => x.id.startsWith('V10-')), total: f.q ? total : 0 };   // sin texto puede haber iniciativas de otras pruebas
     };
     let conFilas = 0;
-    for (const email of [ADM, ED, RES, TODO]) for (const f of [{ q: 'título v10' }, { q: 'v10 2' }, { q: 'ítulo' }, {}, { area: 'V10A' }, { area: 'Transversal' }, { tipo: 'prj' }, { tipo: 'prop' }, { persona: 'Ada Admin' }]) {
+    for (const email of [ADM, ED, RES, TODO]) for (const f of [{ q: 'título v10' }, { q: 'v10 2' }, { q: 'ítulo' }, {}, { sb: true }, { q: 'v10', sb: true }, { area: 'V10A' }, { area: 'Transversal' }, { tipo: 'prj' }, { tipo: 'prop' }, { persona: 'Ada Admin' }]) {
       const ref = await todas(email, f, true);
       expect(await todas(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(ref);
       if (ref.filas.length) conFilas++;
@@ -453,7 +453,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await poner('APIH_Riesgos', 'v10-rc2', { ini: 'V10-2', desc: 'Grave', prob: 5, imp: 5, estado: 'Abierto' });
     await poner('APIH_Propuestas', 'V10-QC', { titulo: 'Propuesta a contar', area: 'V10A', tipo: 'Propuesta', estado: 'Vigente' });
     const contar = async (etapa: string) => {
-      for (const email of [ADM, ED, RES, TODO]) for (const f of [{}, { area: 'V10A' }, { area: 'Transversal' }]) {
+      for (const email of [ADM, ED, RES, TODO]) for (const f of [{}, { sb: true }, { q: 'v10', sb: true }, { area: 'V10A' }, { area: 'Transversal' }]) {
         const [a, ref] = [await como(email, c => contadores(c, { p_filtros: f })), await como(email, c => contadores(c, { p_filtros: f }, true))];
         expect(a, `contadores ${etapa} ${email} ${JSON.stringify(f)}`).toEqual(ref);
         if (email === ADM && !(f as any).area) for (const k of ['propuestas', 'riesgos', 'hitos', 'cambios', 'decisiones']) expect(Number((ref as any)[k]), k).toBeGreaterThan(0);
