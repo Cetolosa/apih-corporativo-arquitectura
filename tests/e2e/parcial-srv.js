@@ -1,4 +1,4 @@
-// Tras guardar un hito, riesgo, compromiso, decisión o solicitud de cambio se releen solo los registros escritos: en el navegador debe quedar lo mismo que con la relectura completa.
+// Tras guardar un hito, riesgo, compromiso, decisión o solicitud de cambio, resolverlos o editar una iniciativa se releen solo los registros escritos: en el navegador debe quedar lo mismo que con la relectura completa.
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
 (async () => {
@@ -28,6 +28,13 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await paso('altaCompromiso', ini => cmdServidor('apih_guardar_compromiso', { p_datos: { ini, texto: 'Compromiso parcial', resp: miUsuario(), de: miUsuario(), limite: addD(hoy(), 3) } }), ini);
   await paso('altaDecision', ini => cmdServidor('apih_guardar_decision', { p_datos: { ini, titulo: 'Decision parcial', tipo: 'Acelerar', solicita: miUsuario(), limite: addD(hoy(), 5) } }), ini);
   await paso('pideCambio', ini => cmdServidor('apih_solicitar_cambio', { p_ini: ini, p_tipo: 'Alcance', p_desc: 'Cambio parcial', p_motivo: 'prueba' }), ini);
+  await paso('editaIniciativa', id => cmdServidor('apih_guardar_iniciativa', { p_id: id, p_datos: { titulo: 'Parcial renombrada', finPlan: addD(hoy(), 120) } }), ini);
+  await paso('resuelveDecision', () => resolverEnServidor(St.decisiones.find(d => d.titulo === 'Decision parcial'), { estado: 'Aprobada', resolucion: 'ok', aplicar: true }));
+  await paso('resuelveCambio', () => cmdServidor('apih_resolver_cambio', { p_id: St.cambios.find(c => c.desc === 'Cambio parcial').id, p_estado: 'Aprobado', p_nota: 'ok' }));
+  // cambiar el área cambia quién ve lo suyo: ahí sí se relee todo
+  const antes = pedidas.length;
+  await p.evaluate(async id => { await cmdServidor('apih_guardar_iniciativa', { p_id: id, p_datos: { area: 'TI' } }); await DataService.resto; }, ini);
+  r.cambiaAreaReleeTodo = pedidas.length > antes && await p.evaluate(id => byId(id).area === 'TI', ini);
   const ok = !errs.length && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK parcial-srv' : 'FALLA parcial-srv ' + Object.keys(r).filter(k => r[k] !== true).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA parcial-srv ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });
