@@ -139,6 +139,7 @@ const NAV_GRUPO = ['proyectos', 'propuestas', 'hitos', 'riesgos'];   // «Inicia
 export function navBadge(k) {
   const srv = ENLACES.contador ? ENLACES.contador(k) : null;
   if (srv !== null) return srv;
+  if (DataService.sinListas) return 0;
   const L = scope();
   if (k === 'propuestas') return scopeP().filter(isLive).length;
   if (k === 'riesgos') return riesgosCriticos().length;
@@ -202,7 +203,8 @@ export function renderChrome() {
   const ms = $('#modeSeg'); if (ms) ms.innerHTML = ['simple', 'pro'].map(m => `<button class="${(0, ENLACES.modoUI)() === m ? 'on' : ''}" data-act="modo" data-m="${m}">${m === 'simple' ? 'Simple' : 'Profesional'}</button>`).join('');
   $('#app').classList.toggle('simple', (0, ENLACES.modoUI)() === 'simple'); $('#app').classList.toggle('sx', !!UI.sx);
   const as = $('#areaG'); if (as) as.innerHTML = selOpts(['Todas', ...(0, ENLACES.areasPermitidas)()], St.cfg.areaGlobal);
-  (0, ENLACES.bellPop)();
+  if (DataService.sinListas) { const bn = $('#bellN'), pb = $('#pop-bell'); if (bn) bn.textContent = ''; if (pb) pb.innerHTML = ''; }
+  else (0, ENLACES.bellPop)();
   $('#app').classList.toggle('nopanel', !UI.panel || (UI.view === 'presentaciones' && !UI.sel));
   $('#app').classList.toggle('ro', (0, ENLACES.soloLectura)()); $('#app').classList.toggle('previo', !!CALC.previo);
 }
@@ -214,13 +216,30 @@ function scrollHints() {   /* N-U-09: avisa cuando un tablero se desplaza horizo
 }
 function kbFocusables() { $$('#main [data-act]').forEach(el => { if (el.matches('button,a,input,select,textarea,tr,td,th') || el.tabIndex >= 0 && el.hasAttribute('tabindex')) return; if (!el.matches(KB_ACT_TAGS) || el.dataset.act === 'noop') return; el.setAttribute('tabindex', '0'); if (!el.getAttribute('role')) el.setAttribute('role', 'button'); }); }
 document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== ' ') || !e.target || e.target.matches('button,a,input,select,textarea') || !e.target.dataset || !e.target.dataset.act || !e.target.closest('#main')) return; if (e.target.getAttribute('role') !== 'button') return; e.preventDefault(); e.target.click(); });
+/* Mientras llegan las listas pesadas, solo se dibuja lo que ya sale del servidor por página; el resto espera */
+const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
+const SIN_LISTAS = ['dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+const LIBRES = ['go', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login'];
+function cuerpo(v) {
+  if (!DataService.sinListas) return v.render();
+  if (!SIN_LISTAS.includes(UI.view) || respSel()) return ESPERA;
+  DataService.usoServidor = false;
+  const h = v.render();
+  return DataService.usoServidor ? h : ESPERA;
+}
+/* con las listas pendientes solo se puede filtrar: buscar o editar esperaría datos que aún no están */
+function espera(el) {
+  if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(el.dataset.chg)) return false;
+  if (el.type === 'checkbox') el.checked = !el.checked;
+  toast('Cargando…'); return true;
+}
 export function render() {
-  syncFases(); ppInval(); try { if (!CALC.previo) (0, ENLACES.mantenerSrv)(); } catch (e) { console.error(e); } try { if (typeof ENLACES.chkInsignias === 'function' && !UI.bdPrev && !CALC.previo) (0, ENLACES.chkInsignias)(); } catch (e) { } (0, ENLACES.guardAdmin)(); (0, ENLACES.guardAcceso)();
+  syncFases(); ppInval(); try { if (!CALC.previo) (0, ENLACES.mantenerSrv)(); } catch (e) { console.error(e); } try { if (typeof ENLACES.chkInsignias === 'function' && !UI.bdPrev && !CALC.previo && !DataService.sinListas) (0, ENLACES.chkInsignias)(); } catch (e) { } (0, ENLACES.guardAdmin)(); (0, ENLACES.guardAcceso)();
   const v = Views[UI.view]; if (!v) return;
   const act = document.activeElement, key = act && act.dataset ? act.dataset.key : null, ss = act && act.selectionStart != null ? [act.selectionStart, act.selectionEnd] : null;
   const keep = {}; $$('[data-keep]').forEach(e => keep[e.dataset.keep] = [e.scrollLeft, e.scrollTop]);
   const mn = $('#main'), sc = mn.scrollTop;
-  try { mn.innerHTML = (FL.verComo ? '<div class="note" role="status" style="margin:0 0 8px;position:sticky;top:0;z-index:5;background:#FFF4CE;border:1px solid #E0C060;color:#4A3600"><span>Viendo como <b>' + esc(FL.verComo) + '</b> (simulación) · <button class="lnk" data-act="vercomo" data-n="">Volver a mi usuario</button></span></div>' : '') + crumbs() + '<div id="bannerBox">' + banner() + '</div>' + (0, ENLACES.filtrosHTML)() + (0, ENLACES.guiaHTML)() + v.render();  kbFocusables(); scrollHints(); } catch (e) { console.error(e); mn.innerHTML = `<div class="empty">${icon('warn', 28)}<p>Error al renderizar la vista: ${esc(e.message)}</p></div>`; }
+  try { mn.innerHTML = (FL.verComo ? '<div class="note" role="status" style="margin:0 0 8px;position:sticky;top:0;z-index:5;background:#FFF4CE;border:1px solid #E0C060;color:#4A3600"><span>Viendo como <b>' + esc(FL.verComo) + '</b> (simulación) · <button class="lnk" data-act="vercomo" data-n="">Volver a mi usuario</button></span></div>' : '') + crumbs() + '<div id="bannerBox">' + banner() + '</div>' + (0, ENLACES.filtrosHTML)() + (0, ENLACES.guiaHTML)() + cuerpo(v);  kbFocusables(); scrollHints(); } catch (e) { console.error(e); mn.innerHTML = `<div class="empty">${icon('warn', 28)}<p>Error al renderizar la vista: ${esc(e.message)}</p></div>`; }
   mn.scrollTop = sc;
   $$('[data-keep]').forEach(e => { const k = keep[e.dataset.keep]; if (k) { e.scrollLeft = k[0]; e.scrollTop = k[1]; } });
   fitMain(); try { (0, ENLACES.simplify)(); } catch (e) { console.error(e); } try { (0, ENLACES.incMarks)(); } catch (e) { console.error(e); } try { (0, ENLACES.presLayout)(); } catch (e) { console.error(e); } try { (0, ENLACES.cocFit)(); } catch (e) { console.error(e); }
@@ -254,6 +273,7 @@ function sanRow(r) { if (!r || typeof r !== 'object' || Array.isArray(r)) return
     else if (k === 'subfases' && Array.isArray(v)) v.forEach(sanRow); });
   return r; }
 export function sanSt(S) { ['ini', 'hitos', 'riesgos', 'decisiones', 'comites', 'compromisos', 'cambios', 'bitacora', 'notas', 'eventos'].forEach(k => { if (Array.isArray(S[k])) S[k].forEach(sanRow); }); return S; }
+ENLACES.sanSt = sanSt;
 export function refresh() { sanSt(St); save(); render(); try { if (typeof ENLACES.chkInsignias === 'function') (0, ENLACES.chkInsignias)(); } catch (e) { } }
 export const asignar_refresh = v => (refresh = v);
 
@@ -292,6 +312,7 @@ export function pedirFicha(id) {
 }
 function renderPanel() {
   const p = $('#panel'); if (!p) return; const s = UI.sel; let h = '';
+  if (DataService.sinListas) { p.innerHTML = '<p class="mut" role="status">Cargando…</p>'; return; }
   try {
     if (s && s.t === 'ini' && byId(s.id)) h = panelIni(byId(s.id));
     else if (s && s.t === 'risk' && St.riesgos.find(r => r.id === s.id)) h = panelRisk(St.riesgos.find(r => r.id === s.id));
@@ -402,12 +423,12 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.gsearch')) { const g = $('#gsres'); if (g) g.classList.remove('open'); }
   if (e.target.closest('[data-nostop]')) return;   // el control maneja su propio clic (no abre la fila)
   const el = e.target.closest('[data-act]'); if (!el) return;
-  const a = el.dataset.act; if (Acts[a]) { e.preventDefault(); Acts[a](el.dataset, el, e); }
+  const a = el.dataset.act; if (Acts[a]) { e.preventDefault(); if (DataService.sinListas && !LIBRES.includes(a)) return toast('Cargando…'); Acts[a](el.dataset, el, e); }
 });
 document.addEventListener('input', e => { const r = e.target; if (r && r.dataset && r.dataset.rng != null && r.nextElementSibling) r.nextElementSibling.textContent = r.value + r.dataset.rng; });
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'mform') e.preventDefault(); }, true);
-document.addEventListener('input', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') { const f = Chg[el.dataset.chg]; if (f && el.dataset.live !== 'no') { clearTimeout(Chg._dt); Chg._dt = setTimeout(() => f(el, e), 180); } } });
-document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') return; const f = Chg[el.dataset.chg]; if (f) f(el, e); });
+document.addEventListener('input', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') { const f = Chg[el.dataset.chg]; if (f && el.dataset.live !== 'no' && !espera(el)) { clearTimeout(Chg._dt); Chg._dt = setTimeout(() => f(el, e), 180); } } });
+document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') return; const f = Chg[el.dataset.chg]; if (f && !espera(el)) f(el, e); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if ($('#modal')) Modal.close(); else closePops(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('article.icard[data-act],[role=button][data-act]:not(button)') && e.target === document.activeElement) { e.preventDefault(); e.target.click(); }
@@ -563,4 +584,4 @@ Acts.cmdk = () => {
 };
 function ckClose() { const m = $('#cmdk'); if (m) m.remove(); }
 Acts.ckrun = d => { const c = CK.items[+d.n]; ckClose(); if (c) c.run(); };
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); Acts.cmdk(); } });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (DataService.sinListas) return toast('Cargando…'); Acts.cmdk(); } });

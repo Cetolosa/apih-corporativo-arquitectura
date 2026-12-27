@@ -125,6 +125,7 @@ export const porPagina = () => !!(DataService.svc && DataService.svc.paginas);
    mientras llega la relectura se muestra lo anterior, salvo que sea de otro filtro. */
 const CIFRAS = {};
 function cifras(nombre) {
+  if (nombre !== 'contadores') DataService.usoServidor = true;
   const filtros = { area: St.cfg.areaGlobal, persona: respSel() || '' }, mismo = JSON.stringify(filtros);
   if (nombre === 'capacidad') filtros.abierta = F('cap', {}).open || '';   // los proyectos de la persona desplegada
   if (nombre === 'analisis') { const a = F('analisis', { sev: 0, gr: '' }); filtros.sev = a.sev; filtros.grupo = a.gr; }
@@ -157,6 +158,7 @@ ENLACES.contador = k => {
 const leerPagina = (p, cursor) => DataService.svc.rpc(p.cmd, { p_filtros: p.filtros, p_cursor: cursor, p_limite: 100 });
 const repintar = p => { if (PAG[p.vista] === p && UI.view === p.vista.split(':')[0]) render(); };   // «vista:sección» cuando una pantalla pide varias listas
 export function pagina(vista, cmd, filtros) {
+  DataService.usoServidor = true;
   const clave = JSON.stringify(filtros), v = version(); let p = PAG[vista];
   if (!p || p.clave !== clave || p.v !== v) {
     p = PAG[vista] = { vista, cmd, filtros, clave, v, d: p && p.d, n: p && p.clave === clave ? p.n : 1, pidiendo: true, error: '' };
