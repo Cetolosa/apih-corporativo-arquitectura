@@ -21,6 +21,8 @@ export class MemoriaBackend implements Backend {
   async loadSesion(admin: string): Promise<SesionComo | null> { return this.sesiones.get(admin) ?? null; }
   async loadMeta(): Promise<Meta> { return JSON.parse(JSON.stringify(this.meta)); }
   async loadAuditoria(limit: number): Promise<Audit[]> { return this.auditoria.slice(-limit).reverse().map(a => ({ ...a })); }
+  async marca(): Promise<number> { return this.auditoria.reduce((m, a) => Math.max(m, a.n ?? 0), 0); }
+  async auditoriaDesde(desde: number, max: number): Promise<Audit[]> { return this.auditoria.filter(a => (a.n ?? 0) > desde).slice(0, max).map(a => ({ ...a })); }
   async ping(): Promise<boolean> { return true; }
   async yaAplicada(email: string, op: string): Promise<boolean> { return this.operaciones.has(this.k(email, op)); }
 

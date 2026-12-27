@@ -46,6 +46,16 @@ describe.skipIf(!SERVER)('Azure SQL real · dos réplicas de la API', () => {
     expect(lista.filter(x => ids.includes(x.id)).length).toBe(20);
   }, 120_000);
 
+  it('sondeo por cambios: la marca avanza y otra réplica informa solo lo escrito', async () => {
+    const pedir = (i: number, url: string) => apps[i].inject({ url, headers: ADM }).then(r => r.json());
+    const antes = (await pedir(1, '/api/v1/stamp')).actualizado;
+    expect(await pedir(1, '/api/v1/cambios?desde=' + antes)).toEqual({ actualizado: antes, cambios: [] });
+    const id = (await cmd(0, 'apih_guardar_hito', { p_datos: { ini, nombre: 'Para el sondeo', fecha: '2026-11-07' } })).json().id;
+    const r = await pedir(1, '/api/v1/cambios?desde=' + antes);
+    expect(Number(r.actualizado)).toBeGreaterThan(Number(antes));
+    expect(r.cambios).toContainEqual(['APIH_Hitos', id]);
+  }, 120_000);
+
   it('la misma operación enviada a dos réplicas se aplica una sola vez', async () => {
     const op = 'integ-' + Date.now(), enviar = (i: number) => apps[i].inject({ method: 'POST', url: '/api/v1/comandos/apih_guardar_hito', headers: { ...ADM, 'x-apih-op': op }, payload: { p_datos: { ini, nombre: 'Una vez', fecha: '2026-11-07' } } });
     const rs = await Promise.all([enviar(0), enviar(1)]);

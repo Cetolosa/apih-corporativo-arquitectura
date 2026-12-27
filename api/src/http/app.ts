@@ -6,7 +6,7 @@ import cors from '@fastify/cors';
 import { ApihError, isArr, isObj, type Obj } from '../lib/j.js';
 import type { Servicio } from '../servicio.js';
 import { COMANDOS } from '../commands/index.js';
-import { listar, stamp, guardarLote, borrarLote, exigirGenerica } from '../domain/registros.js';
+import { listar, stamp, cambiosDesde, guardarLote, borrarLote, exigirGenerica } from '../domain/registros.js';
 import type { Principal } from '../domain/ctx.js';
 import { ErrorAuth, SincronizadorPerfiles, type Verificador, type Identidad } from './auth.js';
 import type { Config } from './config.js';
@@ -66,6 +66,7 @@ export async function crearApp(d: Deps): Promise<FastifyInstance> {
       return d.servicio.ejecutar(rq.principal!, false, ctx => listar(ctx, lista, off, lim));
     });
     api.get('/stamp', async (rq) => d.servicio.ejecutar(rq.principal!, false, ctx => stamp(ctx)));
+    api.get('/cambios', async (rq) => d.servicio.ejecutar(rq.principal!, false, ctx => cambiosDesde(ctx, Number((rq.query as Obj).desde ?? NaN))));
 
     /** Alta/cambio en lote con control de versión; `simular=true` valida sin guardar (importación JSON). */
     api.post('/registros/lote', async (rq) => {

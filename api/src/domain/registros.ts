@@ -52,12 +52,33 @@ async function vista(ctx: Ctx, r: Row, claves: string[], ve: boolean): Promise<F
   }
   return { lista: r.lista, id: r.id, datos, actualizado: r.actualizado, modificado_por: r.modificado_por, area: r.area, puede_editar: (await ctx.escribe(r.lista, r.id, r.area)) && (await ctx.esDueno(r.lista, r.id, r.propietario)) };
 }
-/** Marca de cambios: última modificación visible y cantidad de filas (la SPA la sondea para saber si recargar) */
+/** Marca de cambios: número de la última entrada de auditoría (la SPA la sondea para saber si hay algo nuevo). No recorre los registros. */
 export async function stamp(ctx: Ctx): Promise<{ actualizado: string; n: number }> {
   if ((await ctx.rol()) === null) return { actualizado: '0', n: 0 };
-  let max = '0', n = 0;
-  for (const r of await ctx.uow.todas()) { if (!(await ctx.ve(r))) continue; n++; if (r.actualizado > max) max = r.actualizado; }
-  return { actualizado: max, n };
+  return { actualizado: String(await ctx.uow.backend.marca()), n: 0 };
+}
+
+const RELEIBLES = new Set(['APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos', 'APIH_Bitacora']);
+export const MAX_CAMBIOS = 100;
+const MAX_ENTRADAS = 300;
+/** Qué registros releer para ponerse al día desde una marca. cambios = null: no se puede asegurar releyendo registros sueltos (configuración, comités, usuarios,
+ *  una iniciativa que cambió de área, o demasiados cambios) y la pantalla relee todo. */
+export async function cambiosDesde(ctx: Ctx, desde: number): Promise<{ actualizado: string; cambios: [string, string][] | null }> {
+  if ((await ctx.rol()) === null) return { actualizado: '0', cambios: null };
+  const marca = await ctx.uow.backend.marca(), actualizado = String(marca), todo = { actualizado, cambios: null };
+  if (!Number.isInteger(desde) || desde < 0 || desde > marca) return todo;
+  const entradas = await ctx.uow.backend.auditoriaDesde(desde, MAX_ENTRADAS + 1);
+  if (entradas.length > MAX_ENTRADAS) return todo;
+  const cambios = new Map<string, [string, string]>();
+  for (const e of entradas) {
+    const lista = e.lista ?? '', id = e.id_registro ?? '';
+    if (lista === 'APIH_Config' && !(await ctx.leeConfig(lista, id))) continue;   // preferencias de otra persona
+    if (!RELEIBLES.has(lista)) return todo;
+    if ((lista === 'APIH_Proyectos' || lista === 'APIH_Propuestas') && e.campos?.includes('area')) return todo;   // cambia quién ve lo suyo
+    const r = await ctx.uow.row(lista, id);
+    if (r ? await ctx.ve(r) : await ctx.veArea(e.area)) cambios.set(lista + '|' + id, [lista, id]);
+  }
+  return cambios.size > MAX_CAMBIOS ? todo : { actualizado, cambios: [...cambios.values()] };
 }
 
 export interface EntradaLote { lista: string; id: string; datos: string; /** versión leída; con ella la escritura es condicional */ version?: string | null; /** 'alta': el id no debe existir */ modo?: 'alta' | 'upsert' | 'cambio' }

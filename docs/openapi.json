@@ -177,7 +177,7 @@
     },
     "/api/v1/stamp": {
       "get": {
-        "summary": "Marca de cambios (última modificación y cantidad)",
+        "summary": "Marca de cambios (última entrada de auditoría)",
         "security": [
           {
             "entra": [
@@ -188,6 +188,33 @@
         "responses": {
           "200": {
             "description": "marca"
+          }
+        }
+      }
+    },
+    "/api/v1/cambios": {
+      "get": {
+        "summary": "Registros a releer desde una marca; cambios = null si hay que releer todo",
+        "parameters": [
+          {
+            "name": "desde",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "marca y registros"
           }
         }
       }
