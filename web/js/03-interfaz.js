@@ -246,6 +246,9 @@ document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== 
 const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
 const SIN_LISTAS = ['dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
 const LIBRES = ['go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom'];   // navegar y paginar no las necesita
+/* Crear o editar un hito, riesgo o decisión solo necesita ese registro (las iniciativas ya están; el resto lo valida el servidor) */
+const tengo = (t, id) => !!SUELTOS[t] && St[SUELTOS[t][1]].some(r => r.id === id);
+const basta = (a, d) => ['msave', 'mdanger', 'mconfirm', 'comment', 'applyrag'].includes(a) || (a === 'new' && !!SUELTOS[d.t]) || (a === 'edit' && tengo(d.t, d.id)) || (a === 'hitotoggle' && tengo('hito', d.id)) || (a === 'resolvedec' && tengo('dec', d.id));
 const sinDatos = e => { console.error(e); toast('No se pudieron cargar los datos: recarga la página', 'err'); };
 const cargarListas = () => DataService.pedirListas().then(nuevas => { if (nuevas) render(); }, sinDatos);
 let enEspera = false;   // una sola acción esperando: un segundo clic no la repite
@@ -281,7 +284,7 @@ function cuerpo(v) {
 }
 /* los filtros se aplican de inmediato; cualquier otra edición o búsqueda espera las listas y se repite */
 function espera(el, tipo) {
-  if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(el.dataset.chg)) return false;
+  if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(el.dataset.chg) || (el.dataset.chg === 'hitotoggle' && tengo('hito', el.dataset.id))) return false;
   const valor = el.value, marcado = el.checked;
   trasListas(() => { if (!el.isConnected) return; el.value = valor; el.checked = marcado; el.dispatchEvent(new Event(tipo, { bubbles: true })); });
   return true;
@@ -335,7 +338,7 @@ export function selectEntity(t, id, tab) { UI.sel = { t, id }; if (tab) UI.tab =
 /* Panel de un hito, riesgo o decisión que el navegador no tiene (una tabla paginada puede mostrarlo): se pide por código y se
  * suma a las listas. No se reescribe: los registros de negocio solo se guardan con comandos del servidor. */
 const SUELTOS = { hito: ['APIH_Hitos', 'hitos'], risk: ['APIH_Riesgos', 'riesgos'], dec: ['APIH_Decisiones', 'decisiones'] }, pedidos = new Map();
-function sumar(coll, objeto, puedeEditar) { if (!St[coll].some(y => y.id === objeto.id)) { St[coll].push(objeto); PERM.edit.set(objeto.id, puedeEditar); } }
+function sumar(coll, objeto, puedeEditar) { if (!St[coll].some(y => y.id === objeto.id)) { sanSt({ [coll]: [objeto] }); St[coll].push(objeto); PERM.edit.set(objeto.id, puedeEditar); } }
 /* Pide una sola vez por juego de datos; devuelve true mientras la respuesta no llega (si no vino, no existe o no es visible) */
 function traer(k, pedir, aplicar) {
   const datos = St, p = pedidos.get(k);
@@ -348,14 +351,14 @@ function traer(k, pedir, aplicar) {
 function pedirSuelto(sel) {
   const c = sel && SUELTOS[sel.t], svc = DataService.svc;
   if (!c || !svc || !svc.paginas || St[c[1]].some(r => r.id === sel.id)) return false;
-  return traer(sel.t + ':' + sel.id, () => svc.porCodigo([c[0]], [sel.id]), r => { const x = r.filas[0]; if (x) sumar(c[1], Object.assign({ id: x.id }, x.registro), x.puedeEditar); });
+  return traer(sel.t + ':' + sel.id, () => svc.porCodigo([c[0]], [sel.id]), r => svc._sueltos(r).forEach(y => sumar(y.coll, y.objeto, y.puedeEditar)));
 }
 /* Las filas que una tarjeta del servidor nombra y el navegador no tiene */
 export function pedirVarios(t, ids) {
   const c = SUELTOS[t], svc = DataService.svc;
   if (!c || !svc || !svc.paginas) return;
   const faltan = ids.filter(id => !St[c[1]].some(r => r.id === id));
-  if (faltan.length) traer(t + ':' + faltan.join(), () => svc.porCodigo([c[0]], faltan), r => r.filas.forEach(x => sumar(c[1], Object.assign({ id: x.id }, x.registro), x.puedeEditar)));
+  if (faltan.length) traer(t + ':' + faltan.join(), () => svc.porCodigo([c[0]], faltan), r => svc._sueltos(r).forEach(y => sumar(y.coll, y.objeto, y.puedeEditar)));
 }
 /* Lo mismo para una iniciativa completa (panel y ficha): ella, lo que cuelga de ella y aquellas de las que depende */
 export function pedirFicha(id) {
@@ -479,7 +482,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.gsearch')) { const g = $('#gsres'); if (g) g.classList.remove('open'); }
   if (e.target.closest('[data-nostop]')) return;   // el control maneja su propio clic (no abre la fila)
   const el = e.target.closest('[data-act]'); if (!el) return;
-  const a = el.dataset.act; if (Acts[a]) { e.preventDefault(); if (DataService.sinListas && !LIBRES.includes(a)) return trasListas(() => Acts[a](el.dataset, el, e)); Acts[a](el.dataset, el, e); }
+  const a = el.dataset.act; if (Acts[a]) { e.preventDefault(); if (DataService.sinListas && !LIBRES.includes(a) && !basta(a, el.dataset)) return trasListas(() => Acts[a](el.dataset, el, e)); Acts[a](el.dataset, el, e); }
 });
 document.addEventListener('input', e => { const r = e.target; if (r && r.dataset && r.dataset.rng != null && r.nextElementSibling) r.nextElementSibling.textContent = r.value + r.dataset.rng; });
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'mform') e.preventDefault(); }, true);
