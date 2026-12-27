@@ -5,6 +5,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   const b = await chromium.launch(launchOpts), p = await b.newPage({ viewport: { width: 1440, height: 1000 } }); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(() => localStorage.setItem('apih_tour22', '1'));
   await p.goto(URL); await p.waitForTimeout(1500);
+  await p.evaluate(() => DataService.pedirListas && DataService.pedirListas());   // esta prueba lee y arma las listas completas a mano
   if (!await p.evaluate(() => !!(DataService.svc && DataService.svc.paginas))) { console.log('OK parcial-srv (no aplica: sin lectura por página)'); await b.close(); return; }
   const pedidas = []; p.on('request', q => { if (/\/api\/v1\/registros\?lista=/.test(q.url())) pedidas.push(q.url()); });
   const ini = await p.evaluate(async () => (await cmdServidor('apih_guardar_iniciativa', { p_tipo: 'Proyecto', p_datos: { titulo: 'Parcial', lider: miUsuario(), area: 'BISE', motivoAlta: 'prueba', inicioPlan: addD(hoy(), -60), finPlan: addD(hoy(), 100) } })).id);

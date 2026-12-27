@@ -166,7 +166,7 @@ const NAV_GRUPO = ['proyectos', 'propuestas', 'hitos', 'riesgos'];   // «Inicia
 export function navBadge(k) {
   const srv = ENLACES.contador ? ENLACES.contador(k) : null;
   if (srv !== null) return srv;
-  if (DataService.sinListas) return 0;
+  if (DataService.sinListas && !['propuestas', 'analisis'].includes(k)) return 0;
   const L = scope();
   if (k === 'propuestas') return scopeP().filter(isLive).length;
   if (k === 'riesgos') return riesgosCriticos().length;
@@ -230,8 +230,7 @@ export function renderChrome() {
   const ms = $('#modeSeg'); if (ms) ms.innerHTML = ['simple', 'pro'].map(m => `<button class="${(0, ENLACES.modoUI)() === m ? 'on' : ''}" data-act="modo" data-m="${m}">${m === 'simple' ? 'Simple' : 'Profesional'}</button>`).join('');
   $('#app').classList.toggle('simple', (0, ENLACES.modoUI)() === 'simple'); $('#app').classList.toggle('sx', !!UI.sx);
   const as = $('#areaG'); if (as) as.innerHTML = selOpts(['Todas', ...(0, ENLACES.areasPermitidas)()], St.cfg.areaGlobal);
-  if (DataService.sinListas) { const bn = $('#bellN'), pb = $('#pop-bell'); if (bn) bn.textContent = ''; if (pb) pb.innerHTML = ''; }
-  else (0, ENLACES.bellPop)();
+  (0, ENLACES.bellPop)();   // avisos y alertas vienen calculados del servidor
   $('#app').classList.toggle('nopanel', !UI.panel || (UI.view === 'presentaciones' && !UI.sel));
   $('#app').classList.toggle('ro', (0, ENLACES.soloLectura)()); $('#app').classList.toggle('previo', !!CALC.previo);
 }
@@ -243,22 +242,34 @@ function scrollHints() {   /* N-U-09: avisa cuando un tablero se desplaza horizo
 }
 function kbFocusables() { $$('#main [data-act]').forEach(el => { if (el.matches('button,a,input,select,textarea,tr,td,th') || el.tabIndex >= 0 && el.hasAttribute('tabindex')) return; if (!el.matches(KB_ACT_TAGS) || el.dataset.act === 'noop') return; el.setAttribute('tabindex', '0'); if (!el.getAttribute('role')) el.setAttribute('role', 'button'); }); }
 document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== ' ') || !e.target || e.target.matches('button,a,input,select,textarea') || !e.target.dataset || !e.target.dataset.act || !e.target.closest('#main')) return; if (e.target.getAttribute('role') !== 'button') return; e.preventDefault(); e.target.click(); });
-/* Mientras llegan las listas pesadas, solo se dibuja lo que ya sale del servidor por página; el resto espera */
+/* Sin las listas pesadas solo se dibuja lo que ya sale del servidor por página; lo demás las pide (Cargando…) */
 const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
 const SIN_LISTAS = ['dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
-const LIBRES = ['go', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login'];
+const LIBRES = ['go', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom'];   // navegar y paginar no las necesita
+const sinDatos = e => { console.error(e); toast('No se pudieron cargar los datos: recarga la página', 'err'); };
+const cargarListas = () => DataService.pedirListas().then(nuevas => { if (nuevas) render(); }, sinDatos);
+let enEspera = false;   // una sola acción esperando: un segundo clic no la repite
+function trasListas(fn) {
+  toast('Cargando…'); if (enEspera) return; enEspera = true;
+  DataService.pedirListas().then(() => { enEspera = false; fn(); render(); }, e => { enEspera = false; sinDatos(e); });
+}
+export const conListas = fn => (DataService.sinListas ? trasListas(fn) : fn());   // para lo que no entra por un clic (arrastrar)
 function cuerpo(v) {
   if (!DataService.sinListas) return v.render();
-  if (!SIN_LISTAS.includes(UI.view) || respSel()) return ESPERA;
-  DataService.usoServidor = false;
-  const h = v.render();
-  return DataService.usoServidor ? h : ESPERA;
+  if (SIN_LISTAS.includes(UI.view) && !respSel()) {
+    DataService.usoServidor = false;
+    const h = v.render();
+    if (DataService.usoServidor) return h;
+  }
+  cargarListas();
+  return ESPERA;
 }
-/* con las listas pendientes solo se puede filtrar: buscar o editar esperaría datos que aún no están */
-function espera(el) {
+/* los filtros se aplican de inmediato; cualquier otra edición o búsqueda espera las listas y se repite */
+function espera(el, tipo) {
   if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(el.dataset.chg)) return false;
-  if (el.type === 'checkbox') el.checked = !el.checked;
-  toast('Cargando…'); return true;
+  const valor = el.value, marcado = el.checked;
+  trasListas(() => { if (!el.isConnected) return; el.value = valor; el.checked = marcado; el.dispatchEvent(new Event(tipo, { bubbles: true })); });
+  return true;
 }
 export function render() {
   syncFases(); ppInval(); try { if (!CALC.previo) (0, ENLACES.mantenerSrv)(); } catch (e) { console.error(e); } try { if (typeof ENLACES.chkInsignias === 'function' && !UI.bdPrev && !CALC.previo && !DataService.sinListas) (0, ENLACES.chkInsignias)(); } catch (e) { } (0, ENLACES.guardAdmin)(); (0, ENLACES.guardAcceso)();
@@ -339,7 +350,7 @@ export function pedirFicha(id) {
 }
 function renderPanel() {
   const p = $('#panel'); if (!p) return; const s = UI.sel; let h = '';
-  if (DataService.sinListas) { p.innerHTML = '<p class="mut" role="status">Cargando…</p>'; return; }
+  if (DataService.sinListas && UI.sel) { p.innerHTML = '<p class="mut" role="status">Cargando…</p>'; cargarListas(); return; }
   try {
     if (s && s.t === 'ini' && byId(s.id)) h = panelIni(byId(s.id));
     else if (s && s.t === 'risk' && St.riesgos.find(r => r.id === s.id)) h = panelRisk(St.riesgos.find(r => r.id === s.id));
@@ -450,12 +461,12 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.gsearch')) { const g = $('#gsres'); if (g) g.classList.remove('open'); }
   if (e.target.closest('[data-nostop]')) return;   // el control maneja su propio clic (no abre la fila)
   const el = e.target.closest('[data-act]'); if (!el) return;
-  const a = el.dataset.act; if (Acts[a]) { e.preventDefault(); if (DataService.sinListas && !LIBRES.includes(a)) return toast('Cargando…'); Acts[a](el.dataset, el, e); }
+  const a = el.dataset.act; if (Acts[a]) { e.preventDefault(); if (DataService.sinListas && !LIBRES.includes(a)) return trasListas(() => Acts[a](el.dataset, el, e)); Acts[a](el.dataset, el, e); }
 });
 document.addEventListener('input', e => { const r = e.target; if (r && r.dataset && r.dataset.rng != null && r.nextElementSibling) r.nextElementSibling.textContent = r.value + r.dataset.rng; });
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'mform') e.preventDefault(); }, true);
-document.addEventListener('input', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') { const f = Chg[el.dataset.chg]; if (f && el.dataset.live !== 'no' && !espera(el)) { clearTimeout(Chg._dt); Chg._dt = setTimeout(() => f(el, e), 180); } } });
-document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') return; const f = Chg[el.dataset.chg]; if (f && !espera(el)) f(el, e); });
+document.addEventListener('input', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') { const f = Chg[el.dataset.chg]; if (f && el.dataset.live !== 'no' && !espera(el, 'input')) { clearTimeout(Chg._dt); Chg._dt = setTimeout(() => f(el, e), 180); } } });
+document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') return; const f = Chg[el.dataset.chg]; if (f && !espera(el, 'change')) f(el, e); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if ($('#modal')) Modal.close(); else closePops(); }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('article.icard[data-act],[role=button][data-act]:not(button)') && e.target === document.activeElement) { e.preventDefault(); e.target.click(); }
@@ -611,4 +622,4 @@ Acts.cmdk = () => {
 };
 function ckClose() { const m = $('#cmdk'); if (m) m.remove(); }
 Acts.ckrun = d => { const c = CK.items[+d.n]; ckClose(); if (c) c.run(); };
-document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (DataService.sinListas) return toast('Cargando…'); Acts.cmdk(); } });
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (DataService.sinListas) return trasListas(() => Acts.cmdk()); Acts.cmdk(); } });

@@ -248,7 +248,7 @@ export const DataService = {
     const pre = v.arranque ? await v.arranque(COLLS.filter(e => diferir !== true || e !== 'audit').concat('settings')).catch(() => null) : null;   // todo lo básico en una sola consulta; sin la función, una por lista
     const sinBitacora = this.sinBitacora = diferir === true && !!pre;   // la bitácora crece sin límite: al arrancar se pide después (completar)
     // con lectura por página, las listas pesadas llegan después de la primera pintura; si ya se muestra la última vista, se carga todo como antes
-    const aplazar = this.faltanListas = diferir === true && !!v.paginas && !CALC.previo;
+    const aplazar = !!v.paginas && !CALC.previo && !this.listasPedidas;   // con lectura por página, las listas pesadas solo se piden cuando algo las usa (pedirListas)
     const pesada = leer => aplazar ? Promise.resolve([]) : leer();
     const tardios = this.tardios();
     const inicio = diferir === true, aparte = inicio || !!this.calcAparte, yaTardios = diferir ? null : tardios();
@@ -259,7 +259,6 @@ export const DataService = {
     LOCAL_CFG.forEach(k => { cfg[k] = (St && St.cfg && St.cfg[k]) || defaultCfg()[k]; });
     const listos = diferir ? null : await yaTardios;
     if (!inicio && n !== this.lectura) return null;
-    this.sinListas = aplazar;
     const turno = this.turno = (this.turno || 0) + 1;
     // viniendo de la vista guardada o releyendo, los valores ya calculados se mantienen a la vista hasta que lleguen los nuevos
     Object.assign(CALC, CALC.previo ? { pend: false, pendCalc: false, previo: false, viejo: true } : diferir === 'tardios' ? { pend: !!CALC.pend, pendCalc: false, viejo: true } : { hoy: '', senales: {}, trabajo: [], ini: {}, hitos: {}, riesgos: {}, cielo: null, viejo: false, pend: !listos, pendCalc: inicio }, calc || {});   // valores calculados: del servidor
@@ -277,6 +276,7 @@ export const DataService = {
     const ini = [...prjs, ...props];
     let S = { v: 3, cfg, ini, hitos, riesgos, decisiones, comites, bitacora, compromisos: compromisos || [], cambios: cambios || [], notas: notas || [], documentos: docs || [], pres: set.pres || [], ptpl: set.ptpl || [], ptema: set.ptema || {}, psnap: Object.fromEntries(Object.keys(set).filter(k => k.startsWith('psnap:')).map(k => [k.slice(6), set[k]])), usuarios: personas, eventos: set.eventos || [], cfgU: set.cfgU || {}, seq: set.seq || {} };
     S.empty = !ini.length && !hitos.length && !riesgos.length;
+    if (aplazar) S.sinListas = true;   // la marca viaja con los datos: si la relectura no se aplica, siguen valiendo los anteriores
     return S;
   },
   /* si el cálculo falla (corte o demora del servidor) se reintenta a los 3, 9 y 27 s antes de pedir recargar */
@@ -292,22 +292,10 @@ export const DataService = {
       if (typeof ENLACES.render === 'function' && !(document.activeElement && document.activeElement.matches('#app input, #app textarea'))) (0, ENLACES.render)();
     };
     const bitP = this.sinBitacora ? v.getAudit().catch(() => null) : null;   // lectura liviana: viaja junto con los cálculos, sin alargar la carga
-    const sin404 = e => { if (e.status === 404) return []; throw e; };
-    const listasP = this.faltanListas ? Promise.all([v.getRisks(), v.getMilestones(), v.getDecisions(), v.getCommitments().catch(sin404), v.getChanges().catch(sin404)]).catch(e => ({ error: e })) : null;
     if (conCalculos) {
       const calc = await v.calculos();
       if (this.turno !== turno) return;   // una lectura posterior manda
       Object.assign(CALC, calc, { pendCalc: false }); pintar();
-    }
-    if (listasP) {
-      const l = await listasP;
-      if (this.turno !== turno) return;
-      if (l.error) throw l.error;
-      const [riesgos, hitos, decisiones, compromisos, cambios] = l;
-      Object.assign(ENLACES.St, (0, ENLACES.sanSt)({ riesgos, hitos, decisiones, compromisos, cambios }));
-      this.faltanListas = this.sinListas = false;
-      if (this.snap) { const foto = this.snapshot(ENLACES.St); ['risks', 'milestones', 'decisions', 'commitments', 'changes'].forEach(e => { this.snap[e] = foto[e]; }); }
-      (0, ENLACES.render)();
     }
     if (bitP) {
       const bit = await bitP;
@@ -324,6 +312,23 @@ export const DataService = {
     if (!falta) return this.guardarVista();
     if (fallo < 3) setTimeout(() => { if (this.turno === turno) this.completar(tardios, turno, false, fallo + 1).catch(e => console.error(e)); }, 1000 * 3 ** (fallo + 1));
     else (0, ENLACES.toast)('No se pudieron actualizar algunos indicadores: recarga la página', 'err');
+  },
+  get sinListas() { return !!(ENLACES.St && ENLACES.St.sinListas); },
+  /* Trae las listas pesadas la primera vez que una pantalla o acción las necesita; desde ahí cada relectura las incluye.
+     Devuelve true solo a quien las incorporó (es quien debe redibujar). */
+  async pedirListas() {
+    this.listasPedidas = true;
+    while (this.sinListas) {
+      const base = ENLACES.St, v = this.svc, sin404 = e => { if (e.status === 404) return []; throw e; };
+      const l = await (this.enListas || (this.enListas = Promise.all([v.getRisks(), v.getMilestones(), v.getDecisions(), v.getCommitments().catch(sin404), v.getChanges().catch(sin404)]).finally(() => { this.enListas = null; })));
+      if (ENLACES.St !== base || !base.sinListas) continue;   // hubo una relectura en medio, o ya las incorporó otro
+      const [riesgos, hitos, decisiones, compromisos, cambios] = l;
+      Object.assign(base, (0, ENLACES.sanSt)({ riesgos, hitos, decisiones, compromisos, cambios }));
+      delete base.sinListas; ENLACES._alertCache = null;
+      if (this.snap) { const foto = this.snapshot(base); ['risks', 'milestones', 'decisions', 'commitments', 'changes'].forEach(e => { this.snap[e] = foto[e]; }); }
+      return true;
+    }
+    return false;
   },
   /* firma por registro = JSON del registro (sirve para saber si algo cambió en el servidor) */
   snapshot(S) {
@@ -405,7 +410,7 @@ export const DataService = {
      Devuelve false si no se puede asegurar el resultado: entonces se relee todo, como antes. */
   async releerEscritos(escritos) {
     const v = this.svc, admitidas = ['APIH_Hitos', 'APIH_Riesgos', 'APIH_Compromisos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Proyectos', 'APIH_Propuestas', 'APIH_Bitacora'];
-    const libre = () => !this.busy && !this.dirty && !this.leyendo && !this.faltanListas && !this.sinBitacora && !CALC.previo;
+    const libre = () => !this.busy && !this.dirty && !this.leyendo && !this.sinBitacora && !CALC.previo;
     if (!v.releidos || !escritos || !escritos.length || !this.snap || !libre() || escritos.some(x => !admitidas.includes(x[0]))) return false;
     const base = ENLACES.St, lectura = this.lectura, gen = this.gen || 0;
     let filas;
@@ -416,6 +421,7 @@ export const DataService = {
       const coll = ESQUEMA[f.ent].coll;
       if (!tocadas.has(coll)) { S[coll] = base[coll].slice(); tocadas.add(coll); }
       const k = S[coll].findIndex(o => o.id === f.id);
+      if (k < 0 && base.sinListas && ['hitos', 'riesgos', 'decisiones', 'compromisos', 'cambios'].includes(coll)) continue;   // lista no traída: solo se actualiza lo que ya está suelto en pantalla
       if (!f.objeto) { if (coll === 'ini') return false; if (k >= 0) S[coll].splice(k, 1); this.snap[f.ent].delete(f.id); continue; }
       (0, ENLACES.sanSt)({ [coll]: [f.objeto] });
       if (k >= 0) S[coll][k] = f.objeto; else if (coll === 'ini') return false; else S[coll].push(f.objeto);
@@ -441,7 +447,7 @@ export const DataService = {
     }
     const same = COLLS.every(e => { const a = snap[e], b = this.snap[e]; return a.size === b.size && [...a].every(([k, s]) => b.get(k) === s); }) && settingKeys(S).every(k => snap.settings.get(k) === this.snap.settings.get(k));
     this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' });
-    if (same && !force) { this.guardarVista(); return; }
+    if (same && !force && !S.sinListas) { this.guardarVista(); return; }   // sin las listas no se puede comparar: se redibuja y se vuelven a pedir las páginas
     ENLACES.St = S; this.snap = snap; this.dirty = false; ENLACES._alertCache = null; if (typeof ENLACES.shell === 'function') { (0, ENLACES.shell)(); } (0, ENLACES.render)();
     this.guardarVista();
     if (!silent) (0, ENLACES.toast)('Datos recargados desde ' + backendName());
