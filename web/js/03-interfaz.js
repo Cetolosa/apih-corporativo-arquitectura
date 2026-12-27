@@ -245,10 +245,13 @@ document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== 
 /* Sin las listas pesadas solo se dibuja lo que ya sale del servidor por página; lo demás las pide (Cargando…) */
 const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
 const SIN_LISTAS = ['dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
-const LIBRES = ['go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom'];   // navegar y paginar no las necesita
-/* Crear o editar un hito, riesgo o decisión solo necesita ese registro (las iniciativas ya están; el resto lo valida el servidor) */
-const tengo = (t, id) => !!SUELTOS[t] && St[SUELTOS[t][1]].some(r => r.id === id);
-const basta = (a, d) => ['msave', 'mdanger', 'mconfirm', 'comment', 'applyrag'].includes(a) || (a === 'new' && !!SUELTOS[d.t]) || (a === 'edit' && tengo(d.t, d.id)) || (a === 'hitotoggle' && tengo('hito', d.id)) || (a === 'resolvedec' && tengo('dec', d.id));
+const LIBRES = ['go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
+  'acuv', 'chge', 'caph', 'capopen', 'cday', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
+/* Crear o editar un registro solo necesita ese registro (las iniciativas y los comités ya están; el resto lo valida el servidor) */
+const tengo = (t, id) => St[SUELTOS[t][1]].some(r => r.id === id);
+const DE_UNO = { hitotoggle: 'hito', resolvedec: 'dec', acuedit: 'acu', acutoggle: 'acu', chgedit: 'chg', chgdec: 'chg' };
+const deUno = (a, d) => { const t = a === 'edit' ? d.t : DE_UNO[a]; return SUELTOS[t] ? [t, d.id] : null; };
+const libre = (a, d) => ['msave', 'mdanger', 'mconfirm', 'comment', 'applyrag', 'acunew', 'chgnew', 'ctoggle'].includes(a) || ((a === 'new' || a === 'edit') && d.t === 'com') || (a === 'new' && !!SUELTOS[d.t]);
 const sinDatos = e => { console.error(e); toast('No se pudieron cargar los datos: recarga la página', 'err'); };
 const cargarListas = () => DataService.pedirListas().then(nuevas => { if (nuevas) render(); }, sinDatos);
 let enEspera = false;   // una sola acción esperando: un segundo clic no la repite
@@ -257,6 +260,20 @@ function trasListas(fn) {
   DataService.pedirListas().then(() => { enEspera = false; fn(); render(); }, e => { enEspera = false; sinDatos(e); });
 }
 export const conListas = fn => (DataService.sinListas ? trasListas(fn) : fn());   // para lo que no entra por un clic (arrastrar)
+/* La acción corre cuando está lo que necesita: nada, su registro (se pide por código) o las listas */
+function conLoSuyo(a, d, fn) {
+  if (!DataService.sinListas || LIBRES.includes(a) || libre(a, d)) return fn();
+  const u = deUno(a, d);
+  if (!u) return trasListas(fn);
+  if (tengo(...u)) return fn();
+  toast('Cargando…'); if (enEspera) return; enEspera = true;
+  const svc = DataService.svc;
+  svc.porCodigo([SUELTOS[u[0]][0]], [u[1]]).then(r => {
+    svc._sueltos(r).forEach(y => sumar(y.coll, y.objeto, y.puedeEditar)); enEspera = false;
+    if (tengo(...u)) fn(); else trasListas(fn);
+    render();
+  }, e => { enEspera = false; sinDatos(e); });
+}
 /* Sin las listas, el panel y la ficha de una iniciativa piden solo lo suyo (una vez por juego de datos); devuelve true mientras falta */
 function faltaFicha(id) {
   if (St.fichas && St.fichas.has(id)) return false;
@@ -277,16 +294,18 @@ function cuerpo(v) {
   if (SIN_LISTAS.includes(UI.view) && !respSel()) {
     DataService.usoServidor = false;
     const h = v.render();
-    if (DataService.usoServidor) return h;
+    if (DataService.usoServidor || CALC.pendCalc) return h;   // con los cálculos en camino solo hay esqueleto: aún no se sabe qué necesita
   }
   cargarListas();
   return ESPERA;
 }
 /* los filtros se aplican de inmediato; cualquier otra edición o búsqueda espera las listas y se repite */
 function espera(el, tipo) {
-  if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(el.dataset.chg) || (el.dataset.chg === 'hitotoggle' && tengo('hito', el.dataset.id))) return false;
+  const a = el.dataset.chg;
+  if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(a) || libre(a, el.dataset)) return false;
+  const u = deUno(a, el.dataset); if (u && tengo(...u)) return false;
   const valor = el.value, marcado = el.checked;
-  trasListas(() => { if (!el.isConnected) return; el.value = valor; el.checked = marcado; el.dispatchEvent(new Event(tipo, { bubbles: true })); });
+  conLoSuyo(a, el.dataset, () => { if (!el.isConnected) return; el.value = valor; el.checked = marcado; el.dispatchEvent(new Event(tipo, { bubbles: true })); });
   return true;
 }
 export function render() {
@@ -337,7 +356,7 @@ export const asignar_refresh = v => (refresh = v);
 export function selectEntity(t, id, tab) { UI.sel = { t, id }; if (tab) UI.tab = tab; else if (t === 'ini') UI.tab = UI.tab || 'resumen'; UI.panel = true; render(); if (t === 'ini') requestAnimationFrame(() => { const c = document.querySelector('.icard.sel'); if (c && c.scrollIntoView) c.scrollIntoView({ block: 'center', inline: 'nearest' }); }); }
 /* Panel de un hito, riesgo o decisión que el navegador no tiene (una tabla paginada puede mostrarlo): se pide por código y se
  * suma a las listas. No se reescribe: los registros de negocio solo se guardan con comandos del servidor. */
-const SUELTOS = { hito: ['APIH_Hitos', 'hitos'], risk: ['APIH_Riesgos', 'riesgos'], dec: ['APIH_Decisiones', 'decisiones'] }, pedidos = new Map();
+const SUELTOS = { hito: ['APIH_Hitos', 'hitos'], risk: ['APIH_Riesgos', 'riesgos'], dec: ['APIH_Decisiones', 'decisiones'], acu: ['APIH_Compromisos', 'compromisos'], chg: ['APIH_Cambios', 'cambios'] }, pedidos = new Map();
 function sumar(coll, objeto, puedeEditar) { if (!St[coll].some(y => y.id === objeto.id)) { sanSt({ [coll]: [objeto] }); St[coll].push(objeto); PERM.edit.set(objeto.id, puedeEditar); } }
 /* Pide una sola vez por juego de datos; devuelve true mientras la respuesta no llega (si no vino, no existe o no es visible) */
 function traer(k, pedir, aplicar) {
@@ -482,7 +501,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.gsearch')) { const g = $('#gsres'); if (g) g.classList.remove('open'); }
   if (e.target.closest('[data-nostop]')) return;   // el control maneja su propio clic (no abre la fila)
   const el = e.target.closest('[data-act]'); if (!el) return;
-  const a = el.dataset.act; if (Acts[a]) { e.preventDefault(); if (DataService.sinListas && !LIBRES.includes(a) && !basta(a, el.dataset)) return trasListas(() => Acts[a](el.dataset, el, e)); Acts[a](el.dataset, el, e); }
+  const a = el.dataset.act; if (Acts[a]) { e.preventDefault(); conLoSuyo(a, el.dataset, () => Acts[a](el.dataset, el, e)); }
 });
 document.addEventListener('input', e => { const r = e.target; if (r && r.dataset && r.dataset.rng != null && r.nextElementSibling) r.nextElementSibling.textContent = r.value + r.dataset.rng; });
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'mform') e.preventDefault(); }, true);
