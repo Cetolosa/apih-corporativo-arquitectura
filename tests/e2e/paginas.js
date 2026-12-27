@@ -34,6 +34,14 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     try { await p.waitForFunction(t => (document.querySelector('#view') || document.body).textContent.includes(t), texto, { timeout: 10000 }); r[vista] = pide.some(x => x.c === 'apih_lista_' + vista); }
     catch (e) { r[vista] = false; }
   }
+  // Inicio: las tarjetas del servidor se llenan aunque el navegador no tenga esas filas
+  await p.evaluate(() => go('dashboard')); await p.waitForTimeout(1200);
+  const tarjetas = () => p.evaluate(() => [...document.querySelectorAll('#main [data-act="sel"]')].map(e => e.dataset.t + ':' + e.dataset.id).filter(x => !x.startsWith('ini:')).sort().join());
+  const antes = await tarjetas();
+  await p.evaluate(() => { St.hitos = []; St.riesgos = []; St.decisiones = []; render(); });
+  try { await p.waitForFunction(a => [...document.querySelectorAll('#main [data-act="sel"]')].map(e => e.dataset.t + ':' + e.dataset.id).filter(x => !x.startsWith('ini:')).sort().join() === a, antes, { timeout: 10000 }); r.inicioPorCodigo = antes.length > 0; }
+  catch (e) { r.inicioPorCodigo = false; }
+  await p.evaluate(() => DataService.refresh(false, true)); await p.waitForTimeout(800);
   // tabla de Iniciativas: mismas filas y mismo pie que con la carga completa
   const foto = () => p.evaluate(() => ({ filas: [...document.querySelectorAll('tbody tr[data-t="ini"]')].map(t => t.dataset.id), pie: document.querySelector('table.tbl tfoot').textContent.replace(/\s+/g, ' ').trim() }));
   await p.evaluate(() => go('portfolio'));

@@ -1,6 +1,6 @@
 import { ENLACES } from './00-registro.js';
 import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASES_ACT, FASES_PIPE, FASES_PRJ, FASES_PROP, FASE_COLOR, HITOS, MES3, RAGS, RAG_C, RIESGOS, St, addD, avatar, by, byId, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtBig, fmtD, fmtDL, fmtMon, fmtN, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, inArea, isActive, isDone, isLive, kpis, monKeys, monMain, monOf, nameOf, nivelRiesgo, pD, pad, pct, pctMon, planSeg, respSel, planTipo, porTipo, quarter, rel, restTxt, riesgoAbierto, riesgosCriticos, riesgosDe, roiTxt, scope, scopeAll, scopeP, sumM, toISO, uniq, tonoOnTrack } from './01-nucleo.js';
-import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, download, empty, estPill, fasePill, go, iniLink, openForm, pageHead, prioPill, prog, ragPill, render, selOpts, stackBar, toCSV, toast } from './03-interfaz.js';
+import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, download, empty, estPill, fasePill, go, iniLink, openForm, pageHead, pedirVarios, prioPill, prog, ragPill, render, selOpts, stackBar, toCSV, toast } from './03-interfaz.js';
 import { cmdServidor, myWork, priorScore, semFase } from './04-flujos.js';
 import { CALC, ventanasSrv } from './01-nucleo.js';
 
@@ -79,6 +79,7 @@ function delNavegador() {
 function delServidor(d) {
   const de = (lista, ids) => { const q = new Set(ids), mapa = new Map(); lista.forEach(x => { if (q.has(x.id)) mapa.set(x.id, x); }); return ids.map(id => mapa.get(id)).filter(Boolean); };
   const inis = ids => ids.map(byId).filter(Boolean), M = d.montos, clp = k => (M[k] || {}).CLP || 0;
+  pedirVarios('risk', d.riesgos.top); pedirVarios('hito', d.hitos.proximos); pedirVarios('dec', d.decisiones.primeras);
   return {
     K: Object.assign({}, d.kpis, { M, pres: clp('pres'), gas: clp('gas'), presPipe: clp('presPipe'), valorPipe: clp('valorPipe'), beneficio: clp('beneficio'), ontrackPct: d.kpis.activos ? d.kpis.ontrack / d.kpis.activos * 100 : 0 }),
     risks: de(St.riesgos, d.riesgos.top), nRiesgos: d.riesgos.abiertos, crit: inis(d.criticos),
