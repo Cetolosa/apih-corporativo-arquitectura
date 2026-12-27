@@ -1,6 +1,6 @@
 /* 07b-gobierno-analisis-capacidad — continuación de 07-gobierno.js (se partió por tamaño; sin cambios de comportamiento). */
 import { ENLACES } from './00-registro.js';
-import { CALC, APIH_CONFIG, PERM, DECS, FASES_ACT, FL, HITOS, MESES, RAG_C, St, _PP, _nrm, avatar, by, byId, critScore, desv, diffD, esAdmin, esAdminReal, esProp, esc, expo, fmtD, fmtMon, fmtN, fmtTot, hoy, icon, inArea, isLive, kpis, miUsuario, monOf, nameOf, pD, pct, pctMon, personProjects, ppInval, ragSugerido, respSel, riesgosCriticos, save, scope, scopeP, uniq, tonoOnTrack } from './01-nucleo.js';
+import { CALC, APIH_CONFIG, PERM, DECS, FASES_ACT, FL, HITOS, MESES, RAG_C, St, _PP, _nrm, avatar, by, byId, critScore, desv, diffD, esAdmin, esAdminReal, esProp, esc, expo, fmtD, fmtMon, fmtN, fmtTot, hoy, icon, inArea, isLive, kpis, miUsuario, monOf, nameOf, pD, pct, pctMon, nombresSinListas, personProjects, ppInval, ragSugerido, respSel, riesgosCriticos, save, scope, scopeP, uniq, tonoOnTrack } from './01-nucleo.js';
 import { DataService } from './02-datos.js';
 import { Acts, Chg, F, Modal, UI, Views, btn, copyText, download, empty, go, kv, openForm, pageHead, refresh, render, selOpts, selectEntity, spark, toCSV, toast } from './03-interfaz.js';
 import { decForm, hitoForm, riskForm, toggleHito } from './03b-interfaz-excel-formularios.js';
@@ -263,8 +263,12 @@ const sinFiltros = v => v === 'admin' || v === 'miconfig' || v === 'ficha';
 function filtrosHTML() {
   if (sinFiltros(UI.view)) return '';
   const A = St.cfg.areaGlobal, R = FL.resp, me = miUsuario(), on = A !== 'Todas' || respSel();
-  personProjects('');   // asegura el índice
-  const resps = uniq([...St.usuarios.map(u => u.n), ...Object.keys(_PP)]).sort();
+  // con lectura por páginas los nombres de hitos, riesgos y decisiones los da el servidor: no hacen falta las listas
+  const srv = ENLACES.cifrasResponsables ? (0, ENLACES.cifrasResponsables)() : null;
+  let nombres;
+  if (srv && !srv.error) nombres = [...nombresSinListas(), ...(srv.d || []), ...(!srv.d && respSel() ? [respSel()] : [])];
+  else { personProjects(''); nombres = Object.keys(_PP); }
+  const resps = uniq([...St.usuarios.map(u => u.n), ...nombres]).sort();
   return `<div class="flt-bar" role="group" aria-label="Filtros globales">
     <span class="tb-l">${icon('filter', 14)} Filtros</span>
     <label class="flt"><small>Área</small><select data-chg="areaG" aria-label="Área">${selOpts(['Todas', ...areasPermitidas()], A)}</select></label>

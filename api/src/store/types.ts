@@ -176,6 +176,7 @@ export interface Backend {
   hojaRuta?(q: ConsultaHojaRuta): Promise<{ ids: string[]; total: number } | null>;
   capacidad?(q: ConsultaCapacidad): Promise<DatosCapacidad | null>;
   contadores?(q: ConsultaContadores): Promise<Contadores>;
+  responsables?(q: Pick<ConsultaContadores, 'alcance'>): Promise<string[]>;
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
   iniciativasPagina?(q: ConsultaIniciativas): Promise<PaginaIniciativas>;
   tramitesPagina?(c: ConsultaTramites): Promise<PaginaTramites>;
