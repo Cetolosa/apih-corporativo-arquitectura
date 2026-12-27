@@ -270,7 +270,23 @@ export class ApiService {
   }
   async stamp() { const { data } = await this._http('stamp'); return ((data && data.actualizado) || '0') + '|' + ((data && data.n) != null ? data.n : '?'); }
   /* Comandos del servidor: la lógica transaccional vive en la API, no en el navegador */
-  async _rpc(nombre, args, opt) { const { data } = await this._http('comandos/' + nombre, { method: 'POST', body: JSON.stringify(args || {}), ...opt }); return data; }
+  async _rpc(nombre, args, opt) {
+    const { data, res } = await this._http('comandos/' + nombre, { method: 'POST', body: JSON.stringify(args || {}), ...opt });
+    if (!opt.lectura) { const c = res.headers.get('x-apih-cambios'); this.escritos = c ? JSON.parse(decodeURIComponent(c)) : null; }   // qué registros tocó el último guardado
+    return data;
+  }
+  /* Los registros que tocó el último guardado, con la forma de la carga completa; lo que no vuelve se borró (o dejó de verse) */
+  async releidos(escritos) {
+    const r = await this.porCodigo([...new Set(escritos.map(x => x[0]))], [...new Set(escritos.map(x => x[1]))]);
+    const hay = new Map(r.filas.map(x => [x.lista + '|' + x.id, x]));
+    return escritos.map(([lista, id]) => {
+      const ent = ENT_DE[lista], x = hay.get(lista + '|' + id);
+      if (!x) return { ent, id, objeto: null };
+      const objeto = this._sueltos({ filas: [x] })[0].objeto;
+      this.ids[ent][objeto.id] = id; (this.ver = this.ver || {})[ent + ':' + id] = x.actualizado || null; (this.edit = this.edit || new Map()).set(id, !!x.puedeEditar);
+      return { ent, id, objeto };
+    });
+  }
   /* Cada escritura lleva un identificador de operación: el servidor las atiende de a una y no aplica dos veces la misma.
      Si no se supo el resultado, el identificador se conserva para que repetir el mismo envío no duplique nada. */
   async rpc(nombre, args) {

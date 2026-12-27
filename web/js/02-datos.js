@@ -250,7 +250,7 @@ export const DataService = {
     // con lectura por página, las listas pesadas llegan después de la primera pintura; si ya se muestra la última vista, se carga todo como antes
     const aplazar = this.faltanListas = diferir === true && !!v.paginas && !CALC.previo;
     const pesada = leer => aplazar ? Promise.resolve([]) : leer();
-    const tardios = () => Promise.all([v.rpc('apih_cielo', {}).catch(() => undefined), v.rpc('apih_trabajo', {}).catch(() => undefined)]);   // undefined = falló
+    const tardios = this.tardios();
     const inicio = diferir === true, aparte = inicio || !!this.calcAparte, yaTardios = diferir ? null : tardios();
     const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), pesada(() => v.getRisks()), pesada(() => v.getMilestones()), pesada(() => v.getDecisions()), sinBitacora ? (previa || []).slice() : v.getAudit(), v.getCommittees(), v.getSettings(), pesada(() => v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; })), pesada(() => v.getChanges().catch(e => { if (e.status === 404) return []; throw e; })), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
       pre ? pre.defaults : v.rpc('apih_defaults', {}).catch(() => ({})),   // valores por defecto de los parámetros de negocio: del servidor
@@ -401,6 +401,34 @@ export const DataService = {
       } finally { this.leyendo--; }
     } catch (e) { this.setStatus({ state: 'error', msg: 'Error al leer ' + backendName(), err: e.message }); if (!silent) (0, ENLACES.toast)(e.message, 'err'); return false; }
   },
+  /* Tras guardar un hito, riesgo o compromiso se releen solo los registros que el servidor dice haber escrito, no todas las listas.
+     Devuelve false si no se puede asegurar el resultado: entonces se relee todo, como antes. */
+  async releerEscritos(escritos) {
+    const v = this.svc, admitidas = ['APIH_Hitos', 'APIH_Riesgos', 'APIH_Compromisos', 'APIH_Proyectos', 'APIH_Propuestas', 'APIH_Bitacora'];
+    const libre = () => !this.busy && !this.dirty && !this.leyendo && !this.faltanListas && !this.sinBitacora && !CALC.previo;
+    if (!v.releidos || !escritos || !escritos.length || !this.snap || !libre() || escritos.some(x => !admitidas.includes(x[0]))) return false;
+    const base = ENLACES.St, lectura = this.lectura, gen = this.gen || 0;
+    let filas;
+    try { filas = await v.releidos(escritos); } catch (e) { console.error(e); return false; }
+    if (ENLACES.St !== base || this.lectura !== lectura || (this.gen || 0) !== gen || !libre()) return false;   // otra lectura o edición en medio
+    const S = Object.assign({}, base), tocadas = new Set();
+    for (const f of filas) {
+      const coll = ESQUEMA[f.ent].coll;
+      if (!tocadas.has(coll)) { S[coll] = base[coll].slice(); tocadas.add(coll); }
+      const k = S[coll].findIndex(o => o.id === f.id);
+      if (!f.objeto) { if (coll === 'ini') return false; if (k >= 0) S[coll].splice(k, 1); this.snap[f.ent].delete(f.id); continue; }
+      (0, ENLACES.sanSt)({ [coll]: [f.objeto] });
+      if (k >= 0) S[coll][k] = f.objeto; else if (coll === 'ini') return false; else S[coll].push(f.objeto);
+      this.snap[f.ent].set(f.objeto.id, JSON.stringify(f.objeto));
+    }
+    if (tocadas.has('bitacora')) S.bitacora.sort((a, b) => (a.ts < b.ts ? 1 : -1));
+    ENLACES.St = S; ENLACES._alertCache = null; const turno = this.turno = (this.turno || 0) + 1;   // con datos nuevos se vuelven a pedir las páginas y cifras
+    Object.assign(CALC, { pendCalc: false, viejo: true });
+    (0, ENLACES.render)();
+    this.resto = this.programar(this.tardios(), turno, true, 0);
+    return true;
+  },
+  tardios() { const v = this.svc; return () => Promise.all([v.rpc('apih_cielo', {}).catch(() => undefined), v.rpc('apih_trabajo', {}).catch(() => undefined)]); },   // undefined = falló
   async aplicar(S, silent, force, t0, gen0) {
     const snap = this.snapshot(S);
     /* si el usuario editó mientras se leía, no se pisa su trabajo con la lectura (salvo force) */

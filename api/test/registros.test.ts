@@ -16,7 +16,7 @@ describe('apih_lista_registros', () => {
   it('entrega a cada perfil lo mismo que la lista completa, limitado a los códigos pedidos', async () => {
     for (const who of [ADMIN, ED_TI, LECTOR, RESTR, 'nadie@aramark.cl']) {
       const ref: any[] = [];
-      for (const l of LISTAS) for (const r of await m.como(who, ctx => listar(ctx, l, 0, 1000))) if (IDS.includes(r.id)) ref.push({ id: r.id, lista: l, registro: JSON.parse(r.datos.slice(3)), puedeEditar: r.puede_editar });
+      for (const l of LISTAS) for (const r of await m.como(who, ctx => listar(ctx, l, 0, 1000))) if (IDS.includes(r.id)) ref.push({ id: r.id, lista: l, registro: JSON.parse(r.datos.slice(3)), puedeEditar: r.puede_editar, actualizado: r.actualizado });
       ref.sort((a, b) => (a.id < b.id ? -1 : 1));
       expect((await pedir(who, { listas: LISTAS, ids: IDS })).filas).toEqual(ref);
     }

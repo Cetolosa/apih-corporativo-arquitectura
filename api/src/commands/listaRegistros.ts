@@ -6,7 +6,7 @@ import { porCodigo, visibles, type FilaVista } from '../domain/registros.js';
 import { cmdLectura } from './tipos.js';
 
 export const MAX_CODIGOS = 200;
-const LISTAS = new Set(['APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos']);
+const LISTAS = new Set(['APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos', 'APIH_Bitacora']);
 const textos = (v: unknown): string[] => (isArr(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== '' && x.length <= 100))] : []);
 
 export async function listaRegistros(ctx: Ctx, a: Obj): Promise<Obj> {
@@ -18,7 +18,7 @@ export async function listaRegistros(ctx: Ctx, a: Obj): Promise<Obj> {
   for (const l of listas) for (const r of await porCodigo(ctx, l, ids)) {
     let registro: unknown;
     try { registro = JSON.parse(r.datos.slice(3)); } catch { continue; }
-    if (isObj(registro)) filas.push({ id: r.id, lista: l, registro, puedeEditar: r.puede_editar });
+    if (isObj(registro)) filas.push({ id: r.id, lista: l, registro, puedeEditar: r.puede_editar, actualizado: r.actualizado });
   }
   filas.sort((x, y) => (String(x.id) < String(y.id) ? -1 : String(x.id) > String(y.id) ? 1 : 0));
   return { filas, cursor: null };

@@ -7,7 +7,7 @@ import type { Backend } from './store/types.js';
 export class Servicio {
   constructor(public readonly backend: Backend, private readonly reloj: Clock = { now: () => new Date() }) {}
 
-  async ejecutar<T>(p: Principal, escribe: boolean, fn: (ctx: Ctx) => Promise<T>, op?: string): Promise<T> {
+  async ejecutar<T>(p: Principal, escribe: boolean, fn: (ctx: Ctx) => Promise<T>, op?: string, alConfirmar?: (escritos: [string, string][] | null) => void): Promise<T> {
     const quien = p.email ?? '';
     const correr = async (confirmar: boolean): Promise<T> => {
       // con el bloqueo tomado: la operación (cabecera x-apih-op) se anota en la misma transacción que sus cambios
@@ -15,7 +15,7 @@ export class Servicio {
       const uow = new UnitOfWork(this.backend, this.reloj);
       const ctx = new Ctx(uow, p);
       const r = await fn(ctx);
-      if (confirmar) { if (op && quien) uow.operacion(quien, op); await uow.commit(); }
+      if (confirmar) { if (op && quien) uow.operacion(quien, op); const escritos = alConfirmar ? uow.escritos() : null; await uow.commit(); alConfirmar?.(escritos); }
       return r;
     };
     return escribe ? this.backend.exclusivo(() => correr(true)) : correr(false);
