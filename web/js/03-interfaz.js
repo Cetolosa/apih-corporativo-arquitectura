@@ -56,7 +56,7 @@ export const Modal = {
     const m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'modal';
     m.innerHTML = `<div class="modal ${o.wide ? 'wide' : ''}" role="dialog" aria-modal="true" aria-label="${esc(o.title)}"><div class="m-h"><h2>${esc(o.title)}</h2><button class="icon-btn" data-act="mclose" aria-label="Cerrar">${icon('x')}</button></div><div class="m-b">${o.body}</div><div class="m-f">${o.footer || ''}</div></div>`;
     m.addEventListener('mousedown', e => { if (e.target === m) Modal.close(); });
-    document.body.appendChild(m); Modal.cur = o; const f = m.querySelector('input,select,textarea'); if (f) setTimeout(() => f.focus(), 30);
+    document.body.appendChild(m); Modal.cur = o; const f = m.querySelector('input:not([type=hidden]),select,textarea'); if (f) setTimeout(() => f.focus(), 30);
     /* el resto de la app queda inerte mientras el diálogo está abierto (foco y lectores de pantalla) */
     ['app'].forEach(id => { const e = document.getElementById(id); if (e && e !== m) e.setAttribute('inert', ''); });
     m.addEventListener('keydown', e => {
@@ -72,11 +72,36 @@ export const Modal = {
     const r = this._ret; this._ret = null; if (r && r.isConnected && typeof r.focus === 'function') { try { r.focus(); } catch (e) { } }
   }
 };
+const porBuscador = () => !!(DataService.svc && DataService.svc.paginas);
+/* El campo oculto guarda el código; solo se llena cuando lo escrito corresponde a una iniciativa que el servidor sugirió */
+function buscadorIni(f) {
+  const h = $('#f_' + f.k), q = $('#q_' + f.k), dl = $('#dl_' + f.k); if (!q || !h) return;
+  let n = 0, avisado = h.value;
+  const elegir = () => {
+    const t = q.value.trim(), op = [...dl.options].find(o => o.value === t || o.dataset.id === t.toUpperCase());
+    h.value = op ? op.dataset.id : (t && h.value && t === h.value + ' · ' + nameOf(h.value) ? h.value : '');
+    if ((h.value || !t) && h.value !== avisado) { avisado = h.value; h.dispatchEvent(new Event('change')); }
+    return !!h.value;
+  };
+  const buscar = async t => {
+    const k = ++n, r = await DataService.svc.buscarIni({ q: t, sb: true, tipo: f.tipo || '' });
+    if (k !== n || !dl.isConnected) return;
+    dl.replaceChildren(...r.filas.map(x => { const o = document.createElement('option'); o.value = x.id + ' · ' + (x.titulo || ''); o.dataset.id = x.id; return o; }));
+    if (document.activeElement === q) elegir();
+  };
+  const pedir = t => buscar(t).catch(e => toast('No se pudo buscar: ' + e.message, 'err'));
+  q.addEventListener('focus', () => { if (!dl.options.length && !q.value) pedir(''); });
+  q.addEventListener('input', () => { if (!elegir() && q.value.trim()) pedir(q.value.trim()); });
+}
 function fieldHTML(f, v) {
   const id = 'f_' + f.k, req = f.req ? ' <b class="req">*</b>' : '', cls = 'fld' + (f.w === 2 ? ' w2' : f.w === 3 ? ' w3' : '');
   let inp = '';
   if (f.t === 'textarea') inp = `<textarea id="${id}" name="${f.k}" rows="${f.rows || 3}" ${f.ph ? `placeholder="${esc(f.ph)}"` : ''}>${esc(v ?? '')}</textarea>`;
-  else if (f.t === 'select') inp = `<select id="${id}" name="${f.k}">${selOpts(f.opts, v, f.blank)}</select>`;
+  else if (f.t === 'ini' && porBuscador()) {   // con lectura por página la iniciativa se busca: no se arma la lista completa
+    const txt = v ? v + ' · ' + nameOf(v) : '';
+    return `<div class="${cls}"><label for="q_${f.k}">${esc(f.l || '')}${req}</label><input type="search" id="q_${f.k}" list="dl_${f.k}" value="${esc(txt)}" placeholder="${esc(f.blank || 'Escribe código o título…')}" autocomplete="off"><datalist id="dl_${f.k}"></datalist><input type="hidden" id="${id}" name="${f.k}" value="${esc(v ?? '')}">${f.hint ? `<small>${f.hint}</small>` : ''}</div>`;
+  }
+  else if (f.t === 'select' || f.t === 'ini') inp = `<select id="${id}" name="${f.k}">${selOpts(typeof f.opts === 'function' ? f.opts() : f.opts, v, f.blank)}</select>`;
   else if (f.t === 'check') inp = `<label class="chk"><input type="checkbox" id="${id}" name="${f.k}" ${v ? 'checked' : ''}> <span>${esc(f.lbl || '')}</span></label>`;
   else if (f.t === 'multi') inp = `<div class="multi" id="${id}" data-k="${f.k}">${f.opts.map(o => `<label class="chk"><input type="checkbox" value="${esc(o.v)}" ${(v || []).includes(o.v) ? 'checked' : ''}> <span>${esc(o.t)}</span></label>`).join('')}</div>`;
   else if (f.t === 'range') inp = `<div class="rng"><input type="range" id="${id}" name="${f.k}" min="${f.min ?? 0}" max="${f.max ?? 100}" step="${f.step || 1}" value="${v ?? 0}" data-rng="${esc(f.suf || '')}"><b>${v ?? 0}${f.suf || ''}</b></div>`;
@@ -99,6 +124,7 @@ export function openForm(o) {
     body = `<form id="mform" class="fgrid">${body}</form>${o.extra || ''}`;
   }
   Modal.open({ title: o.title, wide: o.wide, body, footer: `${o.danger ? `<button class="btn danger left" data-act="mdanger">${icon('trash', 14)}<span>${o.danger}</span></button>` : ''}<button class="btn" data-act="mclose">Cancelar</button><button class="btn pri" data-act="msave">${esc(o.saveLabel || 'Guardar')}</button>` });
+  if (porBuscador()) o.fields.filter(f => f.t === 'ini').forEach(buscadorIni);
   Modal.cur.form = o; o.inicial = readForm().out;
 }
 export const asignar_openForm = v => (openForm = v);
@@ -108,7 +134,8 @@ function readForm() {
     if (f.sec) return; const el = $('#f_' + f.k); if (!el) return; let v;
     if (f.t === 'check') v = el.checked; else if (f.t === 'multi') v = $$('input:checked', el).map(x => x.value);
     else if (f.t === 'number' || f.t === 'range') v = el.value === '' ? (f.vacio ?? 0) : +el.value; else v = el.value.trim();
-    if (f.req && (v === '' || v == null)) { errs.push(f.l); el.classList.add('bad'); } else el.classList && el.classList.remove('bad');
+    const q = f.t === 'ini' ? $('#q_' + f.k) : null, ver = q || el;
+    if ((f.req && (v === '' || v == null)) || (q && q.value.trim() && !v)) { errs.push(f.l); ver.classList.add('bad'); } else ver.classList && ver.classList.remove('bad');   // escrito sin elegir: no se guarda sin vínculo
     out[f.k] = v;
   });
   return { out, errs };

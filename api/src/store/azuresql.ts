@@ -372,7 +372,7 @@ export class AzureSqlBackend implements Backend {
   }
 
   async iniciativasPagina(c: ConsultaIniciativas): Promise<PaginaIniciativas> {
-    const w = ["i.estado <> N'Stand By'"], busca = terminos(c.q);
+    const w = [c.sb ? '1 = 1' : "i.estado <> N'Stand By'"], busca = terminos(c.q);   // los formularios también vinculan lo que está en Stand By
     if (!c.alcance.todo) w.push(c.alcance.proyectos
       ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
       : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");

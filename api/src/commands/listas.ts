@@ -208,7 +208,7 @@ export async function listaIniciativas(ctx: Ctx, a: Obj, referencia = false): Pr
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const limite = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? 20) || 20)));
-  const c = { ...(await alcance(ctx)), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '', persona: s('persona'), q: s('q'),
+  const c = { ...(await alcance(ctx)), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '', persona: s('persona'), q: s('q'), sb: f.sb === true,
     cursor: typeof a.p_cursor === 'string' ? a.p_cursor : '', limite };
   if ((await ctx.rol()) === null) return { filas: [], cursor: null, total: 0 };
   const indexada = referencia ? undefined : ctx.uow.backend.iniciativasPagina?.bind(ctx.uow.backend);
@@ -217,7 +217,7 @@ export async function listaIniciativas(ctx: Ctx, a: Obj, referencia = false): Pr
   else {
     const busca = terminos(c.q), todas = (await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')).filter(r => {
       const prop = r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta', hay = palabras(`${r.id} ${T(r.j, 'titulo') ?? ''}`);
-      return T(r.j, 'estado') !== 'Stand By' && !(c.area && !(T(r.j, 'area') ?? '').split(',').map(x => x.trim()).includes(c.area)) && !(c.tipo && (c.tipo === 'prop') !== prop)
+      return (c.sb || T(r.j, 'estado') !== 'Stand By') && !(c.area && !(T(r.j, 'area') ?? '').split(',').map(x => x.trim()).includes(c.area)) && !(c.tipo && (c.tipo === 'prop') !== prop)
         && !(c.persona && T(r.j, 'lider') !== c.persona) && busca.every(t => hay.some(p => p.startsWith(t)));
     }).sort((x, y) => (x.id < y.id ? -1 : x.id > y.id ? 1 : 0));
     total = todas.length;

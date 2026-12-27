@@ -101,7 +101,7 @@ export interface FilaCalendario { f: string; o: number; id: string; ini: string;
 export interface PaginaCalendario { dias: { f: string; n: number }[]; top: FilaCalendario[]; filas: FilaCalendario[]; total: number; universo: number; filtrados: number }
 
 /** Buscador de iniciativas de los filtros; filas trae hasta limite + 1 */
-export interface ConsultaIniciativas { alcance: ConsultaHitos['alcance']; area: string; tipo: string; persona: string; q: string; cursor: string; limite: number }
+export interface ConsultaIniciativas { alcance: ConsultaHitos['alcance']; area: string; tipo: string; persona: string; q: string; cursor: string; limite: number; sb?: boolean }
 export interface PaginaIniciativas { filas: { id: string; titulo: string | null; prop: boolean }[]; total: number }
 /** Lectura indexada de la lista de hitos: alcance de la persona y filtros ya validados */
 export interface ConsultaHitos {
