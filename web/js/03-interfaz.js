@@ -251,7 +251,11 @@ const LIBRES = ['go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx',
 const tengo = (t, id) => St[SUELTOS[t][1]].some(r => r.id === id);
 const DE_UNO = { hitotoggle: 'hito', resolvedec: 'dec', acuedit: 'acu', acutoggle: 'acu', chgedit: 'chg', chgdec: 'chg' };
 const deUno = (a, d) => { const t = a === 'edit' ? d.t : DE_UNO[a]; return SUELTOS[t] ? [t, d.id] : null; };
-const libre = (a, d) => ['msave', 'mdanger', 'mconfirm', 'comment', 'applyrag', 'acunew', 'chgnew', 'ctoggle'].includes(a) || ((a === 'new' || a === 'edit') && d.t === 'com') || (a === 'new' && !!SUELTOS[d.t]);
+const libre = (a, d) => ['msave', 'mdanger', 'mconfirm', 'comment', 'applyrag', 'acunew', 'chgnew', 'ctoggle', 'etapaacc', 'repforma', 'copiartxt'].includes(a) || ((a === 'new' || a === 'edit') && d.t === 'com') || (a === 'new' && (!!SUELTOS[d.t] || ['prop', 'ini', 'prj'].includes(d.t)));
+/* acciones sobre una iniciativa: les basta lo de ella (lo mismo que la ficha) */
+const DE_INI = ['etapa', 'advance', 'estado', 'etapago', 'informe', 'reporte', 'sfnew', 'sfedit', 'fnota', 'fasefechas', 'reabrirPrj', 'reopen', 'avauto'];
+const DEL_REPORTE = ['repcopy', 'repdl', 'reppng', 'reppdf'];
+const deIni = (a, d) => (DE_INI.includes(a) || (a === 'edit' && d.t === 'ini') ? d.id : DEL_REPORTE.includes(a) ? UI.repId : null);
 const sinDatos = e => { console.error(e); toast('No se pudieron cargar los datos: recarga la página', 'err'); };
 const cargarListas = () => DataService.pedirListas().then(nuevas => { if (nuevas) render(); }, sinDatos);
 let enEspera = false;   // una sola acción esperando: un segundo clic no la repite
@@ -263,6 +267,8 @@ export const conListas = fn => (DataService.sinListas ? trasListas(fn) : fn()); 
 /* La acción corre cuando está lo que necesita: nada, su registro (se pide por código) o las listas */
 function conLoSuyo(a, d, fn) {
   if (!DataService.sinListas || LIBRES.includes(a) || libre(a, d)) return fn();
+  const ini = deIni(a, d);
+  if (ini && byId(ini)) return conFicha(ini, fn);
   const u = deUno(a, d);
   if (!u) return trasListas(fn);
   if (tengo(...u)) return fn();
@@ -279,8 +285,14 @@ function faltaFicha(id) {
   if (St.fichas && St.fichas.has(id)) return false;
   const svc = DataService.svc;
   traer('ficha:' + id, () => svc.ficha(id).catch(e => { console.error(e); cargarListas(); return null; }),   // si falla, se traen las listas como antes
-    filas => { if (!filas) return; filas.forEach(x => sumar(x.coll, x.objeto, x.puedeEditar)); St.bitacora.sort((a, b) => (a.ts < b.ts ? 1 : -1)); (St.fichas || (St.fichas = new Set())).add(id); });
+    filas => { if (filas) sumarFicha(id, filas); });
   return true;
+}
+function sumarFicha(id, filas) { filas.forEach(x => sumar(x.coll, x.objeto, x.puedeEditar)); St.bitacora.sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : 0)); (St.fichas || (St.fichas = new Set())).add(id); }
+function conFicha(id, fn) {
+  if (St.fichas && St.fichas.has(id)) return fn();
+  toast('Cargando…'); if (enEspera) return; enEspera = true;
+  DataService.svc.ficha(id).then(filas => { enEspera = false; sumarFicha(id, filas); fn(); render(); }, e => { console.error(e); enEspera = false; trasListas(fn); });
 }
 function cuerpo(v) {
   const m = $('#main');
