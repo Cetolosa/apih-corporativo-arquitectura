@@ -1,6 +1,6 @@
 import { ENLACES } from './00-registro.js';
 import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASES_ACT, FASES_PIPE, FASES_PRJ, FASES_PROP, FASE_COLOR, HITOS, MES3, RAGS, RAG_C, RIESGOS, St, addD, avatar, by, byId, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtBig, fmtD, fmtDL, fmtMon, fmtN, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, inArea, isActive, isDone, isLive, kpis, monKeys, monMain, monOf, nameOf, nivelRiesgo, pD, pad, pct, pctMon, planSeg, respSel, planTipo, porTipo, quarter, rel, restTxt, riesgoAbierto, riesgosCriticos, riesgosDe, roiTxt, scope, scopeAll, scopeP, sumM, toISO, uniq, tonoOnTrack } from './01-nucleo.js';
-import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, download, empty, estPill, fasePill, go, iniLink, openForm, pageHead, pedirVarios, prioPill, prog, ragPill, render, selOpts, stackBar, toCSV, toast } from './03-interfaz.js';
+import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, conListas, download, empty, estPill, fasePill, go, iniLink, openForm, pageHead, pedirVarios, prioPill, prog, ragPill, render, selOpts, stackBar, toCSV, toast } from './03-interfaz.js';
 import { cmdServidor, myWork, priorScore, semFase } from './04-flujos.js';
 import { CALC, ventanasSrv } from './01-nucleo.js';
 
@@ -138,7 +138,7 @@ Acts.imode = d => { F('prj', {}).mode = d.m; render(); };
 export function bindDnD() {
   $$('.icard[draggable]').forEach(c => { c.addEventListener('dragstart', e => { e.dataTransfer.setData('text/plain', c.dataset.id); c.classList.add('drag'); }); c.addEventListener('dragend', () => c.classList.remove('drag')); });
   $$('.kcol').forEach(col => { col.addEventListener('dragover', e => { e.preventDefault(); col.classList.add('over'); }); col.addEventListener('dragleave', () => col.classList.remove('over'));
-    col.addEventListener('drop', e => { e.preventDefault(); col.classList.remove('over'); const id = e.dataTransfer.getData('text/plain'), i = byId(id); if (!i || i.fase === col.dataset.fase) return; if (!fasesDe(i).includes(col.dataset.fase)) return toast(esProp(i) ? 'Una propuesta pasa a proyecto al aprobarse en el comité' : 'Un proyecto no vuelve a fases de propuesta', 'err'); if (!(0, ENLACES.puedeEditarIni)(i)) return (0, ENLACES.NO_PERM)('Sin permiso para mover iniciativas del área ' + i.area); if ((0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM)('Tu rol o el modo solo lectura no permiten editar'); Acts.etapa({ id, pre: 'f:' + col.dataset.fase }); }); });
+    col.addEventListener('drop', e => { e.preventDefault(); col.classList.remove('over'); const id = e.dataTransfer.getData('text/plain'), i = byId(id); if (!i || i.fase === col.dataset.fase) return; if (!fasesDe(i).includes(col.dataset.fase)) return toast(esProp(i) ? 'Una propuesta pasa a proyecto al aprobarse en el comité' : 'Un proyecto no vuelve a fases de propuesta', 'err'); if (!(0, ENLACES.puedeEditarIni)(i)) return (0, ENLACES.NO_PERM)('Sin permiso para mover iniciativas del área ' + i.area); if ((0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM)('Tu rol o el modo solo lectura no permiten editar'); conListas(() => Acts.etapa({ id, pre: 'f:' + col.dataset.fase })); }); });
 }
 
 /* ======================= PROPUESTAS (Innovation Pipeline) ======================= */

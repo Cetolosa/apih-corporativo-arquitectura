@@ -5,6 +5,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   const b = await chromium.launch(launchOpts), p = await b.newPage(); const f = [], ok = (c, m) => { if (!c) f.push(m); console.log((c ? 'ok   ' : 'FALLA') + ' ' + m); };
   await p.addInitScript(() => localStorage.setItem('apih_tour22', '1'));
   await p.goto(URL); await p.waitForTimeout(1800);
+  await p.evaluate(() => DataService.pedirListas && DataService.pedirListas());   // esta prueba lee y arma las listas completas a mano
   const r = await p.evaluate(async () => {
     const o = {}, esp = ms => new Promise(x => setTimeout(x, ms)), set = (k, v) => { const e = $('#f_' + k); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); };
     const n0 = St.compromisos.length;
