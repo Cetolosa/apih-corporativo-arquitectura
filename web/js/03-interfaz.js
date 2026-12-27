@@ -245,7 +245,7 @@ document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== 
 /* Sin las listas pesadas solo se dibuja lo que ya sale del servidor por página; lo demás las pide (Cargando…) */
 const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
 const SIN_LISTAS = ['dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
-const LIBRES = ['go', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom'];   // navegar y paginar no las necesita
+const LIBRES = ['go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom'];   // navegar y paginar no las necesita
 const sinDatos = e => { console.error(e); toast('No se pudieron cargar los datos: recarga la página', 'err'); };
 const cargarListas = () => DataService.pedirListas().then(nuevas => { if (nuevas) render(); }, sinDatos);
 let enEspera = false;   // una sola acción esperando: un segundo clic no la repite
@@ -254,8 +254,23 @@ function trasListas(fn) {
   DataService.pedirListas().then(() => { enEspera = false; fn(); render(); }, e => { enEspera = false; sinDatos(e); });
 }
 export const conListas = fn => (DataService.sinListas ? trasListas(fn) : fn());   // para lo que no entra por un clic (arrastrar)
+/* Sin las listas, el panel y la ficha de una iniciativa piden solo lo suyo (una vez por juego de datos); devuelve true mientras falta */
+function faltaFicha(id) {
+  if (St.fichas && St.fichas.has(id)) return false;
+  const svc = DataService.svc;
+  traer('ficha:' + id, () => svc.ficha(id).catch(e => { console.error(e); cargarListas(); return null; }),   // si falla, se traen las listas como antes
+    filas => { if (!filas) return; filas.forEach(x => sumar(x.coll, x.objeto, x.puedeEditar)); St.bitacora.sort((a, b) => (a.ts < b.ts ? 1 : -1)); (St.fichas || (St.fichas = new Set())).add(id); });
+  return true;
+}
 function cuerpo(v) {
+  const m = $('#main');
   if (!DataService.sinListas) return v.render();
+  if (UI.view === 'ficha' && !respSel()) {
+    const id = UI.fichaId;
+    if (id && byId(id) && faltaFicha(id)) return m.dataset.ficha === id ? m.innerHTML : ESPERA;   // al releer no se borra lo que ya se ve
+    m.dataset.ficha = id || ''; return v.render();
+  }
+  m.dataset.ficha = '';
   if (SIN_LISTAS.includes(UI.view) && !respSel()) {
     DataService.usoServidor = false;
     const h = v.render();
@@ -350,7 +365,10 @@ export function pedirFicha(id) {
 }
 function renderPanel() {
   const p = $('#panel'); if (!p) return; const s = UI.sel; let h = '';
-  if (DataService.sinListas && UI.sel) { p.innerHTML = '<p class="mut" role="status">Cargando…</p>'; cargarListas(); return; }
+  const espera = '<p class="mut" role="status">Cargando…</p>', de = DataService.sinListas && s && s.t === 'ini' && byId(s.id) ? s.id : '';
+  if (DataService.sinListas && s && respSel()) { p.innerHTML = espera; cargarListas(); return; }
+  if (de && faltaFicha(de)) { if (p.dataset.ficha !== de) p.innerHTML = espera; return; }
+  p.dataset.ficha = de;
   try {
     if (s && s.t === 'ini' && byId(s.id)) h = panelIni(byId(s.id));
     else if (s && s.t === 'risk' && St.riesgos.find(r => r.id === s.id)) h = panelRisk(St.riesgos.find(r => r.id === s.id));
