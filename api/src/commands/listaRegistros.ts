@@ -33,6 +33,7 @@ const fila = (lista: string, r: FilaVista, registro: Obj): Obj => ({ id: r.id, l
 /** Lo que panel y ficha muestran de UNA iniciativa: ella, lo que cuelga de ella y aquellas de las que depende. Si no es visible, nada. */
 export async function listaFicha(ctx: Ctx, a: Obj): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+  if (isArr(f.inis)) return hijasDe(ctx, textos(f.inis), textos([f.desde])[0]);
   const id = textos([f.ini])[0];
   if (!id) throw new ApihError('falta la iniciativa', '22023');
   const filas: Obj[] = [], deps: string[] = [];
@@ -49,6 +50,20 @@ export async function listaFicha(ctx: Ctx, a: Obj): Promise<Obj> {
   }
   for (const l of ['APIH_Proyectos', 'APIH_Propuestas']) for (const r of await porCodigo(ctx, l, deps.slice(0, MAX_CODIGOS))) {
     const j = objeto(r); if (j) filas.push(fila(l, r, j));
+  }
+  return { filas, cursor: null };
+}
+
+export const MAX_INICIATIVAS = 50;
+/** Lo que cuelga de varias iniciativas (Mi cocina: las propias), y su bitácora solo desde `desde`; sin la iniciativa misma. Las que no se ven no aportan nada. */
+async function hijasDe(ctx: Ctx, inis: string[], desde?: string): Promise<Obj> {
+  if (inis.length > MAX_INICIATIVAS) throw new ApihError(`se admiten hasta ${MAX_INICIATIVAS} iniciativas por llamada`, '22023');
+  const vistas = new Set<string>();
+  for (const l of ['APIH_Proyectos', 'APIH_Propuestas']) for (const r of await porCodigo(ctx, l, inis)) vistas.add(String(r.id));
+  const filas: Obj[] = [];
+  for (const id of inis) if (vistas.has(id)) for (const l of HIJAS) {
+    if (l === 'APIH_Bitacora' && !desde) continue;
+    for (const r of await visibles(ctx, await ctx.uow.rowsDe1(l, id))) { const j = objeto(r); if (j && (l !== 'APIH_Bitacora' || String(j.ts) >= desde!)) filas.push(fila(l, r, j)); }
   }
   return { filas, cursor: null };
 }

@@ -181,6 +181,14 @@ export class ApiService {
   buscarIni(p_filtros) { return this.rpc('apih_lista_iniciativas', { p_filtros, p_limite: 20 }); }   // la API resuelve las tablas por página (apih_lista_*)
   /* Registros por código, ya con la misma forma que los de la carga completa: [{ coll, objeto, puedeEditar }] */
   _sueltos(r) { return r.filas.map(x => { const ent = ENT_DE[x.lista]; return { coll: ESQUEMA[ent].coll, objeto: MapaDatos.objOf(ent, { [this._idCol(ent)]: x.id, [DATOS_COL.n]: JSON.stringify(x.registro) }), puedeEditar: x.puedeEditar }; }); }
+  async hijas(inis, desde) { const out = []; for (let k = 0; k < inis.length; k += 50) out.push(...this._sueltos(await this.rpc('apih_lista_ficha', { p_filtros: { inis: inis.slice(k, k + 50), desde }, p_cursor: null, p_limite: 1 }))); return out; }
+  /* mis compromisos, también los de iniciativas que no lidero */
+  async misCompromisos() {
+    const ids = []; let cursor = null;
+    do { const r = await this.rpc('apih_lista_compromisos', { p_filtros: { vista: 'debo', estado: '' }, p_cursor: cursor, p_limite: 100 }); ids.push(...r.filas.filter(x => x.src !== 'com').map(x => x.id)); cursor = r.cursor; } while (cursor);
+    const out = []; for (let k = 0; k < ids.length; k += 200) out.push(...this._sueltos(await this.porCodigo(['APIH_Compromisos'], ids.slice(k, k + 200))));
+    return out;
+  }
   async ficha(ini) { return this._sueltos(await this.rpc('apih_lista_ficha', { p_filtros: { ini }, p_cursor: null, p_limite: 1 })); }
   /* Búsqueda global en el servidor: por inicio de palabra, con las lecturas de cada tabla; un código exacto se pide directo. Devuelve [{ t, id, l, s }] */
   async buscar(q) {

@@ -428,7 +428,7 @@ export const DataService = {
       this.snap[f.ent].set(f.objeto.id, JSON.stringify(f.objeto));
     }
     if (tocadas.has('bitacora')) S.bitacora.sort((a, b) => (a.ts < b.ts ? 1 : -1));
-    delete S.fichas; ENLACES.St = S; ENLACES._alertCache = null; const turno = this.turno = (this.turno || 0) + 1;   // con datos nuevos se vuelven a pedir las páginas y cifras
+    delete S.fichas; delete S.cocina; ENLACES.St = S; ENLACES._alertCache = null; const turno = this.turno = (this.turno || 0) + 1;   // con datos nuevos se vuelven a pedir las páginas y cifras
     Object.assign(CALC, { pendCalc: false, viejo: true });
     (0, ENLACES.render)();
     this.resto = this.programar(this.tardios(), turno, true, 0);
