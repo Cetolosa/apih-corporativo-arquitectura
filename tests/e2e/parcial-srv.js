@@ -1,4 +1,4 @@
-// Tras guardar un hito, riesgo o compromiso se releen solo los registros escritos: en el navegador debe quedar lo mismo que con la relectura completa.
+// Tras guardar un hito, riesgo, compromiso, decisión o solicitud de cambio se releen solo los registros escritos: en el navegador debe quedar lo mismo que con la relectura completa.
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
 (async () => {
@@ -8,7 +8,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   if (!await p.evaluate(() => !!(DataService.svc && DataService.svc.paginas))) { console.log('OK parcial-srv (no aplica: sin lectura por página)'); await b.close(); return; }
   const pedidas = []; p.on('request', q => { if (/\/api\/v1\/registros\?lista=/.test(q.url())) pedidas.push(q.url()); });
   const ini = await p.evaluate(async () => (await cmdServidor('apih_guardar_iniciativa', { p_tipo: 'Proyecto', p_datos: { titulo: 'Parcial', lider: miUsuario(), area: 'BISE', motivoAlta: 'prueba', inicioPlan: addD(hoy(), -60), finPlan: addD(hoy(), 100) } })).id);
-  const foto = () => p.evaluate(() => Object.fromEntries(['ini', 'hitos', 'riesgos', 'compromisos', 'bitacora'].map(c => [c, St[c].map(o => JSON.stringify(o)).sort()])));
+  const foto = () => p.evaluate(() => Object.fromEntries(['ini', 'hitos', 'riesgos', 'decisiones', 'compromisos', 'cambios', 'bitacora'].map(c => [c, St[c].map(o => JSON.stringify(o)).sort()])));
   const r = {};
   const paso = async (nombre, fn, arg) => {
     await p.evaluate(async () => { await DataService.resto; }); await p.waitForTimeout(300);
@@ -25,6 +25,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await paso('completaHito', id => cmdServidor('apih_hito_estado', { p_id: id, p_completado: true }), hito);
   await paso('altaRiesgo', ini => cmdServidor('apih_guardar_riesgo', { p_datos: { ini, desc: 'Riesgo parcial', cat: 'Proveedor', prob: 4, imp: 4, mit: 'Plan', dueno: miUsuario(), estado: 'Abierto' } }), ini);
   await paso('altaCompromiso', ini => cmdServidor('apih_guardar_compromiso', { p_datos: { ini, texto: 'Compromiso parcial', resp: miUsuario(), de: miUsuario(), limite: addD(hoy(), 3) } }), ini);
+  await paso('altaDecision', ini => cmdServidor('apih_guardar_decision', { p_datos: { ini, titulo: 'Decision parcial', tipo: 'Acelerar', solicita: miUsuario(), limite: addD(hoy(), 5) } }), ini);
+  await paso('pideCambio', ini => cmdServidor('apih_solicitar_cambio', { p_ini: ini, p_tipo: 'Alcance', p_desc: 'Cambio parcial', p_motivo: 'prueba' }), ini);
   const ok = !errs.length && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK parcial-srv' : 'FALLA parcial-srv ' + Object.keys(r).filter(k => r[k] !== true).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA parcial-srv ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });

@@ -209,6 +209,7 @@ export class UnitOfWork {
   escritos(max = 20): [string, string][] | null {
     const m = new Map<string, [string, string]>();
     for (const c of this.cambios) {
+      if (c.t === 'put' && c.row.lista === 'APIH_Config' && c.row.id === 'seq') continue;   // contador de ids: la pantalla no lo usa
       if (c.t === 'put') m.set(c.row.lista + '|' + c.row.id, [c.row.lista, c.row.id]);
       else if (c.t === 'del') m.set(c.lista + '|' + c.id, [c.lista, c.id]);
       else if (c.t !== 'audit' && c.t !== 'audit_campos' && c.t !== 'operacion') return null;

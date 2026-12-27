@@ -34,7 +34,7 @@ async function esperarSync() {
   if (DataService.busy || DataService.dirty) throw new Error('Aún hay cambios sin sincronizar: espera un momento y vuelve a intentarlo');
 }
 /* Tras escribir: si la relectura falla, lo guardado queda guardado; solo se reintenta leer */
-const PARCIALES = ['apih_guardar_hito', 'apih_hito_estado', 'apih_guardar_riesgo', 'apih_guardar_compromiso'];   // no cambian quién ve qué
+const PARCIALES = ['apih_guardar_hito', 'apih_hito_estado', 'apih_guardar_riesgo', 'apih_guardar_compromiso', 'apih_guardar_decision', 'apih_solicitar_cambio'];   // no cambian quién ve qué
 async function releer(cmd) {
   const svc = DataService.svc;
   if (PARCIALES.includes(cmd) && svc.paginas && await DataService.releerEscritos(svc.escritos)) return;
