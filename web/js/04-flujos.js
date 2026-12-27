@@ -34,7 +34,7 @@ async function esperarSync() {
   if (DataService.busy || DataService.dirty) throw new Error('Aún hay cambios sin sincronizar: espera un momento y vuelve a intentarlo');
 }
 /* Tras escribir: si la relectura falla, lo guardado queda guardado; solo se reintenta leer */
-const PARCIALES = ['apih_guardar_hito', 'apih_hito_estado', 'apih_guardar_riesgo', 'apih_guardar_compromiso', 'apih_guardar_decision', 'apih_solicitar_cambio'];   // no cambian quién ve qué
+const PARCIALES = ['apih_guardar_hito', 'apih_hito_estado', 'apih_guardar_riesgo', 'apih_guardar_compromiso', 'apih_guardar_decision', 'apih_solicitar_cambio', 'apih_resolver_decision', 'apih_resolver_cambio', 'apih_guardar_iniciativa'];   // si una iniciativa cambia de área (quién ve qué), releerEscritos lo detecta y se relee todo
 async function releer(cmd) {
   const svc = DataService.svc;
   if (PARCIALES.includes(cmd) && svc.paginas && await DataService.releerEscritos(svc.escritos)) return;
@@ -84,7 +84,7 @@ export async function resolverEnServidor(x, o) {
   try {
     await esperarSync();
     const r = await DataService.svc.rpc('apih_resolver_decision', { p_id: x.id, p_estado: o.estado, p_resolucion: o.resolucion || '', p_fecha: o.fResol || null, p_aplicar: !!o.aplicar });
-    await releer();
+    await releer('apih_resolver_decision');
     if (r && r.aviso) toast(r.aviso, 'err');
     if (r && r.proyecto) toast('Proyecto ' + r.proyecto + ' creado desde ' + x.ini); else if (o.estado === 'Diferida') toast('Decisión diferida 14 días'); else toast('Decisión ' + o.estado.toLowerCase());
   } catch (e) { errorServidor(e); }

@@ -406,7 +406,7 @@ export const DataService = {
       } finally { this.leyendo--; }
     } catch (e) { this.setStatus({ state: 'error', msg: 'Error al leer ' + backendName(), err: e.message }); if (!silent) (0, ENLACES.toast)(e.message, 'err'); return false; }
   },
-  /* Tras guardar un hito, riesgo, compromiso, decisión o solicitud de cambio se releen solo los registros que el servidor dice haber escrito, no todas las listas.
+  /* Tras guardar un hito, riesgo, compromiso, decisión o solicitud de cambio o una iniciativa sin cambiarle el área, se releen solo los registros que el servidor dice haber escrito, no todas las listas.
      Devuelve false si no se puede asegurar el resultado: entonces se relee todo, como antes. */
   async releerEscritos(escritos) {
     const v = this.svc, admitidas = ['APIH_Hitos', 'APIH_Riesgos', 'APIH_Compromisos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Proyectos', 'APIH_Propuestas', 'APIH_Bitacora'];
@@ -424,6 +424,7 @@ export const DataService = {
       if (k < 0 && base.sinListas && ['hitos', 'riesgos', 'decisiones', 'compromisos', 'cambios'].includes(coll)) continue;   // lista no traída: solo se actualiza lo que ya está suelto en pantalla
       if (!f.objeto) { if (coll === 'ini') return false; if (k >= 0) S[coll].splice(k, 1); this.snap[f.ent].delete(f.id); continue; }
       (0, ENLACES.sanSt)({ [coll]: [f.objeto] });
+      if (coll === 'ini' && k >= 0 && ['area', 'areas'].some(c => JSON.stringify(S[coll][k][c]) !== JSON.stringify(f.objeto[c]))) return false;   // cambia quién ve lo suyo
       if (k >= 0) S[coll][k] = f.objeto; else if (coll === 'ini') return false; else S[coll].push(f.objeto);
       this.snap[f.ent].set(f.objeto.id, JSON.stringify(f.objeto));
     }
