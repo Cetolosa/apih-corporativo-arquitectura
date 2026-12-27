@@ -22,7 +22,7 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
   r.navegaSinListas = !pedidas.length;
   r.campanaYPanel = await p.evaluate(() => !document.querySelector('#panel').textContent.includes('Cargando'));
   // una acción que las necesita: las pide una vez, se ejecuta sola y desde ahí las relecturas las incluyen
-  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'new'; b.dataset.t = 'com'; b.id = 'probar'; document.getElementById('main').appendChild(b); b.click(); });
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'resumen'; b.id = 'probar'; document.getElementById('main').appendChild(b); b.click(); });
   r.accionSeEjecuta = await p.waitForFunction(() => !!document.querySelector('#modal, .modal'), null, { timeout: 10000 }).then(() => true, () => false);
   r.llegan = pedidas.length === 5 && await p.evaluate(() => !DataService.sinListas && St.hitos.some(h => h.nombre === 'Hito al usar'));
   await p.evaluate(async () => { await DataService.refresh(false, true); await DataService.resto; });

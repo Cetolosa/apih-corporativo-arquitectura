@@ -34,7 +34,7 @@ const PESADAS = /comandos\/|apih_Hitos|APIH_Hitos|APIH_Riesgos|APIH_Decisiones|A
   for (const v of vistas) antes[v] = await foto(v);
   await p.evaluate(() => { UI.view = 'dashboard'; render(); });
   const modal = await p.evaluate(() => !!document.getElementById('modal'));
-  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'new'; b.dataset.t = 'com'; b.id = 'probar'; document.getElementById('main').appendChild(b); b.click(); });
+  await p.evaluate(() => { const b = document.createElement('button'); b.dataset.act = 'resumen'; b.id = 'probar'; document.getElementById('main').appendChild(b); b.click(); });
   r.bloquea = !modal && await p.evaluate(() => !document.getElementById('modal'));
   r.campana = await p.evaluate(() => document.getElementById('bellN').textContent !== '');   // avisos y alertas no necesitan las listas
   r.busqueda = await p.evaluate(async () => { const i = document.getElementById('gs'); i.value = 'Hito'; i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(x => setTimeout(x, 800)); const g = document.getElementById('gsres'); const no = !g || !g.classList.contains('open'); i.value = ''; return no; });
