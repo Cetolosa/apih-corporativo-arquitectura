@@ -152,6 +152,10 @@ export interface Backend {
   loadSesion(admin: string): Promise<SesionComo | null>;
   loadMeta(): Promise<Meta>;
   loadAuditoria(limit: number): Promise<Audit[]>;
+  /** número de la última entrada de auditoría: la marca de cambios */
+  marca(): Promise<number>;
+  /** hasta `max` entradas posteriores a `desde`, en orden */
+  auditoriaDesde(desde: number, max: number): Promise<Pick<Audit, 'accion' | 'lista' | 'id_registro' | 'area' | 'campos'>[]>;
   /** Aplica los cambios de una unidad de trabajo de forma atómica */
   commit(cambios: Cambio[]): Promise<void>;
   /** Serializa las escrituras (bloqueo de aplicación en Azure SQL; cola en memoria) */

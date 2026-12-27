@@ -277,6 +277,7 @@ export class ApiService {
     }
     return out;
   }
+  async cambiosDesde(marca) { const { data } = await this._http('cambios?desde=' + encodeURIComponent(String(marca).split('|')[0])); return data; }
   async stamp() { const { data } = await this._http('stamp'); return ((data && data.actualizado) || '0') + '|' + ((data && data.n) != null ? data.n : '?'); }
   /* Comandos del servidor: la lógica transaccional vive en la API, no en el navegador */
   async _rpc(nombre, args, opt) {

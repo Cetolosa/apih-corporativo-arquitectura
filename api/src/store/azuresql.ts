@@ -114,6 +114,14 @@ export class AzureSqlBackend implements Backend {
     const r = await (await this.req()).input('n', sql.Int, limit).query('SELECT TOP (@n) n, ts, email, accion, lista, id_registro, area, toco_montos, campos FROM apih.auditoria ORDER BY n DESC');
     return r.recordset.map((a: any): Audit => ({ n: Number(a.n), ts: iso(a.ts), email: a.email, accion: a.accion, lista: a.lista, id_registro: a.id_registro, area: a.area, toco_montos: !!a.toco_montos, campos: a.campos ? JSON.parse(a.campos) : null }));
   }
+  async marca(): Promise<number> {
+    const r = await (await this.req()).query('SELECT TOP (1) n FROM apih.auditoria ORDER BY n DESC');
+    return Number(r.recordset[0]?.n ?? 0);
+  }
+  async auditoriaDesde(desde: number, max: number): Promise<Pick<Audit, 'accion' | 'lista' | 'id_registro' | 'area' | 'campos'>[]> {
+    const r = await (await this.req()).input('d', sql.BigInt, desde).input('m', sql.Int, max).query('SELECT TOP (@m) accion, lista, id_registro, area, campos FROM apih.auditoria WHERE n > @d ORDER BY n');
+    return r.recordset.map((a: any) => ({ accion: a.accion, lista: a.lista, id_registro: a.id_registro, area: a.area, campos: a.campos ? JSON.parse(a.campos) : null }));
+  }
   async hijas(lista: string, ini: string): Promise<Row[] | null> {
     if (['APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos'].includes(lista)) {
       const t = await (await this.req()).input('i', sql.NVarChar(100), ini).input('l', sql.NVarChar(40), lista).query(`SELECT ${AzureSqlBackend.COLS.split(', ').map(c => 'r.' + c).join(', ')}
