@@ -205,4 +205,14 @@ export class UnitOfWork {
     if (deriva) await UnitOfWork.derivar?.(this.backend);
   }
   get pendientes(): number { return this.cambios.length; }
+  /** Registros escritos y aún sin confirmar, para que la pantalla relea solo esos. null = hay demasiados o cambió algo que no es un registro. */
+  escritos(max = 20): [string, string][] | null {
+    const m = new Map<string, [string, string]>();
+    for (const c of this.cambios) {
+      if (c.t === 'put') m.set(c.row.lista + '|' + c.row.id, [c.row.lista, c.row.id]);
+      else if (c.t === 'del') m.set(c.lista + '|' + c.id, [c.lista, c.id]);
+      else if (c.t !== 'audit' && c.t !== 'audit_campos' && c.t !== 'operacion') return null;
+    }
+    return m.size > max ? null : [...m.values()];
+  }
 }

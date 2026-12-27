@@ -34,7 +34,10 @@ async function esperarSync() {
   if (DataService.busy || DataService.dirty) throw new Error('Aún hay cambios sin sincronizar: espera un momento y vuelve a intentarlo');
 }
 /* Tras escribir: si la relectura falla, lo guardado queda guardado; solo se reintenta leer */
-async function releer() {
+const PARCIALES = ['apih_guardar_hito', 'apih_hito_estado', 'apih_guardar_riesgo', 'apih_guardar_compromiso'];   // no cambian quién ve qué
+async function releer(cmd) {
+  const svc = DataService.svc;
+  if (PARCIALES.includes(cmd) && svc.paginas && await DataService.releerEscritos(svc.escritos)) return;
   /* basta con que las listas estén en pantalla: los indicadores llegan después, sin hacer esperar */
   const ok = await new Promise(listo => {
     DataService.alAplicar = () => listo(true); DataService.calcAparte = true;
@@ -74,7 +77,7 @@ function anticipar(cmd, p) {
 }
 async function hitoEnServidor(id, completado) {
   let deshacer = null;
-  try { await esperarSync(); deshacer = anticipar('apih_hito_estado', { p_id: id, p_completado: completado }); const r = await DataService.svc.rpc('apih_hito_estado', { p_id: id, p_completado: completado }); deshacer = null; await releer(); toast(r && r.autoCompletado ? 'Hito completado · el proyecto se cerró al terminar su última fase' : completado ? 'Hito completado' : 'Hito reabierto'); }
+  try { await esperarSync(); deshacer = anticipar('apih_hito_estado', { p_id: id, p_completado: completado }); const r = await DataService.svc.rpc('apih_hito_estado', { p_id: id, p_completado: completado }); deshacer = null; await releer('apih_hito_estado'); toast(r && r.autoCompletado ? 'Hito completado · el proyecto se cerró al terminar su última fase' : completado ? 'Hito completado' : 'Hito reabierto'); }
   catch (e) { if (deshacer) deshacer(); errorServidor(e); if (e.incierto) DataService.refresh(true, true); }
 }
 export async function resolverEnServidor(x, o) {
@@ -97,7 +100,7 @@ export async function cmdServidor(nombre, params, msg, enForm) {
     deshacer = null; if (oculto) oculto.restaurar();
     const cerrado = enForm && Modal.cur && Modal.cur.form && Modal.cur.form.guardando;   // el servidor ya confirmó: el formulario no espera la relectura
     if (cerrado) { Modal.close(); toast(msg || 'Guardado'); }
-    await releer(); medir(nombre, t0, ack);
+    await releer(nombre); medir(nombre, t0, ack);
     if (msg && !cerrado) toast(msg);
     return r === null || r === undefined ? {} : r;
   }
