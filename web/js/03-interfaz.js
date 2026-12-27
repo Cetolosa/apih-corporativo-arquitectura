@@ -1,5 +1,5 @@
 import { ENLACES } from './00-registro.js';
-import { $, $$, PERM, CALC, APIH_CONFIG, BIT_C, CAMBIOS, DECS, DEC_C, EST_C, FASES_ACT, FASES_PRJ, FASE_COLOR, FL, HITOS, LOGO, RAG_C, St, avatar, by, byId, completitud, desv, esAdmin, esProp, esSB, esc, esperado, expo, fmtD, fmtDL, fmtMon, fmtTS, forecast, hitoEstado, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, monOf, nameOf, nivelRiesgo, pct, ppInval, ragSugerido, riesgosCriticos, riesgosDe, roi, save, scope, scopeP, sum, syncFases, tipoLbl } from './01-nucleo.js';
+import { $, $$, PERM, CALC, APIH_CONFIG, BIT_C, CAMBIOS, DECS, DEC_C, EST_C, FASES_ACT, FASES_PRJ, FASE_COLOR, FL, HITOS, _nrm, respSel, LOGO, RAG_C, St, avatar, by, byId, completitud, desv, esAdmin, esProp, esSB, esc, esperado, expo, fmtD, fmtDL, fmtMon, fmtTS, forecast, hitoEstado, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, monOf, nameOf, nivelRiesgo, pct, ppInval, ragSugerido, riesgosCriticos, riesgosDe, roi, save, scope, scopeP, sum, syncFases, tipoLbl } from './01-nucleo.js';
 import { AuthService, BACKEND, DataService } from './02-datos.js';
 
 /* ============================================================
@@ -255,6 +255,8 @@ const libre = (a, d) => ['msave', 'mdanger', 'mconfirm', 'comment', 'applyrag', 
 /* acciones sobre una iniciativa: les basta lo de ella (lo mismo que la ficha) */
 const DE_INI = ['etapa', 'advance', 'estado', 'etapago', 'informe', 'reporte', 'sfnew', 'sfedit', 'fnota', 'fasefechas', 'reabrirPrj', 'reopen', 'avauto'];
 const DEL_REPORTE = ['repcopy', 'repdl', 'reppng', 'reppdf'];
+/* dentro de Mi cocina, con lo suyo ya cargado */
+const DE_COCINA = ['cielotab', 'cocsel', 'cocpg', 'hisr', 'hiscopy', 'hisdl', 'semrep', 'cambvisto', 'tareanew', 'startip', 'pasoaj', 'misgasto', 'misgastook'];
 const deIni = (a, d) => (DE_INI.includes(a) || (a === 'edit' && d.t === 'ini') ? d.id : DEL_REPORTE.includes(a) ? UI.repId : null);
 const sinDatos = e => { console.error(e); toast('No se pudieron cargar los datos: recarga la página', 'err'); };
 const cargarListas = () => DataService.pedirListas().then(nuevas => { if (nuevas) render(); }, sinDatos);
@@ -266,7 +268,7 @@ function trasListas(fn) {
 export const conListas = fn => (DataService.sinListas ? trasListas(fn) : fn());   // para lo que no entra por un clic (arrastrar)
 /* La acción corre cuando está lo que necesita: nada, su registro (se pide por código) o las listas */
 function conLoSuyo(a, d, fn) {
-  if (!DataService.sinListas || LIBRES.includes(a) || libre(a, d)) return fn();
+  if (!DataService.sinListas || LIBRES.includes(a) || libre(a, d) || (UI.view === 'cielo' && St.cocina && DE_COCINA.includes(a))) return fn();
   const ini = deIni(a, d);
   if (ini && byId(ini)) return conFicha(ini, fn);
   const u = deUno(a, d);
@@ -294,6 +296,16 @@ function conFicha(id, fn) {
   toast('Cargando…'); if (enEspera) return; enEspera = true;
   DataService.svc.ficha(id).then(filas => { enEspera = false; sumarFicha(id, filas); fn(); render(); }, e => { console.error(e); enEspera = false; trasListas(fn); });
 }
+/* Mi cocina solo necesita lo de los proyectos que lidera la persona y sus compromisos */
+function faltaCocina() {
+  if (!DataService.sinListas || St.cocina) return false;   // con las listas ya cargadas no hay nada que pedir
+  const svc = DataService.svc, yo = _nrm(miUsuario()), mias = St.ini.filter(i => _nrm(i.lider) === yo && !esProp(i)).map(i => i.id);
+  /* bitácora: lo de este mes (misiones) y lo posterior a la última visita (qué cambió) */
+  const mes = hoy().slice(0, 7) + '-01', visita = (ENLACES.cfgUOf(miUsuario()).sem || {}).visita, desde = visita && visita < mes ? visita : mes;
+  traer('cocina', () => Promise.all([svc.hijas(mias, desde), svc.misCompromisos()]).catch(e => { console.error(e); cargarListas(); return null; }),
+    r => { if (!r) return; r.flat().forEach(x => sumar(x.coll, x.objeto, x.puedeEditar)); St.cocina = true; });
+  return true;
+}
 function cuerpo(v) {
   const m = $('#main');
   if (!DataService.sinListas) return v.render();
@@ -303,6 +315,11 @@ function cuerpo(v) {
     m.dataset.ficha = id || ''; return v.render();
   }
   m.dataset.ficha = '';
+  if (UI.view === 'cielo' && !respSel() && !FL.verComo) {
+    if (faltaCocina()) return m.dataset.cocina ? m.innerHTML : ESPERA;
+    m.dataset.cocina = '1'; return v.render();
+  }
+  m.dataset.cocina = '';
   if (SIN_LISTAS.includes(UI.view) && !respSel()) {
     DataService.usoServidor = false;
     const h = v.render();
@@ -314,7 +331,7 @@ function cuerpo(v) {
 /* los filtros se aplican de inmediato; cualquier otra edición o búsqueda espera las listas y se repite */
 function espera(el, tipo) {
   const a = el.dataset.chg;
-  if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(a) || libre(a, el.dataset)) return false;
+  if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(a) || libre(a, el.dataset) || (UI.view === 'cielo' && St.cocina && DE_COCINA.includes(a))) return false;
   const u = deUno(a, el.dataset); if (u && tengo(...u)) return false;
   const valor = el.value, marcado = el.checked;
   conLoSuyo(a, el.dataset, () => { if (!el.isConnected) return; el.value = valor; el.checked = marcado; el.dispatchEvent(new Event(tipo, { bubbles: true })); });

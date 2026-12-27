@@ -49,4 +49,12 @@ describe('apih_lista_ficha', () => {
     expect((await ficha(ED_TI, 'PRJ-002')).filas).toEqual([]);
     expect((await ficha(ADMIN, 'no-existe')).filas).toEqual([]);
   });
+  it('con `inis` entrega solo lo que cuelga de las iniciativas visibles, y la bitácora desde la marca pedida', async () => {
+    const hijas = (who: string, f: any) => m.como(who, ctx => listaFicha(ctx, { p_filtros: f })) as Promise<any>;
+    const ids = (r: any) => r.filas.map((x: any) => x.id).sort();
+    expect(ids(await hijas(ADMIN, { inis: ['PRJ-010', 'no-existe'] }))).toEqual(['DEC-10', 'h10']);
+    expect(ids(await hijas(ADMIN, { inis: ['PRJ-010'], desde: '2026-10-01T10:28' }))).toEqual(['DEC-10', 'b28', 'b29', 'h10']);
+    expect((await hijas(ED_TI, { inis: ['PRJ-002'] })).filas).toEqual([]);
+    await expect(hijas(ADMIN, { inis: Array.from({ length: 51 }, (_, i) => 'x' + i) })).rejects.toThrow('50');
+  });
 });
