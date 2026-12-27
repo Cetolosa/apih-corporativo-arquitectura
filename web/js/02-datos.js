@@ -401,10 +401,10 @@ export const DataService = {
       } finally { this.leyendo--; }
     } catch (e) { this.setStatus({ state: 'error', msg: 'Error al leer ' + backendName(), err: e.message }); if (!silent) (0, ENLACES.toast)(e.message, 'err'); return false; }
   },
-  /* Tras guardar un hito, riesgo o compromiso se releen solo los registros que el servidor dice haber escrito, no todas las listas.
+  /* Tras guardar un hito, riesgo, compromiso, decisión o solicitud de cambio se releen solo los registros que el servidor dice haber escrito, no todas las listas.
      Devuelve false si no se puede asegurar el resultado: entonces se relee todo, como antes. */
   async releerEscritos(escritos) {
-    const v = this.svc, admitidas = ['APIH_Hitos', 'APIH_Riesgos', 'APIH_Compromisos', 'APIH_Proyectos', 'APIH_Propuestas', 'APIH_Bitacora'];
+    const v = this.svc, admitidas = ['APIH_Hitos', 'APIH_Riesgos', 'APIH_Compromisos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Proyectos', 'APIH_Propuestas', 'APIH_Bitacora'];
     const libre = () => !this.busy && !this.dirty && !this.leyendo && !this.faltanListas && !this.sinBitacora && !CALC.previo;
     if (!v.releidos || !escritos || !escritos.length || !this.snap || !libre() || escritos.some(x => !admitidas.includes(x[0]))) return false;
     const base = ENLACES.St, lectura = this.lectura, gen = this.gen || 0;
