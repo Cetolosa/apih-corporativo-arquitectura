@@ -91,6 +91,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   // Calendario: mismas celdas, detalle y totales que con la carga completa
   {
     const lee = () => p.evaluate(() => ({ celdas: [...document.querySelectorAll('.cal.fit .cd')].map(x => x.textContent.replace(/\s+/g, ' ').trim()), lista: [...document.querySelectorAll('.cal-side .row')].map(x => x.textContent.replace(/\s+/g, ' ').trim()).sort(), total: (document.querySelector('#app').textContent.match(/(\d+ de )?\d+ eventos(?! en)/) || [''])[0] }));
+    // a fin de mes los hitos sembrados caen todos en el mes siguiente: uno con fecha de hoy asegura contenido
+    await p.evaluate(async ini => { await DataService.svc.rpc('apih_guardar_hito', { p_datos: { ini, nombre: 'Entrega de hoy', fecha: hoy() } }); await DataService.refresh(false, true); }, ini);
     await p.evaluate(() => go('calendario'));
     await p.waitForFunction(() => document.querySelector('.cal-side .row'), null, { timeout: 10000 });
     const desdeServidor = await lee();
