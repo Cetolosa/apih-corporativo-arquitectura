@@ -737,10 +737,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         await ver(`${etapa} analisis paralelo`, () => leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
         await ver(`${etapa} analisis en fila`, () => como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
       };
-      for (const v of ['A1', 'A2']) await todas(v);
-      await q('CHECKPOINT');
-      await new Promise(r => setTimeout(r, 90_000));
-      for (const v of ['B1', 'B2']) await todas(v);
+      for (const dop of [1, 2, 4, 0]) {
+        await q(`ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = ${dop}`);
+        for (const v of ['a', 'b']) await todas(`dop${dop}${v}`);
+      }
+      await q('ALTER DATABASE SCOPED CONFIGURATION SET MAXDOP = 0');
       // en paralelo (sin transacción) y en fila (con ella) deben dar lo mismo
       expect(await leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} }))).toEqual(await como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
       console.log(`meta ${VOL_INI}: ${tiempos.join(' · ')}`);
