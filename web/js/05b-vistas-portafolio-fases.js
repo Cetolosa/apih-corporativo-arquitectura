@@ -47,13 +47,14 @@ export function portfolioRows() {
   return rows;
 }
 /* Lectura por página: el servidor filtra, ordena, pagina y totaliza. Lo que aún no sabe calcular (agrupar, puntaje, días en fase,
-   filtro por persona) usa la carga completa. */
+   filtro por persona con las listas ya cargadas) usa la carga completa. */
 const ORDEN_SRV = ['id', 'titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'];
 function portfolioPagina(f) {
-  if (!(0, ENLACES.porPagina)() || f.group || f.area || respSel() || ENLACES.PRES_MIO || !ORDEN_SRV.includes(f.sort) || pcols().some(c => c.k === 'score' || c.k === 'dfase')) return null;
-  return (0, ENLACES.pagina)('portfolio', 'apih_lista_portafolio', {
+  const s = (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
+  if (!s || f.group || f.area || ENLACES.PRES_MIO || !ORDEN_SRV.includes(f.sort) || pcols().some(c => c.k === 'score' || c.k === 'dfase')) return null;
+  return (0, ENLACES.enteraSiPersona)((0, ENLACES.pagina)('portfolio', 'apih_lista_portafolio', {
     area: St.cfg.areaGlobal, tipo: { Proyecto: 'prj', Propuesta: 'prop' }[f.tipo] || '', q: f.q.trim(), fase: f.fase, estado: f.estado, rag: f.rag, tini: f.tini, prio: f.prio, resp: f.resp,
-    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1 });
+    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1, ...s }), s);
 }
 Views.portfolio = {
   render() {
@@ -95,7 +96,7 @@ Views.portfolio = {
     <div class="tbl-w" data-keep="pf"><table class="tbl ${f.dens === 'c' ? 'dense' : ''}"><thead><tr>${cols.map(c => `<th class="${c.num ? 'n' : ''} c-${c.k}" style="min-width:${c.w}px"><button data-act="psort" data-k="${c.k}" aria-label="Ordenar por ${c.h}">${c.h}${f.sort === c.k ? `<span class="sorti">${f.dir > 0 ? '▲' : '▼'}</span>` : ''}</button></th>`).join('')}</tr></thead>
     <tbody>${body || `<tr><td colspan="${cols.length}">${p && !d ? `<p class="mut">${p.error ? 'Sin datos' : 'Cargando…'}</p>` : empty('Sin resultados con los filtros actuales')}</td></tr>`}</tbody>
     <tfoot><tr>${cols.map(c => `<td class="${c.num ? 'n' : ''} c-${c.k}">${c.k === 'titulo' ? `<b>Total (${total})</b>` : c.k === 'presupuesto' ? `<b>${fmtTot(tot.p, '<br>')}</b>` : c.k === 'beneficio' ? `<b>${fmtTot(tot.b, '<br>')}</b>` : c.k === 'avance' ? `<b>${pct(tot.av)}</b>` : c.k === 'desv' ? `<b>${tot.atr} atras.</b>` : ''}</td>`).join('')}</tr></tfoot></table></div>
-    ${p ? (0, ENLACES.piePagina)(p) : ''}
+    ${p && (0, ENLACES.conPie)(p, (0, ENLACES.deLaPersona)() || {}) ? (0, ENLACES.piePagina)(p) : ''}
     <div class="tbl-note"><span class="mut">Consumido: ${fmtTot(tot.g)} (${pctMon(tot.g, tot.p)}%${monKeys(tot.p).length > 1 ? ' en ' + monMain(tot.p) : ''}). Clic en una fila abre el panel contextual. <button class="lnk" data-act="pdens">${f.dens === 'c' ? 'Densidad normal' : 'Densidad compacta'}</button></span></div>`;
   }
 };

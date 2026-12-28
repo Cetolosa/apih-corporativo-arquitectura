@@ -14,7 +14,8 @@ const GZ = { week: { n: 'Semana', p: 11 }, month: { n: 'Mes', p: 4.2 }, quarter:
 Views.gantt = {
   render() {
     const f = F('gantt', { zoom: 'month', group: 'area', q: '', fases: 'all', deps: true, focus: '' });
-    const p = porPagina() && !f.focus && !respSel() && !ENLACES.PRES_MIO ? pagina('gantt', 'apih_lista_cronograma', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), fases: f.fases, group: f.group }) : null;
+    const s = porPagina() && deLaPersona();
+    const p = s && !f.focus && !ENLACES.PRES_MIO ? enteraSiPersona(pagina('gantt', 'apih_lista_cronograma', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), fases: f.fases, group: f.group, ...s }), s) : null;
     let rows = p ? (p.d ? p.d.filas.map(x => byId(x.id) || Object.assign({ id: x.id, deps: [] }, x.registro)) : []) : scopeAll().filter(i => porTipo(i) && i.inicioPlan && i.finPlan && i.estado !== 'Cancelado');
     if (p) rows = rows.slice();
     else if (f.fases === 'act') rows = rows.filter(i => FASES_ACT.includes(i.fase) && isLive(i)); else if (f.fases === 'pipe') rows = rows.filter(i => FASES_PIPE.includes(i.fase)); else if (f.fases === 'live') rows = rows.filter(isLive);
@@ -54,7 +55,7 @@ Views.gantt = {
     <div class="gantt" data-keep="gt" style="--LW:${LW}px"><div class="g-in" style="width:${LW + TW}px">
       <div class="g-hrow" style="height:${HH}px"><div class="g-lh"><span class="g-n">Iniciativa</span><span class="g-c">Inicio</span><span class="g-c">Fin</span><span class="g-c n">Duración</span><span class="g-c">Deps</span></div><div class="g-th" style="width:${TW}px">${yh}${mh}${wk.replace(/class="g-w"/g, 'class="g-w hd"')}</div></div>
       <div class="g-brow"><div class="g-left">${left}</div><div class="g-tl" style="width:${TW}px;height:${N * RH}px">${vl}${wk}${grp}<div class="g-today" style="left:${tx}px"><span>Hoy</span></div>
-        <svg class="g-svg" width="${TW}" height="${N * RH}"><defs><marker id="arg" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#8A8886"/></marker><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#D13438"/></marker></defs>${paths}</svg>${bars}</div></div></div></div>${p ? piePagina(p) : ''}`;
+        <svg class="g-svg" width="${TW}" height="${N * RH}"><defs><marker id="arg" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#8A8886"/></marker><marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L8,4 L0,8z" fill="#D13438"/></marker></defs>${paths}</svg>${bars}</div></div></div></div>${conPie(p, s) ? piePagina(p) : ''}`;
   },
   after() { const g = $('.gantt'); if (g && g.scrollLeft === 0 && !g.dataset.nokeep) { const f = F('gantt', {}); const tgt = f.focus ? byId(f.focus) : null; const m = $('.g-today', g); const xx = tgt ? $('.g-bar[data-id="' + tgt.id + '"]', g) : null; const px = xx ? xx.offsetLeft : (m ? m.offsetLeft : 0); g.scrollLeft = Math.max(0, px - 260); if (tgt) { g.scrollTop = Math.max(0, $('.g-lr.foc', g) ? $('.g-lr.foc', g).offsetTop - 120 : 0); } } }
 };
@@ -121,6 +122,18 @@ Acts.riskcsv = () => { download('APIH_riesgos_' + hoy() + '.csv', toCSV(RIESGOS(
 const PAG = {}, VERSION = new WeakMap(); let nVersion = 0;
 const version = () => { if (!VERSION.has(St)) VERSION.set(St, ++nVersion); return VERSION.get(St); };
 export const porPagina = () => !!(DataService.svc && DataService.svc.paginas);
+/* Filtro por persona en las vistas de cartera: sin las listas, se envían al servidor las iniciativas en que participa. null = no se puede pedir por página (decide la carga completa). */
+export const deLaPersona = () => {
+  const r = respSel(); if (!r) return {};
+  if (!DataService.sinListas) return null;
+  const inis = [...personProjects(r)].sort();
+  return inis.length > 5000 ? null : { inis };
+};
+ENLACES.deLaPersona = deLaPersona;
+/* Con persona filtrada la pantalla muestra todo de una vez: si no cabe en una página se usa la carga completa, y si cabe no lleva pie de página. */
+export const enteraSiPersona = (p, s) => { if (p && s.inis && p.d && p.d.cursor) { DataService.pideEntera = true; return null; } return p; };
+export const conPie = (p, s) => p && (!s.inis || p.error);
+ENLACES.enteraSiPersona = enteraSiPersona; ENLACES.conPie = conPie;
 /* Cifras calculadas en el servidor (Inicio y contadores del menú). Se vuelven a pedir cuando cambian los datos en pantalla o el filtro;
    mientras llega la relectura se muestra lo anterior, salvo que sea de otro filtro. */
 const CIFRAS = {};

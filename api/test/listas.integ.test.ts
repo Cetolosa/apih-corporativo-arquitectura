@@ -107,11 +107,12 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     };
     const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, hoy: dia(0), cursor: null, limite: 1, tolerancia: { org: 7, lideres: {} } }));
     expect(await indexada(), 'no quedan pendientes: se usa el resumen').not.toBeNull();
-    const filtros: any[] = [{}, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { q: 'acme' }, { q: 'menús integr' }, { q: 'v10-p1' }, { fase: 'Ejecución' }, { estado: 'En curso' }, { rag: 'Rojo' }, { tini: 'Mejora' }, { prio: 'Alta' }, { resp: 'Omar Op' }, { hideDone: true }, { area: 'V10A' },
+    const SUYAS = ['V10-P1', 'V10-P3', 'V10-Q1', 'NO-EXISTE'];
+    const filtros: any[] = [{}, { inis: SUYAS }, { inis: [] }, { inis: SUYAS, tipo: 'prj', q: 'cartera' }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { q: 'acme' }, { q: 'menús integr' }, { q: 'v10-p1' }, { fase: 'Ejecución' }, { estado: 'En curso' }, { rag: 'Rojo' }, { tini: 'Mejora' }, { prio: 'Alta' }, { resp: 'Omar Op' }, { hideDone: true }, { area: 'V10A' },
       ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
     const comparar = async (emails: string[], fs: any[]) => { for (const email of emails) for (const f of fs) expect(await todo(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true)); };
     await comparar([ADM], filtros);
-    const cronos: any[] = [{}, { group: 'area' }, { group: 'fase' }, { fases: 'act', group: 'area' }, { fases: 'pipe' }, { fases: 'live', group: 'fase' }, { tipo: 'prj' }, { q: 'cartera' }, { area: 'V10A' }];
+    const cronos: any[] = [{}, { inis: SUYAS }, { inis: SUYAS, group: 'area' }, { inis: [] }, { group: 'area' }, { group: 'fase' }, { fases: 'act', group: 'area' }, { fases: 'pipe' }, { fases: 'live', group: 'fase' }, { tipo: 'prj' }, { q: 'cartera' }, { area: 'V10A' }];
     for (const email of [ADM, ED, RES, TODO]) for (const f of cronos) {
       const leer = async (ref: boolean) => {
         const out: any[] = []; let cursor: string | null = null, total = 0, vueltas = 0;
@@ -120,7 +121,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       };
       expect(await leer(false), `cronograma ${email} ${JSON.stringify(f)}`).toEqual(await leer(true));
     }
-    const roads: any[] = [{}, { lane: 'area' }, { lane: 'lider', hideDone: true }, { lane: 'fase', tipo: 'prj' }, { lane: 'area', q: 'cartera' }, { area: 'V10A', lane: 'lider' }];
+    const roads: any[] = [{}, { inis: SUYAS }, { inis: SUYAS, lane: 'area' }, { inis: [] }, { lane: 'area' }, { lane: 'lider', hideDone: true }, { lane: 'fase', tipo: 'prj' }, { lane: 'area', q: 'cartera' }, { area: 'V10A', lane: 'lider' }];
     for (const email of [ADM, ED, RES, TODO]) for (const f of roads) for (const desde of ['2026-01-01', '2026-10-01']) {
       const leer = async (ref: boolean) => {
         const out: any[] = []; let cursor: string | null = null, resto: any = {}, vueltas = 0;
@@ -139,7 +140,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       };
       expect(await leer(false), `calendario ${email} ${rango.desde} ${JSON.stringify(f)}`).toEqual(await leer(true));
     }
-    const tableros: any[] = [{}, { hideDone: true }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { resp: 'Omar Op' }, { area: 'V10A' }, { limites: { 'Ejecución': 1, 'Cierre': 1 } }];
+    const tableros: any[] = [{}, { inis: SUYAS }, { inis: [] }, { hideDone: true }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { resp: 'Omar Op' }, { area: 'V10A' }, { limites: { 'Ejecución': 1, 'Cierre': 1 } }];
     for (const email of [ADM, ED, RES, TODO]) for (const f of tableros) {
       const leer = (ref: boolean) => como(email, c => listaTablero(c, { p_filtros: f }, ref));
       expect(await leer(false), `tablero ${email} ${JSON.stringify(f)}`).toEqual(await leer(true));
