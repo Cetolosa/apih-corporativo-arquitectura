@@ -22,6 +22,14 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacor
       await g('apih_guardar_compromiso', { p_datos: { ini, texto: 'Cumplido ' + ini, resp: yo, de: yo, limite: addD(hoy(), -1), estado: 'Cumplido', fechaReal: hoy() } });
       await g('apih_solicitar_cambio', { p_ini: ini, p_tipo: 'Alcance', p_desc: 'Cambio ' + ini, p_motivo: 'prueba', p_impacto: '', p_fnue: null, p_pnue: 0 });
     }
+    const ed = 'Editor de prueba', suya = async titulo => {
+      await cmdServidor('apih_guardar_iniciativa', { p_tipo: 'Proyecto', p_datos: { titulo, lider: ed, sponsor: yo, area: 'Área de prueba', motivoAlta: 'prueba', inicioPlan: addD(hoy(), -60), finPlan: addD(hoy(), 60), presupuesto: 1000000 } });
+      const ini = St.ini.find(i => i.titulo === titulo).id;
+      await g('apih_guardar_hito', { p_datos: { ini, nombre: 'Hito del editor ' + ini, fecha: addD(hoy(), -2) } });
+      await g('apih_guardar_riesgo', { p_datos: { ini, desc: 'Riesgo del editor ' + ini, prob: 3, imp: 3, fRev: addD(hoy(), -2) } });
+      await g('apih_guardar_compromiso', { p_datos: { ini, texto: 'Para el editor ' + ini, resp: ed, de: yo, limite: addD(hoy(), -1) } });
+    };
+    await suya('Cocina del editor');
     cfgSet(yo, { sem: Object.assign({}, semOf(), { visita: addD(hoy(), -10) + 'T08:00' }) });
   });
   const reposo = async () => { await p.waitForTimeout(900); await p.evaluate(async () => { await DataService.resto; }); await p.waitForFunction(() => !/Cargando|Calculando/.test(document.getElementById('main').innerText), null, { timeout: 30000 }); await p.waitForTimeout(300); };
@@ -51,6 +59,18 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacor
     }
     for (const k of Object.keys(con.completa)) { const l = con.liviana[k], c = con.completa[k]; r[n + ' ' + k] = l === c; if (l !== c) { let j = 0; while (l[j] === c[j]) j++; errs.push(n + ' ' + k + ' LIVIANA «' + l.slice(j - 60, j + 120) + '» COMPLETA «' + c.slice(j - 60, j + 120) + '»'); } }
   }
+  // con «Ver como» (lo resuelve el servidor) también se ve igual sin las listas
+  const como = {};
+  for (const modo of ['liviana', 'completa']) {
+    await p.reload(); await p.waitForTimeout(2500);
+    await p.evaluate(async () => { await Acts.vercomo({ n: 'Editor de prueba' }); }); await p.waitForTimeout(1500);
+    if (modo === 'completa') await p.evaluate(async () => { await DataService.pedirListas(); });
+    pedidas.length = 0; await ir('cielo'); como[modo] = await foto();
+    if (modo === 'liviana') { r['sinListas vercomo'] = !pedidas.length && await p.evaluate(() => DataService.sinListas && miUsuario() === 'Editor de prueba'); if (pedidas.length) errs.push('vercomo pidió ' + pedidas[0]); }
+    await p.evaluate(async () => { await Acts.vercomo({ n: '' }); }); await p.waitForTimeout(800);
+  }
+  r.vercomoContenido = como.completa.sem.includes('Cocina del editor') && /Hito del editor/.test(como.completa.sem);
+  for (const k of Object.keys(como.completa)) { const l = como.liviana[k], c = como.completa[k]; r['vercomo ' + k] = l === c; if (l !== c) { let j = 0; while (l[j] === c[j]) j++; errs.push('vercomo ' + k + ' LIVIANA «' + l.slice(j - 60, j + 120) + '» COMPLETA «' + c.slice(j - 60, j + 120) + '»'); } }
   const ok = !errs.length && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK cocina-sin-listas' : 'FALLA cocina-sin-listas ' + Object.keys(r).filter(k => r[k] !== true).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA cocina-sin-listas ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });
