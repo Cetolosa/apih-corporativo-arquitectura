@@ -393,7 +393,9 @@ Views.comite = {
     const c = comSel(); const list = St.comites.slice().sort(by('fecha', -1));
     const side = list.map(x => `<button class="com-i ${c && x.id === c.id ? 'on' : ''}" data-act="csel" data-id="${x.id}"><span class="dt"><b>${pD(x.fecha).getDate()}</b>${MES3[pD(x.fecha).getMonth()]}</span><span class="r-m"><b>${esc(x.nombre)}</b><small>${x.id} · ${x.estado}${x.estado === 'Programado' ? ' · ' + rel(x.fecha) : ''}</small></span><span class="sdot ${x.estado}"></span></button>`).join('');
     if (!c) return pageHead('Comité', 'Gobierno del portafolio') + empty('Aún no hay comités', 'users');
+    porLlegar = false;
     const dec = decisionesDe(c), ini = iniciativasDe(c, dec), nom = id => (ini(id) || {}).titulo || '—';
+    if (porLlegar && DataService.sinListas) return '<p class="mut" role="status" id="esperaListas">Cargando…</p>';   // sin las listas: no se dibuja la sesión a medias
     const att = c.participantes.filter(p => p.asistio).length;
     const open = [...c.acciones, ...c.compromisos].filter(a => ['Abierta', 'Abierto'].includes(a.estado)).length;
     const itemRow = (a, kind) => { const done = ['Cerrada', 'Cumplido'].includes(a.estado), over = !done && a.limite && a.limite < hoy(); return `<div class="trow ${done ? 'done' : ''}"><input type="checkbox" ${done ? 'checked' : ''} data-chg="ctoggle" data-c="${c.id}" data-k="${kind}" data-id="${a.id}" aria-label="Completar"><div class="r-m"><b class="${done ? 'strike' : ''}">${esc(a.texto)}</b><small>${esc(a.resp || 'Sin responsable')} · <span class="${over ? 'neg' : ''}">${fmtD(a.limite)}</span>${a.ini ? ' · ' + esc(nom(a.ini)) : ''}${a.cierre ? ' · ' + esc(a.cierre) : ''}</small></div><button class="icon-btn sm edit-only" data-act="cdel" data-c="${c.id}" data-k="${kind}" data-id="${a.id}" aria-label="Eliminar">${icon('trash', 13)}</button></div>`; };
@@ -416,11 +418,13 @@ Views.comite = {
   }
 };
 
+let porLlegar = false;   // la sesión en pantalla aún espera algo que pidió por código
 /* Decisiones citadas por el acta: las que no estén en el navegador se piden por código (hasta 200) */
 function decisionesDe(c) {
   const local = new Map(St.decisiones.map(d => [d.id, d])), faltan = c.decisiones.filter(id => !local.has(id)).slice(0, 200);
   if (faltan.length && porPagina()) {
     const p = pagina('comite:dec', 'apih_lista_registros', { listas: ['APIH_Decisiones'], ids: faltan });
+    if (!p.d && !p.error) porLlegar = true;
     for (const x of p.d ? p.d.filas : []) local.set(x.id, Object.assign({ id: x.id }, x.registro));
   }
   return c.decisiones.map(id => local.get(id)).filter(Boolean);
@@ -430,6 +434,7 @@ function iniciativasDe(c, dec) {
   const faltan = uniq([...c.temas, ...c.acciones, ...c.compromisos, ...dec].map(x => x.ini).filter(id => id && !byId(id))).sort().slice(0, 200), otras = new Map();
   if (faltan.length && porPagina()) {
     const p = pagina('comite:ini', 'apih_lista_registros', { listas: ['APIH_Proyectos', 'APIH_Propuestas'], ids: faltan });
+    if (!p.d && !p.error) porLlegar = true;
     for (const x of p.d ? p.d.filas : []) otras.set(x.id, Object.assign({ id: x.id }, x.registro));
   }
   return id => byId(id) || otras.get(id);
