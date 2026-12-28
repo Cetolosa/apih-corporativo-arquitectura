@@ -201,7 +201,9 @@ export interface Backend {
 
 export type { Obj };
 
-export interface ConsultaContadores { alcance: ConsultaHitos['alcance']; area: string; yo: string; hoy: string; umbral: number; propios: { lider: string; u: number }[] }
+export interface ConsultaContadores { alcance: ConsultaHitos['alcance']; area: string; yo: string; hoy: string; umbral: number; propios: { lider: string; u: number }[];
+  /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
+  inis?: string[] | null }
 export interface Contadores { propuestas: number; riesgos: number; hitos: number; compromisos: number; cambios: number; decisiones: number }
 export interface ConsultaInicio { alcance: ConsultaHitos['alcance']; area: string; hoy: string; veMontos: boolean; umbral: number; propios: { lider: string; u: number }[]; tolerancia: Tolerancia; resumen?: { hitosDias: number; cierreDias: number; proximosDias: number } }
 /** listas cortas del resumen ejecutivo; `doc` es el registro tal como se guardó (JSON) */

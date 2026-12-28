@@ -4,7 +4,7 @@ import { ApihError, T, isObj, type Obj } from '../lib/j.js';
 import { Ctx } from '../domain/ctx.js';
 import { vis } from '../domain/lectura.js';
 import { estaHecha } from '../domain/resumen.js';
-import { alcance, umbrales } from './listas.js';
+import { alcance, esDe, inisDe, umbrales } from './listas.js';
 import { cmdLectura } from './tipos.js';
 
 /** Iniciativas visibles y los filtros globales de la pantalla (área y persona) */
@@ -35,10 +35,13 @@ export async function contadores(ctx: Ctx, a: Obj, referencia = false): Promise<
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const area = s('area') === 'Todas' ? '' : s('area'), persona = s('persona'), yo = (await ctx.perfil())?.nombre ?? '', hoy = await ctx.hoy();
-  // con un almacén indexado se cuenta en la base; el filtro por persona todavía recorre las listas
-  const indexada = referencia || persona ? undefined : ctx.uow.backend.contadores?.bind(ctx.uow.backend);
-  if (indexada) return { ...(await indexada({ ...(await alcance(ctx)), area, yo, hoy, ...(await umbrales(ctx)) })) };
-  const { inis, hitos, riesgos, decisiones, actas, sb, viva, enFiltro } = await filtroGlobal(ctx, area, persona);
+  // con un almacén indexado se cuenta en la base. Con filtro por persona, la pantalla envía las iniciativas en que participa (p_filtros.inis);
+  // si no las envía, se recorren las listas para armarlas aquí
+  const suyas = persona ? inisDe(f) : null;
+  const indexada = referencia || (persona && !suyas) ? undefined : ctx.uow.backend.contadores?.bind(ctx.uow.backend);
+  if (indexada) return { ...(await indexada({ ...(await alcance(ctx)), area, yo, hoy, ...(await umbrales(ctx)), inis: suyas })) };
+  const g = await filtroGlobal(ctx, area, persona), { inis, hitos, riesgos, decisiones, actas, sb, viva } = g, enviada = esDe(suyas);
+  const enFiltro = (id: string): boolean => g.enFiltro(id) && enviada(id);
   const { umbral, propios } = await umbrales(ctx), deLider = new Map(propios.map(p => [p.lider, p.u]));
   const critico = (r: Obj, ini: string): boolean => (T(r, 'estado') ?? '') !== 'Cerrado'
     && (Number(T(r, 'prob')) || 0) * (Number(T(r, 'imp')) || 0) >= (deLider.get((T(inis.get(ini)?.j ?? {}, 'lider') ?? '').trim().toLowerCase()) ?? umbral);
