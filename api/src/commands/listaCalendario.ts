@@ -78,7 +78,8 @@ export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Pro
   const dentro = (v: string, x: string): string => (fechaValida(v) ? v : x);
   const ld = [dentro(s('listaDesde'), desde), desde].sort()[1], lh = [dentro(s('listaHasta'), hasta), hasta].sort()[0];
   const cur = typeof a.p_cursor === 'string' ? a.p_cursor : '';
-  // con persona: hitos y entregas son de quien responde (o lidera); lo demás, de quien figura y, sin nombre, de sus iniciativas
+  // con persona: hitos de quien responde (o lidera) y entregas de quien lidera; lo demás, de quien figura y, sin nombre, de sus iniciativas.
+  // El universo (el «de N» de la pantalla) cuenta las entregas de todas sus iniciativas.
   const persona = s('persona'), inis = persona ? inisDe(f) ?? [] : null;
   const indexada = referencia ? undefined : ctx.uow.backend.calendarioPagina?.bind(ctx.uow.backend);
   if (indexada) {
@@ -96,8 +97,8 @@ export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Pro
   const { ev, areas, lideres } = await eventos(ctx);
   const tipo = (e: Evento): string => (e.k === 'hito' ? 'Hito' : e.k === 'ent' ? 'Entrega' : 'Vencimiento');
   const suya = esDe(inis);
-  const propio = (e: Evento): boolean => !persona || (e.k === 'hito' ? (e.resp || lideres.get(e.ini)) === persona : e.k !== 'ent' || e.resp === persona);
-  const deLa = (e: Evento): boolean => { if (!persona || e.k === 'hito' || e.k === 'ent') return true; const r = e.k === 'acu' ? e.s : e.resp; return r ? r === persona : suya(e.ini); };
+  const propio = (e: Evento): boolean => !persona || (e.k === 'hito' ? (e.resp || lideres.get(e.ini)) === persona : e.k !== 'ent' || suya(e.ini));
+  const deLa = (e: Evento): boolean => { if (!persona || e.k === 'hito') return true; if (e.k === 'ent') return e.resp === persona; const r = e.k === 'acu' ? e.s : e.resp; return r ? r === persona : suya(e.ini); };
   const delTipo = ev.filter(e => tipos.includes(tipo(e)) && propio(e));
   const filtrados = delTipo.filter(e => deLa(e) && !(area && !(areas.get(e.ini) ?? []).includes(area)) && !(ini && e.ini !== ini))
     .sort((x, y) => (x.f !== y.f ? (x.f < y.f ? -1 : 1) : ORDEN[x.k] - ORDEN[y.k] || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0) || ((x.comite ?? '') < (y.comite ?? '') ? -1 : (x.comite ?? '') > (y.comite ?? '') ? 1 : 0)));
