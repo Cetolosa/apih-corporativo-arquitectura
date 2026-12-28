@@ -123,3 +123,6 @@ e `impecables` salen de esas, `personas` (racha y nivel) solo de quien llama y d
 Cada dato es igual al del cálculo completo. Sin `inis`, o sin resúmenes al día, se calcula todo.
 La pantalla lo usa mientras no tenga las listas: pide lo propio y, al dibujarlos, los demás proyectos que muestre (los últimos 400 vuelven en cada relectura);
 «Salón de chefs» usa `apih_tenedores_cartera`. Sin medir con volumen.
+
+## Sondeo y relectura completa
+La pantalla sondea `/stamp`: `actualizado` es la última entrada de auditoría y `n` cuenta las escrituras hechas fuera de la API (V033: cualquier conexión sin `appName = apih-api` sobre `apih.registros` o `apih.perfiles`). Si cambia solo `actualizado` se releen los registros indicados por `/cambios`; si cambia `n`, o cambia el día, se relee todo. Ya no hay relectura cada 10 minutos. Una carga hecha con los disparadores desactivados (p. ej. `BULK INSERT` sin `FIRE_TRIGGERS`) no se detecta: tras ella hay que correr con disparadores, como ya exigen las tablas indexadas.

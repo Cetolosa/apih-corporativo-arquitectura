@@ -25,6 +25,17 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await paso('alta', ini => DataService.svc.rpc('apih_guardar_hito', { p_datos: { ini, nombre: 'Ajeno', fecha: addD(hoy(), 5) } }), ini);
   await paso('edicion', () => DataService.svc.rpc('apih_guardar_hito', { p_id: St.hitos.find(h => h.nombre === 'Ajeno').id, p_datos: { nombre: 'Ajeno editado' } }));
   await paso('iniciativa', ini => DataService.svc.rpc('apih_guardar_iniciativa', { p_id: ini, p_datos: { titulo: 'Sondeo renombrado' } }), ini);
+  // sin cambios no se relee aunque pasen más de 10 minutos; con una escritura hecha fuera de la API (segunda parte de la marca) o al cambiar el día, todo
+  const vigencia = await p.evaluate(async () => {
+    const lee = async () => { let n = 0; const orig = DataService.loadRemote; DataService.loadRemote = function (...a) { n++; return orig.apply(this, a); }; await DataService.refresh(true); await DataService.resto; DataService.loadRemote = orig; return n; };
+    await DataService.refresh(false, true); await DataService.resto; await new Promise(f => setTimeout(f, 500));
+    DataService.fullAt = Math.max(new Date().setHours(0, 0, 0, 0), Date.now() - 3600000); const quieto = await lee();
+    const stamp = DataService.svc.stamp; DataService.svc.stamp = async () => (await stamp.call(DataService.svc)).split('|')[0] + '|7';
+    const externo = await lee(); DataService.svc.stamp = stamp;
+    await DataService.refresh(false, true); await DataService.resto; DataService.fullAt = Date.now() - 86400000; const otroDia = await lee();
+    return { quieto, externo, otroDia };
+  });
+  if (vigencia.quieto !== 0 || vigencia.externo !== 1 || vigencia.otroDia !== 1) errs.push('vigencia ' + JSON.stringify(vigencia));
   const ok = !errs.length && Object.keys(r).length === 3 && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK sondeo-cambios' : 'FALLA sondeo-cambios ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA sondeo-cambios ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });

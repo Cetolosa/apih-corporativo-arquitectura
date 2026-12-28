@@ -23,6 +23,7 @@ import { perfil } from './helpers.js';
 import { trabajo } from '../src/commands/trabajo.js';
 import { carteraTenedores } from '../src/commands/tenedores.js';
 import { cielo } from '../src/commands/cielo.js';
+import { stamp } from '../src/domain/registros.js';
 import { cargarTenedores } from '../src/tools/tenedores.js';
 import { ponerTenedoresAlDia } from '../src/commands/tenedores.js';
 
@@ -67,6 +68,17 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     do { const r: any = await como(email, c => listaHitos(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor);
     return { filas: out, total: primera.total, totales: primera.totales, semanas: primera.semanas };
   };
+
+  it('la marca cuenta lo escrito fuera de la API y no los guardados propios', async () => {
+    const n = () => como(ADM, c => stamp(c)).then(s => s.n);
+    const antes = await n();
+    await poner('APIH_Notas', 'v10-ext', { texto: 'por la API' });
+    expect(await n()).toBe(antes);
+    await pool.request().query("UPDATE apih.registros SET actualizado = SYSUTCDATETIME() WHERE lista = N'APIH_Notas' AND id = N'v10-ext'");
+    expect(await n()).toBe(antes + 1);
+    await pool.request().query("UPDATE apih.perfiles SET nombre = nombre WHERE email = N'v10.ed@aramark.cl'");
+    expect(await n()).toBe(antes + 2);
+  });
 
   it('mismas filas, totales y permisos que el cálculo de referencia', async () => {
     let distintas = 0;

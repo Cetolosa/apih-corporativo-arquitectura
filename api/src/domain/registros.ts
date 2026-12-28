@@ -52,10 +52,10 @@ async function vista(ctx: Ctx, r: Row, claves: string[], ve: boolean): Promise<F
   }
   return { lista: r.lista, id: r.id, datos, actualizado: r.actualizado, modificado_por: r.modificado_por, area: r.area, puede_editar: (await ctx.escribe(r.lista, r.id, r.area)) && (await ctx.esDueno(r.lista, r.id, r.propietario)) };
 }
-/** Marca de cambios: número de la última entrada de auditoría (la SPA la sondea para saber si hay algo nuevo). No recorre los registros. */
+/** Marca de cambios: número de la última entrada de auditoría y, en n, el contador de escrituras hechas fuera de la API. No recorre los registros. */
 export async function stamp(ctx: Ctx): Promise<{ actualizado: string; n: number }> {
   if ((await ctx.rol()) === null) return { actualizado: '0', n: 0 };
-  return { actualizado: String(await ctx.uow.backend.marca()), n: 0 };
+  return { actualizado: String(await ctx.uow.backend.marca()), n: (await ctx.uow.backend.externos?.()) ?? 0 };
 }
 
 const RELEIBLES = new Set(['APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos', 'APIH_Bitacora']);

@@ -68,7 +68,7 @@ export class AzureSqlBackend implements Backend {
     this.reintentos = o.reintentos ?? 2; this.esperas = o.esperasMs ?? [250, 750]; this.esperaBloqueo = o.esperaBloqueoMs ?? 5000;
     const cfg: sql.config = {
       server: o.servidor, database: o.base, pool: { max: o.tamanoPool ?? 10, min: 0, idleTimeoutMillis: 30000 },
-      options: { encrypt: true, trustServerCertificate: o.confiarCertificado ?? false, enableArithAbort: true }, requestTimeout: 15000, connectionTimeout: 15000,
+      options: { appName: 'apih-api', encrypt: true, trustServerCertificate: o.confiarCertificado ?? false, enableArithAbort: true }, requestTimeout: 15000, connectionTimeout: 15000,
       ...(o.identidadAdministrada
         ? { authentication: { type: 'azure-active-directory-default', options: { clientId: o.clientId ?? process.env.AZURE_CLIENT_ID } } as any }
         : { user: o.usuario, password: o.clave }),
@@ -120,6 +120,11 @@ export class AzureSqlBackend implements Backend {
   async marca(): Promise<number> {
     const r = await (await this.req()).query('SELECT TOP (1) n FROM apih.auditoria ORDER BY n DESC');
     return Number(r.recordset[0]?.n ?? 0);
+  }
+  /** escrituras hechas fuera de la API (V033) */
+  async externos(): Promise<number> {
+    const r = await (await this.req()).query('SELECT v FROM apih.externos');
+    return Number(r.recordset[0]?.v ?? 0);
   }
   async auditoriaDesde(desde: number, max: number): Promise<Pick<Audit, 'accion' | 'lista' | 'id_registro' | 'area' | 'campos'>[]> {
     const r = await (await this.req()).input('d', sql.BigInt, desde).input('m', sql.Int, max).query('SELECT TOP (@m) accion, lista, id_registro, area, campos FROM apih.auditoria WHERE n > @d ORDER BY n');
