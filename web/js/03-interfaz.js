@@ -244,10 +244,10 @@ function kbFocusables() { $$('#main [data-act]').forEach(el => { if (el.matches(
 document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== ' ') || !e.target || e.target.matches('button,a,input,select,textarea') || !e.target.dataset || !e.target.dataset.act || !e.target.closest('#main')) return; if (e.target.getAttribute('role') !== 'button') return; e.preventDefault(); e.target.click(); });
 /* Sin las listas pesadas solo se dibuja lo que ya sale del servidor por página; lo demás las pide (Cargando…) */
 const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
-const SIN_LISTAS = ['dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+const SIN_LISTAS = ['proyectos', 'fases', 'dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
 /* Con filtro por persona: las que el servidor resuelve completas. Las demás arman «lo de esa persona» con las listas. */
-const CON_PERSONA = ['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
-const LIBRES = ['go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
+const CON_PERSONA = ['proyectos', 'fases', 'dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+const LIBRES = ['imode', 'fztab', 'fzopen', 'fzall', 'fzsel', 'go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
   'acuv', 'chge', 'anaf', 'anagr', 'anatone', 'execcopy', 'cifrasotra', 'pagotra', 'caph', 'capopen', 'cday', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
 /* Crear o editar un registro solo necesita ese registro (las iniciativas y los comités ya están; el resto lo valida el servidor) */
 const tengo = (t, id) => St[SUELTOS[t][1]].some(r => r.id === id);
@@ -308,6 +308,16 @@ function faltaCocina() {
     r => { if (!r) return; r.flat().forEach(x => sumar(x.coll, x.objeto, x.puedeEditar)); St.cocina = true; });
   return true;
 }
+/* Tablero por fase y Fases muestran pocas iniciativas: se piden los hitos, riesgos y demás solo de esas. Devuelve true mientras faltan. */
+ENLACES.faltanHijas = ids => {
+  if (!DataService.sinListas) return false;
+  DataService.usoServidor = true;
+  const ya = St.hijasDe || (St.hijasDe = new Set()), faltan = ids.filter(id => !ya.has(id) && !(St.fichas && St.fichas.has(id)));
+  if (!faltan.length) return false;
+  traer('hijas:' + faltan.join(), () => DataService.svc.hijas(faltan, hoy()).catch(e => { console.error(e); cargarListas(); return null; }),
+    r => { if (!r) return; r.forEach(x => sumar(x.coll, x.objeto, x.puedeEditar)); faltan.forEach(id => ya.add(id)); });
+  return true;
+};
 /* Inicio y las vistas de cartera arman «lo de esa persona»: necesita saber en qué iniciativas responde algo */
 function faltaDePersona() {
   const n = respSel();

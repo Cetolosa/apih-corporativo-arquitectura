@@ -104,8 +104,9 @@ Chg.pcol = el => { const f = F('portfolio', {}); f.cols = PCOLS.map(c => c.k).fi
 Acts.pcsv = () => { const f = F('portfolio', {}); const rows = portfolioRows(); const cols = pcols(); download('APIH_portfolio_' + hoy() + '.csv', toCSV(rows, cols.map(c => ({ h: c.h, f: c.f }))), 'text/csv'); toast(rows.length + ' filas exportadas'); };
 /* Tablero por fase con lectura por página: el servidor entrega por columna el total, el avance y las primeras tarjetas. */
 function tableroPagina(f) {
-  if (!(0, ENLACES.porPagina)() || f.mode !== 'board' || respSel() || ENLACES.PRES_MIO) return null;
-  return (0, ENLACES.pagina)('proyectos', 'apih_lista_tablero', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), resp: f.resp, hideDone: !!f.hideDone, limites: f.limites || {} });
+  const s = (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
+  if (!s || f.mode !== 'board' || ENLACES.PRES_MIO) return null;
+  return (0, ENLACES.pagina)('proyectos', 'apih_lista_tablero', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), resp: f.resp, hideDone: !!f.hideDone, limites: f.limites || {}, ...s });
 }
 Acts.kmas = d => { const f = F('prj', {}); f.limites = Object.assign({}, f.limites, { [d.fase]: (f.limites && f.limites[d.fase] || 50) + 50 }); render(); };
 Views.proyectos = {
@@ -123,7 +124,7 @@ Views.proyectos = {
       ${planBars(i)}
       <div class="ic-f"><span class="pp">${avatar(i.lider, 20)}<small>${esc(i.lider.split(' ')[0])}</small></span>${prioPill(i.prioridad)}${desv(i) > (0, ENLACES.cfgI)(i,'tolDesv') ? `<span class="pill bad">+${desv(i)} d</span>` : ''}${starsCnt(i) ? `<span class="xtra">${starsCnt(i)}</span>` : ''}</div>
       ${f.mode === 'cards' ? `<div class="ic-x"><span>${icon('flag', 13)} ${hd}/${hs.length} hitos</span><span>${icon('shield', 13)} ${riesgosDe(i.id).filter(riesgoAbierto).length}</span><span>${icon('money', 13)} ${fmtMon(i.presupuesto, monOf(i))}</span><span>${icon('cal', 13)} ${fmtD(forecast(i))}</span></div>${nh ? `<small class="mut">Próx. hito: ${esc(nh.nombre)} · ${fmtD(nh.fecha)}</small>` : ''}` : ''}</article>`; };
-    const body = f.mode === 'board'
+    const body = d && (0, ENLACES.faltanHijas)(d.filas.map(x => x.id)) ? '<p class="mut">Cargando…</p>' : f.mode === 'board'
       ? `<div class="kanban k4c" data-keep="kb" style="grid-template-columns:repeat(${KF.length},minmax(272px,1fr));overflow-x:auto">${KF.map(fs => { const it = rows.filter(i => i.fase === fs), col = d && d.columnas[fs], n = col ? col.total : it.length; return `<div class="kcol" data-fase="${fs}"><div class="k-h"><i style="background:${FASE_COLOR[fs]}"></i><b>${fs}</b><em>${n}</em>${n ? `<small class="mut" style="margin-left:auto" title="Promedio de avance de la fase activa">fase ${col ? col.afase : Math.round(it.reduce((s, x) => s + avFase(x).v, 0) / it.length)}%</small>` : ''}</div><div class="k-b">${it.map(card).join('')}${col && col.total > it.length && it.length < 500 ? `<button class="btn" data-act="kmas" data-fase="${fs}">Ver más (${col.total - it.length})</button>` : ''}</div></div>`; }).join('')}</div>`
       : `<div class="cards">${rows.sort(by(i => -critScore(i))).map(card).join('') || empty('Sin proyectos')}</div>`;
     const cuenta = d ? { total: d.total, todo: true, propuestas: d.propuestas, proyectos: d.total - d.propuestas } : null;
@@ -214,10 +215,12 @@ Views.fases = {
     if (!f.id || !pool.some(i => i.id === f.id)) f.id = (UI.sel && UI.sel.t === 'ini' && pool.some(i => i.id === UI.sel.id)) ? UI.sel.id : (pool.find(isLive) || pool[0]).id;
     const tabs = `<div class="fz-tabs" role="tablist">${FZ_TABS.map(([k, t]) => `<button role="tab" aria-selected="${f.tab === k}" class="${f.tab === k ? 'on' : ''}" data-act="fztab" data-k="${k}">${t}</button>`).join('')}</div>`;
     const selIni = `<label class="tb-l">Iniciativa<select data-chg="flt" data-v="fases" data-f="id">${selOpts(pool.slice().sort(by('id')).map(i => ({ v: i.id, t: i.id + ' · ' + i.titulo })), f.id)}</select></label>`;
-    const p = f.tab === 'gantt' && (0, ENLACES.porPagina)() && !respSel() && !ENLACES.PRES_MIO ? (0, ENLACES.pagina)('fases', 'apih_lista_cronograma', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), fases: 'all', group: '' }) : null;
-    const body = f.tab === 'linea' ? this.linea(byId(f.id), f) : f.tab === 'tablero' ? this.tablero(byId(f.id)) : f.tab === 'riesgos' ? this.riesgos(byId(f.id))
+    const s = f.tab === 'gantt' && (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
+    const p = s && !ENLACES.PRES_MIO ? (0, ENLACES.pagina)('fases', 'apih_lista_cronograma', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), fases: 'all', group: '', ...s }) : null;
+    const falta = (!p || p.d) && (0, ENLACES.faltanHijas)(p ? p.d.filas.map(x => x.id) : f.tab === 'gantt' ? [] : [f.id]);
+    const body = falta ? '<p class="mut">Cargando…</p>' : f.tab === 'linea' ? this.linea(byId(f.id), f) : f.tab === 'tablero' ? this.tablero(byId(f.id)) : f.tab === 'riesgos' ? this.riesgos(byId(f.id))
       : !p ? this.gantt(pool, f) : !p.d ? (p.error ? (0, ENLACES.piePagina)(p) : '<p class="mut">Cargando…</p>')
-        : this.gantt(p.d.filas.map(x => byId(x.id) || Object.assign({ id: x.id, deps: [] }, x.registro)), Object.assign({}, f, { q: '' })) + (0, ENLACES.piePagina)(p);
+        : this.gantt(p.d.filas.map(x => byId(x.id) || Object.assign({ id: x.id, deps: [] }, x.registro)), Object.assign({}, f, { q: '' })) + ((0, ENLACES.conPie)(p, s) ? (0, ENLACES.piePagina)(p) : '');
     return pageHead('Fases', 'Despliega cada iniciativa en sus fases: cronograma, línea de avance con compuerta, tablero de hitos y riesgos en el tiempo.') + tabs +
       `<div class="toolbar">${planSeg()}${f.tab === 'gantt' ? `<div class="search"><span>${icon('search', 14)}</span><input data-key="fz-q" data-chg="flt" data-v="fases" data-f="q" type="search" placeholder="Buscar…" value="${esc(f.q)}"></div><label class="chk tb-c"><input type="checkbox" ${f.riesgos ? 'checked' : ''} data-chg="flt" data-v="fases" data-f="riesgos" data-bool="1"> <span>Riesgos en la línea</span></label>${btn(Object.keys(f.open).filter(k => f.open[k]).length ? 'Contraer todo' : 'Desplegar todo', 'fzall', { cls: 'sm' })}` : selIni}</div>` + body;
   },
