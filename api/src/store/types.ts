@@ -97,7 +97,7 @@ export interface Carril { carril: string; n: number; presupuesto: Record<string,
 export interface PaginaRoadmap { filas: { id: string; datos: string; carril: string; fin: string }[]; total: number; carriles: Carril[]; entregas: number[]; antes: number; despues: number }
 
 /** Calendario: eventos entre dos fechas. o = origen (0 hito, 1 entrega, 2 decisión, 3 riesgo, 4 punto de comité) */
-export interface ConsultaCalendario { alcance: ConsultaHitos['alcance']; hoy: string; desde: string; hasta: string; listaDesde: string; listaHasta: string; tipos: string[]; area: string; ini: string; cursor: [string, number, string, string] | null; limite: number; tope: number }
+export interface ConsultaCalendario { persona: string; inis: string[] | null; alcance: ConsultaHitos['alcance']; hoy: string; desde: string; hasta: string; listaDesde: string; listaHasta: string; tipos: string[]; area: string; ini: string; cursor: [string, number, string, string] | null; limite: number; tope: number }
 export interface FilaCalendario { f: string; o: number; id: string; ini: string; reg: string; col: string; pos: number; datos: string; titulo: string | null }
 export interface PaginaCalendario { dias: { f: string; n: number }[]; top: FilaCalendario[]; filas: FilaCalendario[]; total: number; universo: number; filtrados: number }
 
