@@ -52,9 +52,9 @@ const ORDEN_SRV = ['id', 'titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad'
 function portfolioPagina(f) {
   const s = (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
   if (!s || f.group || f.area || ENLACES.PRES_MIO || !ORDEN_SRV.includes(f.sort) || pcols().some(c => c.k === 'score' || c.k === 'dfase')) return null;
-  return (0, ENLACES.enteraSiPersona)((0, ENLACES.pagina)('portfolio', 'apih_lista_portafolio', {
+  return (0, ENLACES.pagina)('portfolio', 'apih_lista_portafolio', {
     area: St.cfg.areaGlobal, tipo: { Proyecto: 'prj', Propuesta: 'prop' }[f.tipo] || '', q: f.q.trim(), fase: f.fase, estado: f.estado, rag: f.rag, tini: f.tini, prio: f.prio, resp: f.resp,
-    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1, ...s }), s);
+    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1, ...s });
 }
 Views.portfolio = {
   render() {

@@ -15,7 +15,7 @@ Views.gantt = {
   render() {
     const f = F('gantt', { zoom: 'month', group: 'area', q: '', fases: 'all', deps: true, focus: '' });
     const s = porPagina() && deLaPersona();
-    const p = s && !f.focus && !ENLACES.PRES_MIO ? enteraSiPersona(pagina('gantt', 'apih_lista_cronograma', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), fases: f.fases, group: f.group, ...s }), s) : null;
+    const p = s && !f.focus && !ENLACES.PRES_MIO ? pagina('gantt', 'apih_lista_cronograma', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), fases: f.fases, group: f.group, ...s }) : null;
     let rows = p ? (p.d ? p.d.filas.map(x => byId(x.id) || Object.assign({ id: x.id, deps: [] }, x.registro)) : []) : scopeAll().filter(i => porTipo(i) && i.inicioPlan && i.finPlan && i.estado !== 'Cancelado');
     if (p) rows = rows.slice();
     else if (f.fases === 'act') rows = rows.filter(i => FASES_ACT.includes(i.fase) && isLive(i)); else if (f.fases === 'pipe') rows = rows.filter(i => FASES_PIPE.includes(i.fase)); else if (f.fases === 'live') rows = rows.filter(isLive);
@@ -130,10 +130,9 @@ export const deLaPersona = () => {
   return inis.length > 5000 ? null : { inis };
 };
 ENLACES.deLaPersona = deLaPersona;
-/* Con persona filtrada la pantalla muestra todo de una vez: si no cabe en una página se usa la carga completa, y si cabe no lleva pie de página. */
-export const enteraSiPersona = (p, s) => { if (p && s.inis && p.d && p.d.cursor) { DataService.pideEntera = true; return null; } return p; };
-export const conPie = (p, s) => p && (!s.inis || p.error);
-ENLACES.enteraSiPersona = enteraSiPersona; ENLACES.conPie = conPie;
+/* Con persona filtrada, si todo cabe en una página no hay pie; si no, el mismo «Cargar más» que sin filtro. */
+export const conPie = (p, s) => p && (!s.inis || p.error || p.n > 1 || (p.d && p.d.cursor));
+ENLACES.conPie = conPie;
 /* Cifras calculadas en el servidor (Inicio y contadores del menú). Se vuelven a pedir cuando cambian los datos en pantalla o el filtro;
    mientras llega la relectura se muestra lo anterior, salvo que sea de otro filtro. */
 const CIFRAS = {};

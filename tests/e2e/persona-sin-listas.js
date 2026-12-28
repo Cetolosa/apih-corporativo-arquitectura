@@ -43,12 +43,15 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
   // el hito que responde Quena está; el de la iniciativa sin ella, no
   const [suyo, ajeno] = await p.evaluate(() => ['Hito de Quena', 'Sin Quena'].map(t => 'Hito ' + St.ini.find(i => i.titulo === t).id));
   r.filtrado = liviana.hitos.includes(suyo) && !liviana.hitos.includes(ajeno);
-  // si lo de la persona no cabe en una página (aquí, forzada a 2 filas), se carga completo y se ve lo mismo
+  // si lo de la persona no cabe en una página (aquí, forzada a 2 filas), queda «Cargar más» y no se cargan las listas
+  const sinPie = t => t.replace(/ ?3 de 3/, '').trim();
   for (const v of ['portfolio', 'roadmap', 'gantt']) {
-    await recargar();
+    await recargar(); pedidas.length = 0;
     await p.evaluate(() => { const rpc = DataService.svc.rpc.bind(DataService.svc); DataService.svc.rpc = (c, a) => rpc(c, /^apih_lista_(portafolio|roadmap|cronograma)$/.test(c) ? { ...a, p_limite: 2 } : a); });
-    await p.evaluate(v => go(v), v); await reposo(); await elegir(); await reposo();
-    r['partida_' + v] = await p.evaluate(() => !DataService.sinListas) && await texto() === liviana[v].replace(/ $/, '');
+    await p.evaluate(v => go(v), v); await reposo(); await elegir();
+    const antes = await texto(), mas = p.locator('#main [data-act="pagmas"]');
+    r['mas_' + v] = antes.includes('2 de 3') && await mas.count() === 1;
+    if (r['mas_' + v]) { await mas.click(); await reposo(); r['todo_' + v] = sinPie(await texto()) === sinPie(liviana[v]) && !pedidas.length && await p.evaluate(() => DataService.sinListas); }
   }
   const ok = !errs.length && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK persona-sin-listas' : 'FALLA persona-sin-listas ' + Object.keys(r).filter(k => r[k] !== true).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
