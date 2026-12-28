@@ -5,7 +5,7 @@ import { Ctx } from '../domain/ctx.js';
 import { calculosBase, esperado, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
 import { inicio } from './inicio.js';
-import { alcance, umbrales } from './listas.js';
+import { alcance, inisDe, umbrales } from './listas.js';
 import { tolerancias } from './listaPortafolio.js';
 import type { DatosResumen } from '../store/types.js';
 import { cmdLectura } from './tipos.js';
@@ -18,10 +18,10 @@ const orden = <X>(lista: X[], clave: (x: X) => string | number | null, dir = 1):
 const VENTANAS = { hitosDias: 30, cierreDias: 45, proximosDias: 30 };
 
 /** Desde las tablas indexadas. `null` si el almacén no lo ofrece o faltan resúmenes. */
-async function indexado(ctx: Ctx, area: string, hoy: string): Promise<Obj | null> {
+async function indexado(ctx: Ctx, area: string, hoy: string, inis: string[] | null): Promise<Obj | null> {
   const leer = ctx.uow.backend.inicio?.bind(ctx.uow.backend);
   if (!leer) return null;
-  const r = await leer({ ...(await alcance(ctx)), area, hoy, veMontos: await ctx.veMontos(), ...(await umbrales(ctx)), tolerancia: await tolerancias(ctx), resumen: VENTANAS }) as Obj | null;
+  const r = await leer({ ...(await alcance(ctx)), area, hoy, veMontos: await ctx.veMontos(), ...(await umbrales(ctx)), tolerancia: await tolerancias(ctx), resumen: VENTANAS, inis }) as Obj | null;
   if (!r) return null;
   const k = r.kpis as Obj, m = r.montos as Obj, x = r.resumen as DatosResumen;
   const t = (j: Obj, c: string): string => T(j, c) ?? '';
@@ -46,12 +46,13 @@ export async function resumenEjecutivo(ctx: Ctx, a: Obj, referencia = false): Pr
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const area = s('area') === 'Todas' ? '' : s('area'), hoy = await ctx.hoy();
-  if (!referencia && !s('persona')) {
-    const r = await indexado(ctx, area, hoy);
+  const suyas = s('persona') ? inisDe(f) : null;   // con persona, la pantalla envía las iniciativas en que participa
+  if (!referencia && (!s('persona') || suyas)) {
+    const r = await indexado(ctx, area, hoy, suyas);
     if (r) return r;
   }
   const base = await inicio(ctx, a, referencia);
-  const g = await filtroGlobal(ctx, area, s('persona'));
+  const g = await filtroGlobal(ctx, area, s('persona'), suyas);
   const calc = await calculosBase(ctx), ci = calc.ini as Record<string, Obj>, cr = calc.riesgos as Record<string, Obj>;
   const V = VENTANAS;
   const t = (j: Obj, k: string): string => T(j, k) ?? '';

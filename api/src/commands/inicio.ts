@@ -5,7 +5,7 @@ import { Ctx } from '../domain/ctx.js';
 import { CATALOGO, MONEDAS } from '../domain/resumen.js';
 import { calculosBase, resumen } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
-import { alcance, umbrales } from './listas.js';
+import { alcance, inisDe, umbrales } from './listas.js';
 import { tolerancias } from './listaPortafolio.js';
 import { cmdLectura } from './tipos.js';
 
@@ -21,13 +21,14 @@ export async function inicio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj>
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const hoy = await ctx.hoy(), area = s('area') === 'Todas' ? '' : s('area');
-  // con un almacén indexado se resuelve en la base; el filtro por persona todavía recorre las listas
-  const indexada = referencia || s('persona') ? undefined : ctx.uow.backend.inicio?.bind(ctx.uow.backend);
+  // con un almacén indexado se resuelve en la base. Con filtro por persona, la pantalla envía las iniciativas en que participa (p_filtros.inis)
+  const suyas = s('persona') ? inisDe(f) : null;
+  const indexada = referencia || (s('persona') && !suyas) ? undefined : ctx.uow.backend.inicio?.bind(ctx.uow.backend);
   if (indexada) {
-    const r = await indexada({ ...(await alcance(ctx)), area, hoy, veMontos: await ctx.veMontos(), ...(await umbrales(ctx)), tolerancia: await tolerancias(ctx) });
+    const r = await indexada({ ...(await alcance(ctx)), area, hoy, veMontos: await ctx.veMontos(), ...(await umbrales(ctx)), tolerancia: await tolerancias(ctx), inis: suyas });
     if (r) return r;
   }
-  const g = await filtroGlobal(ctx, area, s('persona'));
+  const g = await filtroGlobal(ctx, area, s('persona'), suyas);
   const calc = await calculosBase(ctx), ci = calc.ini as Record<string, Obj>, cr = calc.riesgos as Record<string, Obj>;
   const ontrack = (await resumen(ctx, calc)).ontrack as Record<string, boolean>;
   const todas = [...g.inis].map(([id, i]) => ({ id, ...i })).filter(x => !g.sb(x.id) && g.enFiltro(x.id));

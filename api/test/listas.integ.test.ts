@@ -168,6 +168,18 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       expect(a, `inicio ${email} ${JSON.stringify(f)}`).toEqual(ref);
       if (email === ADM) { expect((ref as any).kpis.total).toBeGreaterThan(3); expect((ref as any).criticos.length).toBeGreaterThan(0); expect((ref as any).riesgos.top.length).toBeGreaterThan(1); }
     }
+    // Inicio y resumen ejecutivo con persona: desde el resumen, acotados a las iniciativas enviadas, igual que recorriendo las listas
+    let conDatos = 0;
+    for (const email of [ADM, ED, RES, TODO]) for (const persona of ((await como(email, c => responsables(c))) as string[]).slice(0, 4)) {
+      const inis = await como(email, async c => { const g = await filtroGlobal(c, '', persona); return [...g.inis.keys()].filter(g.enFiltro).sort(); });
+      for (const f of [{ persona }, { persona, area: 'V10A' }]) {
+        const ref: any = await como(email, c => inicio(c, { p_filtros: f }, true));
+        expect(await como(email, c => inicio(c, { p_filtros: { ...f, inis } })), `inicio ${email} ${JSON.stringify(f)}`).toEqual(ref);
+        expect(await como(email, c => resumenEjecutivo(c, { p_filtros: { ...f, inis } })), `resumen ${email} ${JSON.stringify(f)}`).toEqual(await como(email, c => resumenEjecutivo(c, { p_filtros: f }, true)));
+        conDatos += ref.kpis.total;
+      }
+    }
+    expect(conDatos).toBeGreaterThan(0);
     // Hoja de ruta: mismas prioritarias y orden, sin las no vigentes
     for (const [id, at, estado] of [['V10-P1', 'En seguimiento prioritario', 'En curso'], ['V10-P2', 'Urgencia actual', 'En curso'], ['V10-P3', '', 'Cancelado']])
       await poner('APIH_Proyectos', id, { titulo: 'Prioritaria ' + id, area: id === 'V10-P2' ? 'V10B' : 'V10A', tipo: 'Proyecto', estado, lider: 'Ada Admin', prioritaria: true, atencion: at });
