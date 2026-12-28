@@ -245,6 +245,8 @@ document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== 
 /* Sin las listas pesadas solo se dibuja lo que ya sale del servidor por página; lo demás las pide (Cargando…) */
 const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
 const SIN_LISTAS = ['dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+/* Con filtro por persona: las que el servidor resuelve completas. Las demás arman «lo de esa persona» con las listas. */
+const CON_PERSONA = ['hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
 const LIBRES = ['go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
   'acuv', 'chge', 'anaf', 'anagr', 'anatone', 'execcopy', 'cifrasotra', 'pagotra', 'caph', 'capopen', 'cday', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
 /* Crear o editar un registro solo necesita ese registro (las iniciativas y los comités ya están; el resto lo valida el servidor) */
@@ -320,7 +322,7 @@ function cuerpo(v) {
     m.dataset.cocina = '1'; return v.render();
   }
   m.dataset.cocina = '';
-  if (SIN_LISTAS.includes(UI.view) && !respSel()) {
+  if (SIN_LISTAS.includes(UI.view) && (!respSel() || CON_PERSONA.includes(UI.view))) {
     DataService.usoServidor = false;
     const h = v.render();
     if (DataService.usoServidor || CALC.pendCalc) return h;   // con los cálculos en camino solo hay esqueleto: aún no se sabe qué necesita
