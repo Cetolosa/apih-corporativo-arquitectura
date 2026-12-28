@@ -85,6 +85,10 @@ Una presentación admite hasta 200 iniciativas; sobre ese tope no se arma ni se 
 
 Sin argumentos. Devuelve los nombres distintos (ordenados) de responsables de hitos, dueños de riesgos y solicitantes de decisiones que la persona ve. Los de iniciativas, comités y usuarios los pone la pantalla. Con esto el filtro no necesita las listas completas.
 
+## `apih_iniciativas_de` (filtro por persona)
+
+`p_filtros.persona`. Devuelve los códigos de las iniciativas en que esa persona responde un hito, es dueña de un riesgo o solicita una decisión, sobre lo que quien pregunta ve. Con esto «sus proyectos» se arma sin las listas completas.
+
 ## `apih_contadores` (contadores del menú)
 
 `p_filtros {area, persona}` → `{propuestas, riesgos, hitos, compromisos, cambios, decisiones}` sobre lo que la persona ve, con las reglas que hoy aplica la pantalla (igualdad probada de extremo a extremo). Cálculo de referencia que recorre las listas: falta la consulta indexada y que el menú lo use.

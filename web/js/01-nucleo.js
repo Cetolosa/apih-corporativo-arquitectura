@@ -336,7 +336,8 @@ export function personProjects(n) {
     St.hitos.forEach(h => add(h.resp, h.ini)); St.riesgos.forEach(r => add(r.dueno, r.ini)); DECS().forEach(d => add(d.solicita, d.ini));
     St.comites.forEach(c => [...(c.acciones || []), ...(c.compromisos || [])].forEach(a => add(a.resp, a.ini)));
   }
-  return _PP[n] || new Set();
+  const srv = (St.dePersona || {})[n];   // sin las listas, lo de hitos, riesgos y decisiones lo dice el servidor
+  return srv ? new Set([...(_PP[n] || []), ...srv]) : _PP[n] || new Set();
 }
 const respOk = i => { const r = respSel(); return !r || personProjects(r).has(i.id); };
 export const respItem = (x, f) => { const r = respSel(); return !r || (x[f] || (byId(x.ini) || {}).lider) === r; };   // si el registro no trae responsable propio, rige el líder de la iniciativa      // filtro estricto sobre el campo propio (hito.resp, riesgo.dueno, decisión.solicita)

@@ -425,7 +425,10 @@ export class AzureSqlBackend implements Backend {
     return { propuestas: Number(r.propuestas), riesgos: Number(r.riesgos), hitos: Number(r.hitos), compromisos: Number(r.compromisos), cambios: Number(r.cambios), decisiones: Number(r.decisiones) };
   }
   /** nombres distintos de responsables de hitos, dueños de riesgos y solicitantes de decisiones, según lo que la persona ve */
-  async responsables(c: Pick<ConsultaContadores, 'alcance'>): Promise<string[]> {
+  responsables(c: Pick<ConsultaContadores, 'alcance'>): Promise<string[]> { return this.dePersonas(c); }
+  iniciativasDe(c: Pick<ConsultaContadores, 'alcance'>, persona: string): Promise<string[]> { return this.dePersonas(c, persona); }
+  /** sin persona: los nombres que responden algo; con persona: las iniciativas en que responde. Las mismas reglas de visibilidad. */
+  private async dePersonas(c: Pick<ConsultaContadores, 'alcance'>, persona?: string): Promise<string[]> {
     const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
     const veIni = porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
       : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
@@ -433,10 +436,11 @@ export class AzureSqlBackend implements Backend {
       : `(h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
     const hitoVisible = c.alcance.todo ? '1 = 1' : `EXISTS (SELECT 1 FROM apih.iniciativas i WHERE i.id = h.ini AND ${veIni})`;
     const suIni = `LEFT JOIN apih.iniciativas i ON i.id = h.ini AND ${c.alcance.todo ? '1 = 1' : veIni}`;
-    const r = await (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
-      .query(`SELECT h.resp AS n FROM apih.hitos h WHERE h.resp <> N'' AND h.ini <> N'' AND ${hitoVisible}
-        UNION SELECT h.dueno FROM apih.riesgos h WHERE h.dueno <> N'' AND h.ini <> N'' AND ${permiso}
-        UNION SELECT h.persona FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.origen = N'APIH_Decisiones' AND h.persona <> N'' AND h.ini <> N'' AND (i.id IS NULL OR i.estado <> N'Stand By') AND ${permiso}
+    const que = (col: string) => (persona === undefined ? col : 'ini'), quien = (col: string) => (persona === undefined ? `h.${col} <> N''` : `h.${col} = @persona COLLATE Latin1_General_BIN2`);
+    const r = await (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('persona', sql.NVarChar(200), persona ?? '')
+      .query(`SELECT h.${que('resp')} AS n FROM apih.hitos h WHERE ${quien('resp')} AND h.ini <> N'' AND ${hitoVisible}
+        UNION SELECT h.${que('dueno')} FROM apih.riesgos h WHERE ${quien('dueno')} AND h.ini <> N'' AND ${permiso}
+        UNION SELECT h.${que('persona')} FROM apih.tramites h ${suIni} WHERE h.clase = N'dec' AND h.origen = N'APIH_Decisiones' AND ${quien('persona')} AND h.ini <> N'' AND (i.id IS NULL OR i.estado <> N'Stand By') AND ${permiso}
         OPTION (RECOMPILE)`);
     return r.recordset.map((x: any) => String(x.n));
   }
