@@ -348,7 +348,7 @@ function cuerpo(v) {
     m.dataset.cocina = '1'; return v.render();
   }
   m.dataset.cocina = '';
-  if (UI.view === 'admin' && !['cal', 'dat'].includes(F('adm', { tab: 'param' }).tab)) return v.render();   // solo «Calidad de datos» y «Datos» cuentan hitos y riesgos
+  if (UI.view === 'admin' && F('adm', { tab: 'param' }).tab !== 'dat') return v.render();   // solo «Datos y exportación» usa las listas («Calidad de datos» trae la completitud calculada)
   if (SOLO_INI.includes(UI.view)) return faltaDePersona() ? ESPERA : v.render();
   if (SIN_LISTAS.includes(UI.view) && (!respSel() || CON_PERSONA.includes(UI.view))) {
     if (faltaDePersona()) return ESPERA;

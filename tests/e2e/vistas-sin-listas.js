@@ -25,14 +25,14 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     const [l, c] = t; let j = 0; while (l[j] === c[j] && j < l.length) j++;
     if (l !== c) errs.push(v + (persona ? ' (persona)' : '') + ' «' + l.slice(j - 40, j + 80) + '» «' + c.slice(j - 40, j + 80) + '»');
   }
-  // Administración: las pestañas que no cuentan hitos ni riesgos (una carga por modo)
+  // Administración: las pestañas que no usan las listas (una carga por modo)
   const admin = [];
   for (const completo of [false, true]) {
     await p.goto(URL); await p.waitForFunction(() => window.DataService && DataService.svc && DataService.svc.paginas, null, { timeout: 30000 }); await p.waitForTimeout(500);
     if (completo) await p.evaluate(() => DataService.pedirListas());
     await p.evaluate(() => go('admin'));
     const t = {};
-    for (const tab of ['param', 'not', 'cat', 'met', 'usr', 'sp']) {
+    for (const tab of ['param', 'not', 'cat', 'met', 'usr', 'cal', 'sp']) {
       await p.evaluate(k => Acts.atab({ k }), tab); await reposo();
       t[tab] = await p.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' ').replace(/Último sync: [\d:]+/, ''));
       if (!completo && !await p.evaluate(() => DataService.sinListas)) errs.push('admin ' + tab + ' cargó las listas');
