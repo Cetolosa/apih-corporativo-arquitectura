@@ -188,6 +188,8 @@ export interface Backend {
   tenedoresPendientes?(n: number): Promise<string[]>;
   /** Marca toda la cartera como pendiente y fija el día del resumen */
   tenedoresNuevoDia?(hoy: string): Promise<void>;
+  /** La tarea del día terminó: hasta la de mañana, sus cifras valen como «las de ayer» */
+  tenedoresListo?(hoy: string): Promise<void>;
   /** null si el resumen no vale para ese día o está incompleto */
   tenedoresCartera?(c: ConsultaTenedores): Promise<CarteraTenedores | null>;
   /** null = quedan resúmenes pendientes: usar el cálculo completo */

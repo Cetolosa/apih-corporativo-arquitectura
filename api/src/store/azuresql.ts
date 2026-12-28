@@ -184,11 +184,16 @@ export class AzureSqlBackend implements Backend {
       DELETE t FROM apih.tenedores t WHERE NOT EXISTS (SELECT 1 FROM apih.registros r WHERE r.lista = N'APIH_Proyectos' AND r.id = t.id COLLATE DATABASE_DEFAULT);
       INSERT INTO apih.tenedores_pendiente (id) SELECT r.id FROM apih.registros r WHERE r.lista = N'APIH_Proyectos'
         AND NOT EXISTS (SELECT 1 FROM apih.tenedores_pendiente p WHERE p.id = r.id COLLATE Latin1_General_BIN2);
-      UPDATE apih.tenedores_estado SET hoy = @h;`);
+      UPDATE apih.tenedores_estado SET listo = CASE WHEN hoy IS NULL THEN NULL ELSE listo END, hoy = @h;`);
+  }
+
+  async tenedoresListo(hoy: string): Promise<void> {
+    await (await this.req()).input('h', sql.Date, hoy).query('UPDATE apih.tenedores_estado SET listo = @h WHERE hoy = @h');
   }
 
   async tenedoresCartera(c: ConsultaTenedores): Promise<CarteraTenedores | null> {
-    const vale = await (await this.req()).input('h', sql.Date, c.hoy).query(`SELECT 1 AS v FROM apih.tenedores_estado WHERE hoy = @h AND NOT EXISTS (SELECT 1 FROM apih.tenedores_pendiente)`);
+    const vale = await (await this.req()).input('h', sql.Date, c.hoy).query(`SELECT 1 AS v FROM apih.tenedores_estado WHERE hoy IS NOT NULL
+      AND (listo = DATEADD(day, -1, @h) OR (hoy = @h AND NOT EXISTS (SELECT 1 FROM apih.tenedores_pendiente)))`);   // hasta que termine la tarea de hoy vale la de ayer
     if (!vale.recordset.length) return null;
     const ve: string[] = [];
     if (!c.alcance.todo) ve.push(c.alcance.proyectos

@@ -153,6 +153,19 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await poner('APIH_Bitacora', 'v31-b3', { ini: 'V31-4', tipo: 'Actualización', autor: 'Ada Admin', ts: dia(-2) + 'T10:00:00', texto: 'Actualización semanal: listo' });
     await cargarResumenes(b, 50);
     await comparar('tras la tarea');
+    // entre la medianoche y el fin de la tarea del día valen las cifras de ayer; con más atraso o configuración cambiada, no
+    const marcar = (h: number | null, l: number | null) => pool.request().input('h', sql.Date, h === null ? null : dia(h)).input('l', sql.Date, l === null ? null : dia(l))
+      .query('UPDATE apih.tenedores_estado SET hoy = @h, listo = @l');
+    const cifras = await guardado();
+    await marcar(-1, -1);
+    expect(await guardado(), 'antes de que parta la tarea').toEqual(cifras);
+    await b.exclusivo(() => b.tenedoresNuevoDia!(hoy));
+    expect(await guardado(), 'con la tarea a medias').toEqual(cifras);
+    await marcar(-2, -2);
+    expect(await guardado(), 'con dos días de atraso no vale').toBeNull();
+    await marcar(null, -1);
+    expect(await guardado(), 'con la configuración cambiada no vale').toBeNull();
+    await cargarTenedores(b, 50);
     await poner('APIH_Hitos', 'v31-h1', { ini: 'V31-1', nombre: 'vencido', fecha: dia(-12), completado: true, fechaReal: dia(-12) });
     await poner('APIH_Bitacora', 'v31-b2', { ini: 'V31-2', tipo: 'Actualización', ts: dia(0) + 'T11:00:00', texto: 'Sin novedades' });
     await cargarResumenes(b, 2);
