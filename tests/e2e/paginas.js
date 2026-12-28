@@ -34,6 +34,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     try { await p.waitForFunction(t => (document.querySelector('#view') || document.body).textContent.includes(t), texto, { timeout: 10000 }); r[vista] = pide.some(x => x.c === 'apih_lista_' + vista); }
     catch (e) { r[vista] = false; }
   }
+  await p.evaluate(() => DataService.pedirListas());   // lo que sigue compara contra el cálculo con las listas completas
   // Inicio: las tarjetas del servidor se llenan aunque el navegador no tenga esas filas
   await p.evaluate(() => go('dashboard')); await p.waitForTimeout(1200);
   const tarjetas = () => p.evaluate(() => [...document.querySelectorAll('#main [data-act="sel"]')].map(e => e.dataset.t + ':' + e.dataset.id).filter(x => !x.startsWith('ini:')).sort().join());
