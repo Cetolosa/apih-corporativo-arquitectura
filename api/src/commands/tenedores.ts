@@ -40,7 +40,7 @@ export async function tenedorDe(ctx: Ctx, id: string): Promise<Tenedor | null> {
   return { on: cuenta(actual, 'on'), off: cuenta(actual, 'off'), lleno: lleno(actual) === true, h: [...on, ...off] };
 }
 
-const GRUPO = 20;
+const GRUPO = 20, LISTAS = ['APIH_Hitos', 'APIH_Compromisos', 'APIH_Cambios', 'APIH_Riesgos', 'APIH_Bitacora'];
 /** Calcula hasta `n` pendientes dentro de la transacción en curso. `plazoMs` corta entre grupos, igual que los resúmenes. */
 export async function ponerTenedoresAlDia(backend: Backend, n = 200, plazoMs = Infinity): Promise<number> {
   if (!backend.tenedoresPendientes) return 0;
@@ -48,6 +48,7 @@ export async function ponerTenedoresAlDia(backend: Backend, n = 200, plazoMs = I
   let hechos = 0;
   while (hechos < n) {
     const pedir = Math.min(GRUPO, n - hechos), ids = await backend.tenedoresPendientes(pedir);
+    for (const l of LISTAS) await uow.precargarHijas(l, ids);   // una consulta por lista y grupo, no por proyecto
     const cambios: Cambio[] = [];
     for (const id of ids) cambios.push({ t: 'tenedor', id, r: await tenedorDe(ctx, id) });
     if (cambios.length) await backend.commit(cambios);

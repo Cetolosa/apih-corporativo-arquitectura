@@ -24,6 +24,7 @@ import { trabajo } from '../src/commands/trabajo.js';
 import { carteraTenedores } from '../src/commands/tenedores.js';
 import { cielo } from '../src/commands/cielo.js';
 import { cargarTenedores } from '../src/tools/tenedores.js';
+import { ponerTenedoresAlDia } from '../src/commands/tenedores.js';
 
 const SERVER = process.env.SQL_TEST_SERVER;
 const VOL = Number(process.env.APIH_VOLUMEN ?? 100_000);
@@ -810,6 +811,42 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     expect(lentas).toEqual([]);
   }, 3_000_000);
 
+  // Tenedores con volumen: tarea diaria, cartera y apih_cielo acotado frente al completo. Solo informa: no fija límites.
+  const medirTenedores = async () => {
+    const t = async <T>(que: string, f: () => Promise<T>): Promise<T> => { const t0 = Date.now(), r = await f(); console.log(`tenedores ${que}: ${Date.now() - t0} ms`); return r; };
+    const uno = async (s: string) => Number((await pool.request().query(s)).recordset[0].n);
+    const hoy = await como(ADM, c => c.hoy());
+    await como(null, async c => { await c.uow.putPerfil(perfil({ email: ADM, rol: 'admin', app_rol: 'Administra', nombre: 'Persona 7' })); }, true);
+    await b.exclusivo(() => b.tenedoresNuevoDia!(hoy));
+    const total = await uno("SELECT COUNT_BIG(*) AS n FROM apih.tenedores_pendiente");
+    // primero un grupo de la forma anterior (una consulta por proyecto y lista) y otro agrupado
+    const agrupado = b.hijasVarias!.bind(b);
+    (b as any).hijasVarias = undefined;
+    await t('200 proyectos, consultando uno a uno', () => b.exclusivo(() => ponerTenedoresAlDia(b, 200)));
+    delete (b as any).hijasVarias;
+    expect(typeof b.hijasVarias, 'se recupera la consulta agrupada').toBe(typeof agrupado);
+    await t('200 proyectos, agrupados', () => b.exclusivo(() => ponerTenedoresAlDia(b, 200)));
+    const hechos = await t(`tarea diaria completa (${total} proyectos con sus listas)`, () => cargarTenedores(b));
+    expect(hechos).toBe(total);
+    await t('cartera (administrador)', () => como(ADM, c => carteraTenedores(c, { p_filtros: {} })));
+    await t('cartera (editor de un área)', () => como(ED, c => carteraTenedores(c, { p_filtros: {} })));
+    const pedidas = (await pool.request().query("SELECT TOP (200) id FROM apih.iniciativas WHERE id LIKE N'v10-ini%' ORDER BY id")).recordset.map((x: any) => x.id as string);
+    const leer = <T>(email: string, f: (c: Ctx) => Promise<T>): Promise<T> => f(new Ctx(new UnitOfWork(b, relojReal), { email, service: false }));
+    const solo: any = await t('apih_cielo acotado, solo lo propio', () => como(ADM, c => cielo(c, { inis: [], persona: '' })));
+    const una: any = await t('apih_cielo acotado, propio + 1 ficha', () => como(ADM, c => cielo(c, { inis: pedidas.slice(0, 1), persona: '' })));
+    const muchas: any = await t('apih_cielo acotado, propio + 200 iniciativas', () => como(ADM, c => cielo(c, { inis: pedidas, persona: '' })));
+    console.log(`tenedores apih_cielo acotado: ${Object.keys(solo.proy).length} · ${Object.keys(una.proy).length} · ${Object.keys(muchas.proy).length} proyectos`);
+    const completo: any = await t('apih_cielo completo', () => leer(ADM, c => cielo(c)));
+    for (const k of Object.keys(muchas.proy)) expect(muchas.proy[k], k).toEqual(completo.proy[k]);
+    // cartera con 100.000 proyectos: el resumen se llena directo (se mide la lectura, no la tarea)
+    await pool.request().query(`INSERT INTO apih.tenedores (id, con, sin, lleno, h_on0, h_on1, h_on2, h_on3, h_on4, h_on5, h_on6, h_on7, h_off0, h_off1, h_off2, h_off3, h_off4, h_off5, h_off6, h_off7)
+      SELECT id, 3, 1, 0, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1 FROM apih.iniciativas WHERE id LIKE N'vol-r%'`);
+    const n = await uno('SELECT COUNT_BIG(*) AS n FROM apih.tenedores');
+    for (const vez of [1, 2]) await t(`cartera con ${n} proyectos, administrador (${vez})`, () => como(ADM, c => carteraTenedores(c, { p_filtros: {} })));
+    await t(`cartera con ${n} proyectos, editor`, () => como(ED, c => carteraTenedores(c, { p_filtros: {} })));
+    await pool.request().query("DELETE FROM apih.tenedores; DELETE FROM apih.tenedores_pendiente; UPDATE apih.tenedores_estado SET hoy = NULL");
+  };
+
   it(`meta: ${VOL_INI.toLocaleString('es-CL')} iniciativas con todas las listas cargadas: Inicio, resumen ejecutivo y Análisis`, async () => {
     await cargarResumenes(b);
     await cargarCartera(VOL_INI);
@@ -832,6 +869,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       // en paralelo (sin transacción) y en fila (con ella) deben dar lo mismo
       expect(await leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} }))).toEqual(await como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
       console.log(`meta ${VOL_INI}: ${tiempos.join(' · ')}`);
+      await medirTenedores();
       expect(lentas).toEqual([]);
     } finally {
       await pool.request().query("DELETE FROM apih.iniciativas WHERE id LIKE N'vol-r%'; DELETE FROM apih.iniciativa_resumen WHERE id LIKE N'vol-r%'; DELETE FROM apih.registros WHERE lista = N'APIH_Bitacora_vol'; DELETE FROM apih.resumen_palabras WHERE id LIKE N'vol-r%'");
