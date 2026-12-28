@@ -24,7 +24,7 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
   });
   const reposo = async () => { await p.waitForTimeout(900); await p.evaluate(async () => { await DataService.resto; }); await p.waitForFunction(() => !/Cargando|Calculando/.test(document.getElementById('main').innerText), null, { timeout: 30000 }).catch(() => { }); await p.waitForTimeout(300); };
   const recargar = async () => { await p.reload(); await p.waitForFunction(() => window.DataService && DataService.svc && DataService.svc.paginas && document.querySelector('[data-chg="respG"]'), null, { timeout: 30000 }); await p.waitForTimeout(300); };
-  const vistas = ['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+  const vistas = ['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'calendario', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
   // la pantalla y los contadores del menú (con persona y sin las listas, el servidor los cuenta acotados a sus iniciativas)
   const texto = () => p.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' ') + ' || MENÚ ' + [...document.querySelectorAll('[data-act="go"]')].filter(e => !document.getElementById('main').contains(e)).map(e => e.innerText.replace(/\s+/g, ' ')).join(' | '));
   const liviana = {}, r = {};

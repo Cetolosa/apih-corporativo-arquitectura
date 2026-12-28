@@ -298,10 +298,10 @@ const calSrv = e => {
 };
 const calOrden = (a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : a.r - b.r);
 /* Calendario con lectura por rango: el servidor da la cantidad y los primeros de cada día y el detalle por página */
-function calPagina(f, start, first) {
+function calPagina(f, start, first, s) {
   const fin = new Date(start); fin.setDate(start.getDate() + 41);
   const desde = toISO(start), hasta = toISO(fin), ld = f.day || toISO(first), lh = f.day || toISO(new Date(f.y, f.m + 1, 0, 12));
-  const p = pagina('calendario', 'apih_lista_calendario', { desde, hasta, listaDesde: ld, listaHasta: lh, tipos: ['Hito', 'Entrega', 'Vencimiento'].filter(t => f.types[t]), area: St.cfg.areaGlobal, ini: f.ini });
+  const p = pagina('calendario', 'apih_lista_calendario', { desde, hasta, listaDesde: ld, listaHasta: lh, tipos: ['Hito', 'Entrega', 'Vencimiento'].filter(t => f.types[t]), area: St.cfg.areaGlobal, ini: f.ini, ...(s.inis ? { persona: respSel(), ...s } : {}) });
   const d = p.d, loc = calLocales(), todos = loc.comites.concat(loc.resto).filter(e => f.types[e.t]), mios = todos.filter(e => calMatch(e, f));
   const map = {};
   Object.entries((d && d.dias) || {}).forEach(([dia, x]) => { map[dia] = Object.assign(x.top.map(calSrv), { n: x.n }); });
@@ -345,7 +345,8 @@ Views.calendario = {
     const t0 = pD(hoy()); const f = F('cal', { y: t0.getFullYear(), m: t0.getMonth(), types: { 'Hito': 1, 'Comité': 1, 'Entrega': 1, 'Vencimiento': 1, 'Ciclo': 1, 'Otro': 1 }, day: '', area: '', ini: '', resp: '' });
     const first = new Date(f.y, f.m, 1, 12), off = (first.getDay() + 6) % 7, start = new Date(f.y, f.m, 1 - off, 12);
     const nflt = ['ini'].filter(k => f[k]).length + (St.cfg.areaGlobal !== 'Todas' ? 1 : 0) + (respSel() ? 1 : 0);
-    const srv = porPagina() && !respSel() && !ENLACES.PRES_MIO ? calPagina(f, start, first) : null;
+    const s = porPagina() && deLaPersona();
+    const srv = s && !ENLACES.PRES_MIO ? calPagina(f, start, first, s) : null;
     let map = {}, dayEv, total, de, opt = null;
     if (srv) ({ map, dayEv, n: total, de } = srv);
     else {

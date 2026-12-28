@@ -131,7 +131,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       expect(await leer(false), `roadmap ${email} ${desde} ${JSON.stringify(f)}`).toEqual(await leer(true));
     }
     const rangos: any[] = [{ desde: '2026-10-26', hasta: '2026-12-06', listaDesde: '2026-11-01', listaHasta: '2026-11-30' }, { desde: '2025-12-29', hasta: '2026-02-08' }, { desde: '2026-09-28', hasta: '2026-11-08', listaDesde: '2026-10-28', listaHasta: '2026-10-28' }, { desde: '2027-01-01', hasta: '2027-03-01' }];
-    const filtrosCal: any[] = [{}, { tipos: ['Hito'] }, { tipos: ['Entrega', 'Vencimiento'] }, { area: 'V10A' }, { tipos: [] }];
+    const filtrosCal: any[] = [{}, { tipos: ['Hito'] }, { tipos: ['Entrega', 'Vencimiento'] }, { area: 'V10A' }, { tipos: [] }, { persona: 'Omar Op', inis: ['V10-1', 'V10-2'] }, { persona: 'Ada Admin', inis: [], area: 'V10A' }, { persona: 'Ada Admin', inis: ['V10-1'], tipos: ['Vencimiento'] }];
     for (const email of [ADM, ED, RES, TODO]) for (const rango of rangos) for (const f of filtrosCal) {
       const leer = async (ref: boolean) => {
         const out: any[] = []; let cursor: string | null = null, resto: any = {}, vueltas = 0;
