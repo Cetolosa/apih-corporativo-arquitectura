@@ -4,7 +4,7 @@ import { dia, iso, fechaDe, fzd } from '../lib/fecha.js';
 import { CFG_DEF, Ctx, jd } from '../domain/ctx.js';
 import { vis, en, regs, porId, lectorDeListas, type Reg } from '../domain/lectura.js';
 import type { Row } from '../store/types.js';
-import { carteraTenedores } from './tenedores.js';
+import { pctCartera } from './tenedores.js';
 import { calculosBase } from './calculos.js';
 import { cat } from './hallazgos.js';
 import { impBase, ajDe, clamp100 } from './ajustes.js';
@@ -159,10 +159,12 @@ async function lectorCielo(ctx: Ctx, me: string | null, pide: PedidoCielo): Prom
   // una consulta a la vez: van dentro de la transacción de la solicitud
   const juntar = async (l: string, propias: string[] = []) => {
     const filas: Row[] = [];
+    await ctx.uow.precargarHijas(l, c.inis);
     for (const i of c.inis) filas.push(...await ctx.uow.rowsDe1(l, i));
     if (propias.length) filas.push(...await ctx.uow.porIds(l, propias));
     listas[l] = porId(await regs(ctx, l, filas));
   };
+  await ctx.uow.precargarHijas('APIH_Decisiones', c.inis);   // las miran las compuertas
   await juntar('APIH_Hitos');
   await juntar('APIH_Riesgos');
   await juntar('APIH_Cambios', c.cambios);
@@ -179,7 +181,9 @@ export async function cielo(ctx: Ctx, pide: PedidoCielo | null = null): Promise<
   if ((await ctx.rol()) === null || (T(cfg, 'cieloOn') ?? 'true') === 'false') return { W: w0, proy: {}, hist: {}, personas: {}, yo: null };
   const mail = await ctx.email(), pme = await ctx.uow.perfil(mail);
   const me = pme ? ((pme.nombre ?? '') !== '' ? pme.nombre : pme.email) : null;
-  const acotado = pide ? await lectorCielo(ctx, me, pide) : null, leer = acotado ?? vis;
+  // sin el resumen de tenedores al día, el porcentaje exige calcular todo: entonces no conviene acotar
+  const pctGuardado = pide ? await pctCartera(ctx) : null;
+  const acotado = pide && pctGuardado !== null ? await lectorCielo(ctx, me, pide) : null, leer = acotado ?? vis;
   const calc = await calculosBase(ctx, leer);
   const cx: Cx = { bit: {}, hit: {}, cmp: {}, cam: {}, rsk: {} };
   const push = <V>(m: Record<string, V[]>, k: string | null, v: V) => { if (k !== null) (m[k] ??= []).push(v); };
@@ -230,7 +234,7 @@ export async function cielo(ctx: Ctx, pide: PedidoCielo | null = null): Promise<
   const meta = (['', '0', 'false'].includes(fijo) && typeof uv === 'number' ? uv : null) ?? (num(cfg, 'cieloMeta') || null) ?? CFG_DEF.cieloMeta;
   let on = 0, off = 0;
   for (const v of Object.values(proy)) for (const q of ['dia', 'hit', 'cmp', 'rsk', 'gob']) { if (v.st[q] === 'on') on++; if (v.st[q] === 'off') off++; }
-  const pct = acotado ? Number((await carteraTenedores(ctx, { p_filtros: {} })).pct) : on + off > 0 ? rnd(on / (on + off) * 100) : 0;
+  const pct = acotado ? pctGuardado! : on + off > 0 ? rnd(on / (on + off) * 100) : 0;
   let ins: Obj = {};
   if (me !== null) {
     let cs = 0;
