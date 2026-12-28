@@ -4,7 +4,7 @@ import { T, deny, err, has, isArr, isObj, jeq, noExiste, type Obj } from '../lib
 import { Ctx, jd } from '../domain/ctx.js';
 import { bitacora, escribirCmd } from '../domain/pipeline.js';
 import { filtroGlobal } from './contadores.js';
-import { alcance } from './listas.js';
+import { alcance, inisDe } from './listas.js';
 import { cmdEscritura, cmdLectura } from './tipos.js';
 
 const ATENCION_DEF = [{ n: 'Urgencia actual', c: '#FCE4E8' }, { n: 'En seguimiento prioritario', c: '#FFE9B0' }];
@@ -83,16 +83,17 @@ export async function hojaRutaGuardar(ctx: Ctx, pId: string, p: any): Promise<Ob
 
 export const TOPE_PRIORITARIAS = 200;
 
-/** Códigos de las prioritarias vigentes que la persona ve, por nivel de atención. Azure SQL las toma del resumen; el filtro por persona recorre las listas. */
+/** Códigos de las prioritarias vigentes que la persona ve, por nivel de atención. Azure SQL las toma del resumen. */
 export async function pantallaHojaRuta(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   if ((await ctx.rol()) === null) return { ids: [], total: 0 };
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const area = s('area') === 'Todas' ? '' : s('area'), persona = s('persona');
   const orden = (await atenciones(ctx)).map(x => String(x?.n ?? ''));
-  const indexada = referencia || persona ? undefined : ctx.uow.backend.hojaRuta?.bind(ctx.uow.backend);
-  if (indexada) { const r = await indexada({ ...(await alcance(ctx)), area, atenciones: orden, tope: TOPE_PRIORITARIAS }); if (r) return r; }
-  const g = await filtroGlobal(ctx, area, persona);
+  const suyas = persona ? inisDe(f) : null;   // con persona, la pantalla envía las iniciativas en que participa
+  const indexada = referencia || (persona && !suyas) ? undefined : ctx.uow.backend.hojaRuta?.bind(ctx.uow.backend);
+  if (indexada) { const r = await indexada({ ...(await alcance(ctx)), area, atenciones: orden, tope: TOPE_PRIORITARIAS, inis: suyas }); if (r) return r; }
+  const g = await filtroGlobal(ctx, area, persona, suyas);
   const nivel = (j: Obj): number => { const k = orden.indexOf(T(j, 'atencion') ?? ''); return k < 0 ? 99 : k; };
   const l = [...g.inis].filter(([id, i]) => i.j.prioritaria === true && !['Stand By', 'Cancelado', 'Rechazada', 'Aprobada'].includes(T(i.j, 'estado') ?? '') && g.enFiltro(id))
     .sort((x, y) => nivel(x[1].j) - nivel(y[1].j) || (x[0] < y[0] ? -1 : 1));

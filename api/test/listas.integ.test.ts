@@ -190,6 +190,12 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       expect(a, `hoja de ruta ${email} ${JSON.stringify(f)}`).toEqual(ref);
       if (email === ADM && !(f as any).area) expect((ref as any).ids.filter((x: string) => x.startsWith('V10-'))).toEqual(['V10-P2', 'V10-P1', 'V10-P4']);
     }
+    // con persona filtrada: acotada a las iniciativas enviadas, igual que recorriendo las listas
+    const suyasDe = (email: string, persona: string) => como(email, async c => { const g = await filtroGlobal(c, '', persona); return [...g.inis.keys()].filter(g.enFiltro).sort(); });
+    for (const email of [ADM, ED, RES, TODO]) for (const persona of ['Ada Admin', 'Omar Op']) for (const extra of [{}, { area: 'V10A' }]) {
+      const f = { persona, ...extra }, inis = await suyasDe(email, persona);
+      expect(await como(email, c => pantallaHojaRuta(c, { p_filtros: { ...f, inis } })), `hoja de ruta ${email} ${JSON.stringify(f)}`).toEqual(await como(email, c => pantallaHojaRuta(c, { p_filtros: f }, true)));
+    }
     // Capacidad: desde el resumen da lo mismo que recorrer las listas, con candidatas evaluadas y sin evaluar
     const score = { valor: 5, estrategia: 5, esfuerzo: 1, riesgo: 1 };
     await poner('APIH_Propuestas', 'V10-Q2', { titulo: 'Evaluada', area: 'V10A', tipo: 'Propuesta', estado: 'Vigente', fase: 'Evaluación', lider: 'Ada Admin', score, presupuesto: 100, beneficio: 250 });
@@ -201,6 +207,12 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       const orden = (d: any) => ({ ...d, gente: [...d.gente].sort((x: any, y: any) => (x.n < y.n ? -1 : 1)) });
       expect(orden(a), `capacidad ${email} ${JSON.stringify(f)}`).toEqual(orden(ref));
       if (email === ADM && !(f as any).area) { expect((ref as any).candidatas.length).toBeGreaterThan(2); expect((ref as any).gente.length).toBeGreaterThan(0); if ((f as any).abierta) expect((ref as any).gente.find((p: any) => p.n === 'Ada Admin').ps.length).toBeGreaterThan(0); }
+    }
+    for (const email of [ADM, ED, RES, TODO]) for (const persona of ['Ada Admin', 'Omar Op']) for (const extra of [{}, { area: 'V10A' }, { abierta: 'Ada Admin' }]) {
+      const f = { persona, ...extra }, inis = await suyasDe(email, persona);
+      const [a, ref] = [await como(email, c => pantallaCapacidad(c, { p_filtros: { ...f, inis } })), await como(email, c => pantallaCapacidad(c, { p_filtros: f }, true))];
+      expect(a, `capacidad ${email} ${JSON.stringify(f)}`).toEqual(ref);
+      if (email === ADM && persona === 'Ada Admin' && !(extra as any).area) expect((ref as any).gente.map((p: any) => p.n)).toEqual(['Ada Admin']);
     }
   }, 600_000);
 
@@ -403,6 +415,20 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     for (let k = 0; k < 210; k++) await poner('APIH_Riesgos', `v10-t${String(k).padStart(3, '0')}`, { ini: 'V10-R4', desc: 'Tope ' + k, prob: 5, imp: 5, estado: 'Abierto' });
     await cargarResumenes(b, 200);
     await comparar([ADM, ED], [{}, { grupo: 'Riesgos' }, { grupo: 'Roadmap' }, { sev: 3 }]);
+    // con persona filtrada: las cuatro lecturas acotadas a las iniciativas enviadas, igual que recorriendo las listas
+    const sinUid = (r: any) => ({ ...r, filas: r.filas.map(({ uid, ...x }: any) => x) });
+    let conHallazgos = 0;
+    for (const email of [ADM, ED, RES, TODO]) for (const persona of ((await como(email, c => responsables(c))) as string[]).slice(0, 4)) {
+      const inis = await como(email, async c => { const g = await filtroGlobal(c, '', persona); return [...g.inis.keys()].filter(g.enFiltro).sort(); });
+      for (const extra of [{}, { area: 'V10A' }, { grupo: 'Riesgos' }, { grupo: 'PMO' }, { grupo: 'Roadmap' }]) {
+        const f = { persona, ...extra };
+        const ref: any = await como(email, c => pantallaAnalisis(c, { p_filtros: f }, true));
+        const r: any = await como(email, c => pantallaAnalisis(c, { p_filtros: { ...f, inis } }));
+        expect(sinUid(r), `pantalla ${email} ${JSON.stringify(f)}`).toEqual(sinUid(ref));
+        conHallazgos += ref.n;
+      }
+    }
+    expect(conHallazgos).toBeGreaterThan(0);
   }, 600_000);
 
   it('resumen ejecutivo: desde las tablas indexadas, igual que recorrer las listas', async () => {

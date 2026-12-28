@@ -213,23 +213,43 @@ export interface DatosResumen {
   cerrados: { n: number; titulos: string[] }; hitos: { n: number; nombres: string[] }; proximos: { fecha: string; nombre: string; proyecto: string }[];
   foco: { doc: string; desv: number; hv: number; rc: number }[]; riesgos: { desc: string; proyecto: string | null; expo: number }[]; decisiones: { n: number; docs: string[] };
 }
-export interface ConsultaCapacidad { alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; veMontos: boolean; topeProyectos: number }
+export interface ConsultaCapacidad {
+  /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
+  inis?: string[] | null;
+  /** filtro por persona: en Capacidad solo se muestra su fila */
+  persona?: string;
+  alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; veMontos: boolean; topeProyectos: number }
 export interface DatosCapacidad {
   gente: { n: string; np: number; ns: number[] }[];
   proyectos: { id: string; s: string; e: string | null; titulo: string; fase: string; rag: string }[];
   candidatas: { id: string; titulo: string; fase: string; lider: string; puntaje: number }[];
 }
-export interface ConsultaHojaRuta { alcance: ConsultaHitos['alcance']; area: string; atenciones: string[]; tope: number }
-export interface ConsultaHallazgosRiesgos { alcance: ConsultaHitos['alcance']; area: string; umbral: number; propios: { lider: string; u: number }[]; tope: number }
+export interface ConsultaHojaRuta {
+  /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
+  inis?: string[] | null;
+  alcance: ConsultaHitos['alcance']; area: string; atenciones: string[]; tope: number }
+export interface ConsultaHallazgosRiesgos {
+  /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
+  inis?: string[] | null;
+  alcance: ConsultaHitos['alcance']; area: string; umbral: number; propios: { lider: string; u: number }[]; tope: number }
 /** riesgo abierto que dispara al menos una regla; `enM`: quien llama ve su iniciativa; `u`: umbral crítico que le aplica */
 export interface HallazgoRiesgo { id: string; ini: string; desc: string; mit: string; estado: string; dueno: string; prob: number; imp: number; enM: boolean; u: number }
-export interface ConsultaHallazgosPmo { alcance: ConsultaHitos['alcance']; area: string; hoy: string; escala: number; tope: number }
-export interface ConsultaHallazgosProyectos { alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; tolerancia: Tolerancia; sinUpdate: Tolerancia; umbral: number; propios: { lider: string; u: number }[] }
+export interface ConsultaHallazgosPmo {
+  /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
+  inis?: string[] | null;
+  alcance: ConsultaHitos['alcance']; area: string; hoy: string; escala: number; tope: number }
+export interface ConsultaHallazgosProyectos {
+  /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
+  inis?: string[] | null;
+  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; tolerancia: Tolerancia; sinUpdate: Tolerancia; umbral: number; propios: { lider: string; u: number }[] }
 /** orden: 0 atrasado, 1 línea base, 2 sin actualización, 3 revisión de «Pausado» vencida (el orden de las reglas dentro de una iniciativa) */
 export interface HallazgoProyecto {
   ini: string; orden: number; sev: number; doc: string; fc: string | null; desv: number; avance: number; du: number; spi: number | null; cpi: number | null; dfin: number | null; hv: number; rc: number;
 }
 export interface ConsultaHallazgosRoadmap {
+  /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
+  inis?: string[] | null;
+ 
   alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; cap: number; dependencias: boolean; roadmap: boolean;
   tolerancia: Tolerancia; amb: Tolerancia; rojo: Tolerancia; umbral: number; propios: { lider: string; u: number }[];
 }
