@@ -68,6 +68,8 @@ export interface Resumen {
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
   inis: string[] | null;
+  /** capacidad por líder, para ordenar por puntaje */
+  cap: number;
   alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; tipo: string; q: string; fase: string; estado: string; rag: string; tini: string; prio: string; resp: string; hideDone: boolean;
   orden: string; dir: 1 | -1; hoy: string; cursor: [string | number, string] | null; limite: number;
   tolerancia: Tolerancia;

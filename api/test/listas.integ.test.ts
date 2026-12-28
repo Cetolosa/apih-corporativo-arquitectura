@@ -105,11 +105,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       do { const r: any = await como(email, c => listaPortafolio(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor && ++vueltas < 100);
       return { filas: out, total: primera.total, universo: primera.universo, totales: primera.totales };
     };
-    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, hoy: dia(0), cursor: null, limite: 1, tolerancia: { org: 7, lideres: {} } }));
+    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, cap: 5, hoy: dia(0), cursor: null, limite: 1, tolerancia: { org: 7, lideres: {} } }));
     expect(await indexada(), 'no quedan pendientes: se usa el resumen').not.toBeNull();
     const SUYAS = ['V10-P1', 'V10-P3', 'V10-Q1', 'NO-EXISTE'];
     const filtros: any[] = [{}, { inis: SUYAS }, { inis: [] }, { inis: SUYAS, tipo: 'prj', q: 'cartera' }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { q: 'acme' }, { q: 'menús integr' }, { q: 'v10-p1' }, { fase: 'Ejecución' }, { estado: 'En curso' }, { rag: 'Rojo' }, { tini: 'Mejora' }, { prio: 'Alta' }, { resp: 'Omar Op' }, { hideDone: true }, { area: 'V10A' },
-      ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
+      ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto', 'dfase', 'score'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
     const comparar = async (emails: string[], fs: any[]) => { for (const email of emails) for (const f of fs) expect(await todo(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true)); };
     await comparar([ADM], filtros);
     const cronos: any[] = [{}, { inis: SUYAS }, { inis: SUYAS, group: 'area' }, { inis: [] }, { group: 'area' }, { group: 'fase' }, { fases: 'act', group: 'area' }, { fases: 'pipe' }, { fases: 'live', group: 'fase' }, { tipo: 'prj' }, { q: 'cartera' }, { area: 'V10A' }];

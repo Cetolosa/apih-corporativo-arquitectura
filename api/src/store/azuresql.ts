@@ -165,13 +165,18 @@ export class AzureSqlBackend implements Backend {
     // fin proyectado: si la iniciativa sigue viva no puede quedar antes de hoy
     const desv = 'ISNULL(CASE WHEN DATEDIFF(day, r.fin_plan, CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < @hoy) THEN @hoy ELSE r.fc END) > 0 THEN DATEDIFF(day, r.fin_plan, CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < @hoy) THEN @hoy ELSE r.fc END) END, 0)';
     const COL: Record<string, string> = { id: 'r.id', titulo: 'r.titulo_orden', lider: 'r.lider', fase: 'r.fase_n', estado: 'r.estado_n', rag: 'r.rag_n', prioridad: 'r.prio_n', avance: 'r.avance', afase: 'r.afase',
-      desv, hitosn: 'r.hitos_r', inicioPlan: 'r.inicio', finPlan: 'r.fin', presupuesto: c.veMontos ? 'r.presupuesto' : 'CAST(0 AS float)' };
+      desv, hitosn: 'r.hitos_r', inicioPlan: 'r.inicio', finPlan: 'r.fin', presupuesto: c.veMontos ? 'r.presupuesto' : 'CAST(0 AS float)',
+      // días en fase y puntaje: la misma cuenta que Capacidad (quien ya lleva proyectos suma menos; el retorno solo para quien ve montos)
+      dfase: 'DATEDIFF(day, ISNULL(r.desde, @hoy), @hoy)', score: `CASE WHEN r.es_prop = 0 OR r.pun_base IS NULL THEN 0 ELSE FLOOR((r.pun_base
+        + CASE WHEN @montos = 1 AND r.presupuesto > 0 THEN CASE WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 < 0 THEN 0 WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 > 1 THEN 1 ELSE (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 END * 75 ELSE 0 END
+        + CASE WHEN r.lider = N'' THEN 0 ELSE CASE WHEN 1 - ISNULL(l.n, 0) / @cap < 0 THEN 0 ELSE 1 - ISNULL(l.n, 0) / @cap END * 50 END) / 5.0 + 0.5) END` };
     const col = COL[c.orden] ?? 'r.id', sentido = c.dir === -1 ? 'DESC' : 'ASC', mas = c.dir === -1 ? '<' : '>';
     const universo = ['1 = 1'];
     const conIni = !c.alcance.todo;
     if (!c.alcance.todo) universo.push(c.alcance.proyectos
       ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
       : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    const ve = universo.slice(1);   // lo visible para el perfil, sin los filtros de pantalla
     if (c.area) universo.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)');
     if (c.inis) universo.push('r.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@inis))');
     const tabla = [...universo];
@@ -181,11 +186,15 @@ export class AzureSqlBackend implements Backend {
     const busca = terminos(c.q);
     for (const k of busca.keys()) tabla.push(`r.id IN (SELECT w.id FROM apih.resumen_palabras w WHERE w.palabra LIKE @q${k})`);
     const desde = `FROM apih.iniciativa_resumen r ${conIni ? 'JOIN apih.iniciativas i ON i.id = r.id ' : ''}WHERE `;
+    // el puntaje necesita cuántos proyectos lleva cada líder, entre todo lo visible
+    const cargas = c.orden !== 'score' ? '' : `LEFT JOIN (SELECT r.lider, COUNT_BIG(*) AS n ${desde}${[...ve, "r.es_prop = 0 AND r.lider <> N'' AND r.estado NOT IN (N'', N'Finalizado', N'Cancelado', N'Stand By')"].join(' AND ')} GROUP BY r.lider) l ON l.lider = r.lider `;
+    const desdeFilas = desde.replace(/WHERE $/, `${cargas}WHERE `);
     const pedir = async (): Promise<sql.Request> => {
       const q = busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
         .input('hoy', sql.Date, c.hoy).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? [])).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
         .input('area', sql.NVarChar(200), c.area).input('f_fase', sql.NVarChar(100), c.fase).input('f_estado', sql.NVarChar(40), c.estado).input('f_rag', sql.NVarChar(40), c.rag)
-        .input('f_tini', sql.NVarChar(200), c.tini).input('f_prioridad', sql.NVarChar(40), c.prio).input('f_lider', sql.NVarChar(200), c.resp).input('n', sql.Int, c.limite + 1);
+        .input('f_tini', sql.NVarChar(200), c.tini).input('f_prioridad', sql.NVarChar(40), c.prio).input('f_lider', sql.NVarChar(200), c.resp).input('n', sql.Int, c.limite + 1)
+        .input('cap', sql.Float, c.cap).input('montos', sql.Bit, c.veMontos);
       if (c.cursor) q.input('cv', typeof c.cursor[0] === 'number' ? sql.Float : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(100), c.cursor[1]);
       return q;
     };
@@ -194,7 +203,7 @@ export class AzureSqlBackend implements Backend {
     // en secuencia: dentro de una transacción todo comparte una sola conexión
     const despues = !c.cursor ? [] : [c.orden === 'id' ? `r.id ${mas} @ci` : `(${col} ${mas} @cv OR (${col} = @cv AND r.id > @ci))`];
     const filas = (await (await pedir()).query(`SELECT e.*, x.datos FROM (
-        SELECT TOP (@n) r.id, r.lista, r.avance, r.afase, ${desv} AS desv, r.listos, r.total_hitos, r.prox_id, r.prox_nombre, r.prox_fecha, ${col} AS v ${desde}${[...tabla, ...despues].join(' AND ')}
+        SELECT TOP (@n) r.id, r.lista, r.avance, r.afase, ${desv} AS desv, r.listos, r.total_hitos, r.prox_id, r.prox_nombre, r.prox_fecha, ${col} AS v ${desdeFilas}${[...tabla, ...despues].join(' AND ')}
         ORDER BY ${porId}) e
       JOIN apih.registros x ON x.lista = e.lista COLLATE DATABASE_DEFAULT AND x.id = e.id COLLATE DATABASE_DEFAULT
       ORDER BY e.v ${sentido}, e.id OPTION (RECOMPILE)`)).recordset;

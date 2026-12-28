@@ -1,4 +1,4 @@
-// Portafolio: mostrar puntaje y días en fase, y cambiar la densidad, no carga las listas y se ve igual que con ellas.
+// Portafolio: mostrar y ordenar por puntaje y días en fase, y cambiar la densidad, no carga las listas y se ve igual que con ellas.
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
 const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
@@ -23,6 +23,11 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
     for (const k of ['score', 'dfase']) { await p.evaluate(k => { const c = document.querySelector('[data-chg="pcol"][data-k="' + k + '"]'); c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); }, k); await reposo(); }
     await p.evaluate(() => document.querySelector('#main [data-act="pdens"]').click()); await reposo();
     t[completo] = await p.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' '));
+    for (const k of ['score', 'score', 'dfase', 'dfase']) {   // cada columna, ascendente y descendente
+      const th = await p.$('#main th [data-k="' + k + '"], #main th[data-k="' + k + '"]');
+      if (!th) { errs.push('sin encabezado ' + k); break; }
+      await th.click(); await reposo(); t[completo] += ' || ' + await p.evaluate(() => [...document.querySelectorAll('#main tbody tr[data-id]')].map(x => x.dataset.id).join(','));
+    }
     if (!completo) r.sinListas = !pedidas.length && await p.evaluate(() => DataService.sinListas);
   }
   r.columnas = /Puntaje/i.test(t.false) && /Días en fase/i.test(t.false) && t.false.includes('Columnas propuesta');
