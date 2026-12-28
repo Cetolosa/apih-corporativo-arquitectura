@@ -54,7 +54,13 @@ export type Cambio =
   | { t: 'meta_claves'; claves: string[] }
   | { t: 'meta_dominios'; dominios: string[] }
   | { t: 'operacion'; email: string; op: string }
-  | { t: 'resumen'; id: string; r: Resumen | null };
+  | { t: 'resumen'; id: string; r: Resumen | null }
+  | { t: 'tenedor'; id: string; r: Tenedor | null };
+
+/** Tenedores de un proyecto (V031): los de la semana en curso y, en `h`, encendidos y apagados de las ocho semanas (antigua → actual) */
+export interface Tenedor { on: number; off: number; lleno: boolean; h: number[] }
+export interface ConsultaTenedores { alcance: ConsultaHitos['alcance']; area: string; hoy: string }
+export interface CarteraTenedores { n: number; on: number; off: number; llenas: number; serie: [number, number][]; ayuda: { ids: string[]; total: number }; total: { on: number; off: number } }
 
 /** Resumen guardado de una iniciativa (V019) */
 export interface Resumen {
@@ -176,6 +182,12 @@ export interface Backend {
   /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
   /** iniciativas sin resumen al día (marca todas si cambiaron las fases de la metodología) */
   resumenPendiente?(n: number, fases: string): Promise<string[]>;
+  /** Proyectos cuyos tenedores faltan por recalcular */
+  tenedoresPendientes?(n: number): Promise<string[]>;
+  /** Marca toda la cartera como pendiente y fija el día del resumen */
+  tenedoresNuevoDia?(hoy: string): Promise<void>;
+  /** null si el resumen no vale para ese día o está incompleto */
+  tenedoresCartera?(c: ConsultaTenedores): Promise<CarteraTenedores | null>;
   /** null = quedan resúmenes pendientes: usar el cálculo completo */
   /** códigos de las filas que «Mi trabajo» de `persona` puede mostrar (basta con no omitir ninguno); null si no puede asegurarlo */
   candidatosTrabajo?(persona: string): Promise<{ inis: string[]; riesgos: string[]; decisiones: string[]; compromisos: string[] } | null>;

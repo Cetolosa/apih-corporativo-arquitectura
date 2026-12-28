@@ -7,10 +7,10 @@ import { calculosBase } from './calculos.js';
 import { cat } from './hallazgos.js';
 import { impBase, ajDe, clamp100 } from './ajustes.js';
 
-const lunes = (d: string): string => iso(dia(d) - ((dia(d) + 3) % 7));
+export const lunes = (d: string): string => iso(dia(d) - ((dia(d) + 3) % 7));
 const dow = (d: string): number => (dia(d) + 4) % 7; // 0 = domingo
-const mas = (d: string, n: number): string => iso(dia(d) + n);
-type Cx = { bit: Record<string, [string, string][]>; hit: Record<string, Obj[]>; cmp: Record<string, Obj[]>; cam: Record<string, Obj[]>; rsk: Record<string, Obj[]> };
+export const mas = (d: string, n: number): string => iso(dia(d) + n);
+export type Cx = { bit: Record<string, [string, string][]>; hit: Record<string, Obj[]>; cmp: Record<string, Obj[]>; cam: Record<string, Obj[]>; rsk: Record<string, Obj[]> };
 const g = <K>(m: Record<string, K[]>, k: string): K[] => m[k] ?? [];
 
 /** apih_cielo_avance_en: avance registrado en el historial hasta una fecha */
@@ -41,6 +41,11 @@ function sinAvance(cx: Cx, j: Obj, id: string, w: string): boolean {
 }
 /** Fases que entran a Mi cocina: las activas y «Cierre» mientras el proyecto siga «En curso» */
 const faseCocina = (j: Obj): boolean => en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición']) || (T(j, 'fase') === 'Cierre' && T(j, 'estado') === 'En curso');
+/** Proyectos cuyos tenedores se cuentan: ni propuestas, ni terminados o en pausa, en fase de cocina */
+export const enCartera = (j: Obj): boolean => {
+  const fase = T(j, 'fase');
+  return !((T(j, 'tipo') ?? '') === 'Propuesta' || en(T(j, 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) || (fase !== null && !faseCocina(j)));
+};
 function impecable(cx: Cx, j: Obj, id: string): boolean {
   return (T(j, 'tipo') ?? '') !== 'Propuesta' && T(j, 'estado') === 'Finalizado' && num(j, 'avance') >= 100
     && !g(cx.hit, id).some(h => T(h, 'completado') !== 'true') && g(cx.rsk, id).length === 0
@@ -53,7 +58,7 @@ export const lleno = (o: Obj | null): boolean | null => {
 };
 const histOk = (o: Obj): boolean => !(o.dia === 'off' || o.hit === 'off' || o.cmp === 'off');
 
-async function estrellas(ctx: Ctx, cx: Cx, j: Obj, id: string, w: string, hoy: string, ci: Obj | undefined): Promise<Obj> {
+export async function estrellas(ctx: Ctx, cx: Cx, j: Obj, id: string, w: string, hoy: string, ci: Obj | undefined): Promise<Obj> {
   const cur = w === lunes(hoy), e = cur ? hoy : mas(w, 6);
   const hs = g(cx.hit, id), cs = g(cx.cmp, id), cam = g(cx.cam, id), rs = g(cx.rsk, id);
   const a = act(cx, j, id, w);
@@ -157,8 +162,7 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
   for (const r of await vis(ctx, 'APIH_Proyectos')) {
     const j = r.j; M[r.id] = j;
     if (impecable(cx, j, r.id)) imp[r.id] = true;
-    const fase = T(j, 'fase');
-    if ((T(j, 'tipo') ?? '') === 'Propuesta' || en(T(j, 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) || (fase !== null && !faseCocina(j))) continue;
+    if (!enCartera(j)) continue;
     ids.push(r.id);
     const a: (Obj | null)[] = [];
     for (let wk = 0; wk <= 26; wk++) {

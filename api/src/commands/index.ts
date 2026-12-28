@@ -13,6 +13,7 @@ import { presentaciones } from './presentaciones.js';
 import { notas } from './notas.js';
 import { trabajoCmd } from './trabajo.js';
 import { contadoresCmd } from './contadores.js';
+import { tenedoresCmd } from './tenedores.js';
 import { inicioCmd } from './inicio.js';
 import { capacidadCmd } from './capacidad.js';
 import { metodologia } from './metodologia.js';
@@ -26,4 +27,4 @@ import { listasPortafolio } from './listaPortafolio.js';
 import { listasCalendario } from './listaCalendario.js';
 import { listasTramites } from './listasTramites.js';
 
-export const COMANDOS: Record<string, Def> = { ...acceso, ...ciclo, ...hitos, ...gestion, ...iniciativa, ...comites, ...seguimiento, ...importacion, ...archivo, ...presentaciones, ...notas, ...trabajoCmd, ...metodologia, ...ajustes, ...hojaruta, ...analisis, ...listas, ...listasTramites, ...listasPortafolio, ...listasCalendario, ...registrosCmd, ...contadoresCmd, ...inicioCmd, ...capacidadCmd, ...resumenEjecutivoCmd };
+export const COMANDOS: Record<string, Def> = { ...acceso, ...tenedoresCmd, ...ciclo, ...hitos, ...gestion, ...iniciativa, ...comites, ...seguimiento, ...importacion, ...archivo, ...presentaciones, ...notas, ...trabajoCmd, ...metodologia, ...ajustes, ...hojaruta, ...analisis, ...listas, ...listasTramites, ...listasPortafolio, ...listasCalendario, ...registrosCmd, ...contadoresCmd, ...inicioCmd, ...capacidadCmd, ...resumenEjecutivoCmd };

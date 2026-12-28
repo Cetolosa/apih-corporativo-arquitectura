@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "node dist/http/main.js",
     "resumir": "node dist/tools/resumir.js",
+    "tenedores": "node dist/tools/tenedores.js",
     "dev": "tsx watch src/http/main.ts",
     "test": "vitest run",
     "openapi": "tsx src/http/openapi-gen.ts > ../docs/openapi.json",

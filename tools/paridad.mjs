@@ -30,7 +30,7 @@ const SOLO_TRANSPORTE = ['apih_arranque', 'apih_indicadores', 'apih_cambios'];
 
 /* Rediseño para 1 millón (24-12-2026): se hace primero en el Corporativo; el Prototipo se iguala cuando esté comprobado.
    Al traspasar un comando hay que sacarlo de esta lista (la paridad lo exige). */
-const PENDIENTES_PROTOTIPO = ['apih_iniciativas_de', 'apih_responsables', 'apih_pantalla_resumen', 'apih_pantalla_analisis', 'apih_pantalla_hojaruta', 'apih_pantalla_capacidad', 'apih_lista_hitos', 'apih_lista_bitacora', 'apih_lista_riesgos', 'apih_lista_decisiones', 'apih_lista_cambios', 'apih_lista_compromisos', 'apih_lista_iniciativas', 'apih_lista_portafolio', 'apih_lista_tablero', 'apih_lista_cronograma', 'apih_lista_roadmap', 'apih_lista_calendario', 'apih_lista_registros', 'apih_lista_ficha', 'apih_contadores', 'apih_inicio'];
+const PENDIENTES_PROTOTIPO = ['apih_iniciativas_de', 'apih_responsables', 'apih_pantalla_resumen', 'apih_pantalla_analisis', 'apih_pantalla_hojaruta', 'apih_pantalla_capacidad', 'apih_lista_hitos', 'apih_lista_bitacora', 'apih_lista_riesgos', 'apih_lista_decisiones', 'apih_lista_cambios', 'apih_lista_compromisos', 'apih_lista_iniciativas', 'apih_lista_portafolio', 'apih_lista_tablero', 'apih_lista_cronograma', 'apih_lista_roadmap', 'apih_lista_calendario', 'apih_lista_registros', 'apih_lista_ficha', 'apih_contadores', 'apih_inicio', 'apih_tenedores_cartera'];
 /* Argumentos que hoy solo admite el Corporativo, en comandos que sí están en el Prototipo (la pantalla los envía solo al Corporativo) */
 const ARGUMENTOS_PENDIENTES = { apih_trabajo: ['p_filtros'] };
 /* Despliegue (Cetolosa/APIH, datos reales de Sistemas BISE): copia exacta del Prototipo Arquitectura en SPA, pruebas y servidor.

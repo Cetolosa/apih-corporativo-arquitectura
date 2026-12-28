@@ -44,3 +44,7 @@ output "identidad_api_nombre" {
   value       = azurerm_user_assigned_identity.api.name
   description = "Pasar a tools/migrar.mjs como --var IDENTIDAD_API=<este valor>"
 }
+
+output "job_tenedores" {
+  value = azurerm_container_app_job.tenedores.name
+}

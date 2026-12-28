@@ -300,6 +300,94 @@ resource "azurerm_container_app" "api" {
   depends_on = [azurerm_role_assignment.acr_pull]
 }
 
+# ---------------------------------------------------------------- Tarea diaria: tenedores de la cartera (V031)
+# La semana en curso cambia con el día. Corre de madrugada en Chile (el cron va en UTC) y usa la misma imagen e identidad que la API.
+resource "azurerm_container_app_job" "tenedores" {
+  name                         = "caj-${local.p}-tenedores"
+  location                     = azurerm_resource_group.rg.location
+  container_app_environment_id = azurerm_container_app_environment.env.id
+  resource_group_name          = azurerm_resource_group.rg.name
+  replica_timeout_in_seconds   = 14400
+  replica_retry_limit          = 1
+  tags                         = local.etiquetas
+
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [azurerm_user_assigned_identity.api.id]
+  }
+  registry {
+    server   = azurerm_container_registry.acr.login_server
+    identity = azurerm_user_assigned_identity.api.id
+  }
+  schedule_trigger_config {
+    cron_expression          = "30 4 * * *"
+    parallelism              = 1
+    replica_completion_count = 1
+  }
+  template {
+    container {
+      name    = "tenedores"
+      image   = var.imagen_api
+      command = ["node", "dist/tools/tenedores.js"]
+      cpu     = 0.5
+      memory  = "1Gi"
+      env {
+        name  = "APIH_ENTORNO"
+        value = var.entorno
+      }
+      env {
+        name  = "APIH_AUTH"
+        value = "entra"
+      }
+      env {
+        name  = "APIH_ALMACEN"
+        value = "azuresql"
+      }
+      env {
+        name  = "ENTRA_TENANT_ID"
+        value = var.tenant_id
+      }
+      env {
+        name  = "ENTRA_API_AUDIENCIA"
+        value = azuread_application.api.client_id
+      }
+      env {
+        name  = "ENTRA_GRUPO_ADMIN"
+        value = local.grupos.admin
+      }
+      env {
+        name  = "ENTRA_GRUPO_EDITOR"
+        value = local.grupos.editor
+      }
+      env {
+        name  = "ENTRA_GRUPO_LECTOR"
+        value = local.grupos.lector
+      }
+      env {
+        name  = "SQL_SERVIDOR"
+        value = azurerm_mssql_server.sql.fully_qualified_domain_name
+      }
+      env {
+        name  = "SQL_BASE"
+        value = azurerm_mssql_database.db.name
+      }
+      env {
+        name  = "SQL_IDENTIDAD_ADMINISTRADA"
+        value = "true"
+      }
+      env {
+        name  = "AZURE_CLIENT_ID"
+        value = azurerm_user_assigned_identity.api.client_id
+      }
+    }
+  }
+  lifecycle {
+    # la imagen la publica el pipeline de despliegue, igual que la de la API
+    ignore_changes = [template[0].container[0].image]
+  }
+  depends_on = [azurerm_role_assignment.acr_pull]
+}
+
 # ---------------------------------------------------------------- SPA (Azure Static Web Apps)
 resource "azurerm_static_web_app" "spa" {
   name                = "swa-${local.p}"

@@ -5,7 +5,7 @@ import sql from 'mssql';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
-import type { Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Tolerancia, DatosResumen, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { CarteraTenedores, ConsultaTenedores, Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Tolerancia, DatosResumen, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
@@ -158,6 +158,41 @@ export class AzureSqlBackend implements Backend {
       END
       SELECT TOP (@n) id FROM apih.resumen_pendiente ORDER BY id`);
     return r.recordset.map((x: any) => x.id);
+  }
+
+  async tenedoresPendientes(n: number): Promise<string[]> {
+    const r = await (await this.req()).input('n', sql.Int, n).query('SELECT TOP (@n) id FROM apih.tenedores_pendiente ORDER BY id');
+    return r.recordset.map((x: any) => x.id);
+  }
+
+  async tenedoresNuevoDia(hoy: string): Promise<void> {
+    await (await this.req()).input('h', sql.Date, hoy).query(`
+      DELETE t FROM apih.tenedores t WHERE NOT EXISTS (SELECT 1 FROM apih.registros r WHERE r.lista = N'APIH_Proyectos' AND r.id = t.id COLLATE DATABASE_DEFAULT);
+      INSERT INTO apih.tenedores_pendiente (id) SELECT r.id FROM apih.registros r WHERE r.lista = N'APIH_Proyectos'
+        AND NOT EXISTS (SELECT 1 FROM apih.tenedores_pendiente p WHERE p.id = r.id COLLATE Latin1_General_BIN2);
+      UPDATE apih.tenedores_estado SET hoy = @h;`);
+  }
+
+  async tenedoresCartera(c: ConsultaTenedores): Promise<CarteraTenedores | null> {
+    const vale = await (await this.req()).input('h', sql.Date, c.hoy).query(`SELECT 1 AS v FROM apih.tenedores_estado WHERE hoy = @h AND NOT EXISTS (SELECT 1 FROM apih.tenedores_pendiente)`);
+    if (!vale.recordset.length) return null;
+    const ve: string[] = [];
+    if (!c.alcance.todo) ve.push(c.alcance.proyectos
+      ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
+      : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    const delArea = c.area ? ['EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = t.id AND g.area = @area)'] : [];
+    const desde = (w: string[]): string => `FROM apih.tenedores t ${c.alcance.todo ? '' : 'JOIN apih.iniciativas i ON i.id = t.id '}${w.length ? 'WHERE ' + w.join(' AND ') : ''}`;
+    const pedir = async (): Promise<sql.Request> => (await this.req()).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
+      .input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('area', sql.NVarChar(200), c.area);
+    const semanas = [...Array(8).keys()];
+    const s = (await (await pedir()).query(`SELECT COUNT_BIG(*) AS n, SUM(CAST(t.con AS bigint)) AS con, SUM(CAST(t.sin AS bigint)) AS sin, SUM(CAST(t.lleno AS int)) AS llenas,
+      SUM(CASE WHEN t.sin > 0 THEN 1 ELSE 0 END) AS faltan, ${semanas.map(k => `SUM(CAST(t.h_on${k} AS bigint)) AS on${k}, SUM(CAST(t.h_off${k} AS bigint)) AS off${k}`).join(', ')}
+      ${desde([...ve, ...delArea])} OPTION (RECOMPILE)`)).recordset[0];
+    const ayuda = (await (await pedir()).query(`SELECT TOP (4) t.id ${desde([...ve, ...delArea, 't.sin > 0'])} ORDER BY t.sin DESC, t.id OPTION (RECOMPILE)`)).recordset;
+    const total = (await (await pedir()).query(`SELECT SUM(CAST(t.con AS bigint)) AS con, SUM(CAST(t.sin AS bigint)) AS sin ${desde(ve)} OPTION (RECOMPILE)`)).recordset[0];
+    const v = (x: unknown): number => Number(x ?? 0);
+    return { n: v(s.n), on: v(s.con), off: v(s.sin), llenas: v(s.llenas), serie: semanas.map(k => [v(s[`on${k}`]), v(s[`off${k}`])] as [number, number]),
+      ayuda: { ids: ayuda.map((x: any) => x.id), total: v(s.faltan) }, total: { on: v(total.con), off: v(total.sin) } };
   }
 
   async portafolioPagina(c: ConsultaPortafolio): Promise<PaginaPortafolio | null> {
@@ -1195,6 +1230,15 @@ export class AzureSqlBackend implements Backend {
           case 'resumen':
             resumenes.set(c.id, c.r);   // se escriben juntos al final
             break;
+          case 'tenedor': {
+            const q = rq().input('id', sql.NVarChar(100), c.id);
+            const borra = 'DELETE FROM apih.tenedores_pendiente WHERE id=@id; DELETE FROM apih.tenedores WHERE id=@id;';
+            if (!c.r) { await q.query(borra); break; }
+            const cols = c.r.h.map((v, k) => { q.input(`h${k}`, sql.TinyInt, v); return k < 8 ? `h_on${k}` : `h_off${k - 8}`; });
+            await q.input('con', sql.TinyInt, c.r.on).input('sin', sql.TinyInt, c.r.off).input('ll', sql.Bit, c.r.lleno)
+              .query(`${borra} INSERT INTO apih.tenedores (id, con, sin, lleno, ${cols.join(', ')}) VALUES (@id, @con, @sin, @ll, ${c.r.h.map((_, k) => `@h${k}`).join(', ')});`);
+            break;
+          }
           case 'meta_claves':
             await rq().query('DELETE FROM apih.claves_monto');
             for (const k of c.claves) await rq().input('k', sql.NVarChar(80), k).query('INSERT INTO apih.claves_monto(clave) VALUES(@k)');
