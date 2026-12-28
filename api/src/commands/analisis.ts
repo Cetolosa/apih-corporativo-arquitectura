@@ -1,5 +1,5 @@
 /* Análisis del portafolio (docs/contrato-lectura.md): hasta 200 hallazgos, los más severos primero, con los conteos sobre todos.
- * En Azure SQL las reglas se evalúan sobre las tablas indexadas; el filtro por persona y los almacenes sin esas lecturas recorren las listas. */
+ * En Azure SQL las reglas se evalúan sobre las tablas indexadas; los almacenes sin esas lecturas recorren las listas. */
 import { T, isObj, num, vacio, type Obj } from '../lib/j.js';
 import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
@@ -7,7 +7,7 @@ import { calculosBase, esperado, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
 import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida, reglaDependencia, reglaSobrecarga, reglaSecuencia, reglaDesfase, reglaCandidata, reglaEstancada, reglaEsperaVencida, reglaIncompleta, reglaPausar, faltaPropuesta, NOMBRADOS } from './hallazgos.js';
 import { CFG_DEF } from '../domain/ctx.js';
-import { alcance, umbrales } from './listas.js';
+import { alcance, inisDe, umbrales } from './listas.js';
 import { tolerancias } from './listaPortafolio.js';
 import { cmdLectura } from './tipos.js';
 
@@ -16,25 +16,25 @@ const GRUPOS: Record<string, string> = { PMO: 'pmo', Riesgos: 'riesgos', Roadmap
 
 /** Reglas de cada riesgo (sin las de dependencias) con lectura indexada: hallazgos por severidad y los primeros de cada una.
  *  `null` si el almacén no la ofrece. */
-export async function hallazgosDeRiesgos(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
+export async function hallazgosDeRiesgos(ctx: Ctx, area: string, inis: string[] | null = null): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
   const leer = ctx.uow.backend.hallazgosRiesgos?.bind(ctx.uow.backend);
   if (!leer) return null;
   const cfg = await ctx.cfg();
   if ((await ctx.rol()) === null || (isObj(cfg.reglas) && cfg.reglas.riesgos === false)) return { porSev: {}, filas: [] };
-  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), area, tope: TOPE_HALLAZGOS });
+  const r = await leer({ ...(await alcance(ctx)), inis, ...(await umbrales(ctx)), area, tope: TOPE_HALLAZGOS });
   const filas = r.filas.flatMap(x => reglasRiesgo(x.id, { desc: x.desc, mit: x.mit, estado: x.estado, dueno: x.dueno, prob: x.prob, imp: x.imp }, x.ini || null, x.enM, x.prob * x.imp >= x.u, x.prob * x.imp));
   const sev = (s: number): Obj[] => filas.filter(x => x.sev === s).slice(0, TOPE_HALLAZGOS);
   return { porSev: r.porSev, filas: [...sev(3), ...sev(2)] };
 }
 
 /** Hitos vencidos y decisiones vencidas o escaladas, con lectura indexada. */
-export async function hallazgosDeHitosYDecisiones(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
+export async function hallazgosDeHitosYDecisiones(ctx: Ctx, area: string, inis: string[] | null = null): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
   const leer = ctx.uow.backend.hallazgosPmo?.bind(ctx.uow.backend);
   if (!leer) return null;
   const cfg = await ctx.cfg();
   if ((await ctx.rol()) === null || (isObj(cfg.reglas) && cfg.reglas.pmo === false)) return { porSev: {}, filas: [] };
   const hoy = await ctx.hoy(), esc = Math.round(await ctx.cfgNum('decEscalaDias'));
-  const r = await leer({ ...(await alcance(ctx)), area, hoy, escala: esc, tope: TOPE_HALLAZGOS });
+  const r = await leer({ ...(await alcance(ctx)), inis, area, hoy, escala: esc, tope: TOPE_HALLAZGOS });
   const atraso = (j: Obj): number => dia(hoy) - dia(fechaDe(j, 'limite')!);
   const hitos = r.hitos.filas.map(x => reglaHitoVencido(x.ini, x.titulo, x.docs.map(d => JSON.parse(d) as Obj), x.n, hoy));
   const vencidas = r.decisiones.filasVencidas.map(x => { const j = JSON.parse(x.doc) as Obj; return reglaDecisionVencida(x.id, j, atraso(j)); });
@@ -47,13 +47,13 @@ export async function hallazgosDeHitosYDecisiones(ctx: Ctx, area: string): Promi
 }
 
 /** Atraso, línea base, sin actualización y revisión de «Pausado» vencida, con lectura indexada. `null` si no está disponible. */
-export async function hallazgosDeProyectos(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
+export async function hallazgosDeProyectos(ctx: Ctx, area: string, inis: string[] | null = null): Promise<{ porSev: Record<string, number>; filas: Obj[] } | null> {
   const leer = ctx.uow.backend.hallazgosProyectos?.bind(ctx.uow.backend);
   if (!leer) return null;
   const cfg = await ctx.cfg();
   if ((await ctx.rol()) === null || (isObj(cfg.reglas) && cfg.reglas.pmo === false)) return { porSev: {}, filas: [] };
   const hoy = await ctx.hoy();
-  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, tolerancia: await tolerancias(ctx), sinUpdate: await tolerancias(ctx, 'diasSinUpdate') });
+  const r = await leer({ ...(await alcance(ctx)), inis, ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, tolerancia: await tolerancias(ctx), sinUpdate: await tolerancias(ctx, 'diasSinUpdate') });
   if (!r) return null;
   const filas: Obj[] = [];
   for (const x of r.filas) {
@@ -70,7 +70,7 @@ export async function hallazgosDeProyectos(ctx: Ctx, area: string): Promise<{ po
 }
 
 /** Dependencias críticas y reglas de roadmap, con lectura indexada. `null` si no está disponible. */
-export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porSev: Record<string, number>; porSevDep: Record<string, number>; filas: Obj[] } | null> {
+export async function hallazgosDeRoadmap(ctx: Ctx, area: string, inis: string[] | null = null): Promise<{ porSev: Record<string, number>; porSevDep: Record<string, number>; filas: Obj[] } | null> {
   const leer = ctx.uow.backend.hallazgosRoadmap?.bind(ctx.uow.backend);
   if (!leer) return null;
   const cfg = await ctx.cfg(), reglas: Obj = isObj(cfg.reglas) ? cfg.reglas : {};
@@ -82,7 +82,7 @@ export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porS
     return { org: v(t.org), lideres: Object.fromEntries(Object.entries(t.lideres).map(([l, n]) => [l, v(n)])) };
   };
   const amb = await dias('propDiasAmb'), rojo = await dias('propDiasRojo');
-  const r = await leer({ ...(await alcance(ctx)), ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, cap, dependencias, roadmap, tolerancia: await tolerancias(ctx), amb, rojo });
+  const r = await leer({ ...(await alcance(ctx)), inis, ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, cap, dependencias, roadmap, tolerancia: await tolerancias(ctx), amb, rojo });
   if (!r) return null;
   const ve = await ctx.veMontos(), filas: Obj[] = [];
   for (const x of r.filas) {
@@ -102,10 +102,10 @@ export async function hallazgosDeRoadmap(ctx: Ctx, area: string): Promise<{ porS
 }
 
 /** Los hallazgos de las cuatro lecturas indexadas, mezclados en el orden de la referencia. `null` si alguna no está disponible. */
-async function indexado(ctx: Ctx, area: string, grupo: string, sev: number): Promise<Obj | null> {
+async function indexado(ctx: Ctx, area: string, grupo: string, sev: number, inis: string[] | null): Promise<Obj | null> {
   // las cuatro a la vez, cada una en su conexión (en fila dentro de una transacción); perfil y configuración se leen antes
   await ctx.rol(); await ctx.cfg();
-  const lecturas = [() => hallazgosDeProyectos(ctx, area), () => hallazgosDeHitosYDecisiones(ctx, area), () => hallazgosDeRiesgos(ctx, area), () => hallazgosDeRoadmap(ctx, area)] as const;
+  const lecturas = [() => hallazgosDeProyectos(ctx, area, inis), () => hallazgosDeHitosYDecisiones(ctx, area, inis), () => hallazgosDeRiesgos(ctx, area, inis), () => hallazgosDeRoadmap(ctx, area, inis)] as const;
   const [proyectos, hitos, riesgos, ruta] = ctx.uow.backend.enTransaccion?.()
     ? [await lecturas[0](), await lecturas[1](), await lecturas[2](), await lecturas[3]()]
     : await Promise.all([lecturas[0](), lecturas[1](), lecturas[2](), lecturas[3]()]);
@@ -134,11 +134,12 @@ export async function pantallaAnalisis(ctx: Ctx, a: Obj, referencia = false): Pr
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const area = s('area') === 'Todas' ? '' : s('area'), grupo = s('grupo'), sev = Number(f.sev) || 0;
-  if (!referencia && !s('persona')) {
-    const r = await indexado(ctx, area, grupo, sev);
+  const suyas = s('persona') ? inisDe(f) : null;   // con persona, la pantalla envía las iniciativas en que participa
+  if (!referencia && (!s('persona') || suyas)) {
+    const r = await indexado(ctx, area, grupo, sev, suyas);
     if (r) return r;
   }
-  const g = await filtroGlobal(ctx, area, s('persona'));
+  const g = await filtroGlobal(ctx, area, s('persona'), suyas);
   const h = await hallazgos(ctx, await calculosBase(ctx)), cfg = await ctx.cfg(), reglas: Obj = isObj(cfg.reglas) ? cfg.reglas : {};
   const todos = (h.hallazgos as Obj[]).filter(x => reglas[GRUPOS[x.grupo as string] ?? ''] !== false
     && (!(x.inis as string[]).length || (x.inis as string[]).some(id => g.inis.has(id) && g.enFiltro(id))));

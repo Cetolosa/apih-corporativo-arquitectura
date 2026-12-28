@@ -1,9 +1,9 @@
 /* Capacidad (docs/contrato-lectura.md): carga por líder con los datos de cada proyecto que la pantalla muestra y las propuestas candidatas.
- * Azure SQL agrega desde el resumen por iniciativa; el cálculo sobre las listas es la referencia y atiende el filtro por persona. */
+ * Azure SQL agrega desde el resumen por iniciativa; el cálculo sobre las listas es la referencia. */
 import { T, isObj, type Obj } from '../lib/j.js';
 import { Ctx } from '../domain/ctx.js';
 import { calculosBase, capacidad, filaCapacidad, mesesDesde } from './calculos.js';
-import { alcance } from './listas.js';
+import { alcance, inisDe } from './listas.js';
 import { filtroGlobal } from './contadores.js';
 import { puntajes } from './hallazgos.js';
 import { cmdLectura } from './tipos.js';
@@ -16,14 +16,15 @@ export async function pantallaCapacidad(ctx: Ctx, a: Obj, referencia = false): P
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const area = s('area') === 'Todas' ? '' : s('area'), persona = s('persona'), abierta = s('abierta');
   const capmax = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
-  // con un almacén indexado se agrega en la base; el filtro por persona todavía recorre las listas
-  const indexada = referencia || persona ? undefined : ctx.uow.backend.capacidad?.bind(ctx.uow.backend);
+  // con un almacén indexado se agrega en la base. Con filtro por persona, la pantalla envía las iniciativas en que participa
+  const suyas = persona ? inisDe(f) : null;
+  const indexada = referencia || (persona && !suyas) ? undefined : ctx.uow.backend.capacidad?.bind(ctx.uow.backend);
   if (indexada) {
     const hoy = await ctx.hoy(), meses = mesesDesde(hoy), cfg = await ctx.cfg();
-    const d = await indexada({ ...(await alcance(ctx)), area, abierta, hoy, meses, cap: capmax, veMontos: await ctx.veMontos(), topeProyectos: TOPE_PROYECTOS });
+    const d = await indexada({ ...(await alcance(ctx)), area, abierta, hoy, meses, cap: capmax, veMontos: await ctx.veMontos(), topeProyectos: TOPE_PROYECTOS, persona, inis: suyas });
     if (d) return { meses, candidatas: d.candidatas, gente: d.gente.map(p => ({ ...filaCapacidad(p.n, p.ns, isObj(cfg.capPers) ? cfg.capPers : {}, capmax), np: p.np, ps: p.n === abierta ? d.proyectos : [] })) };
   }
-  const g = await filtroGlobal(ctx, area, persona);
+  const g = await filtroGlobal(ctx, area, persona, suyas);
   const calc = await calculosBase(ctx), c = await capacidad(ctx, calc);
   const j = (id: string): Obj => g.inis.get(id)?.j ?? {}, t = (id: string, k: string): string => T(j(id), k) ?? '';
   const gente = (c.gente as Obj[])

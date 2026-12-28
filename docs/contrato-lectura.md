@@ -31,7 +31,7 @@ Filtros: globales `area`, `persona`; de la tabla `q`, `ini` (`__gen` = sin inici
 
 **Filtro por persona en Iniciativas, Gantt, Roadmap y Bitácora** (`p_filtros.inis`, opcional): iniciativas en que participa la persona, enviadas por la pantalla (máx. 5.000); acota filas y totales. Sin las listas la pantalla usa esta lectura; si el resultado no cabe en una página, ofrece «Cargar más» (aprobado 27-12-2026).
 
-**Contadores, Inicio y resumen ejecutivo con filtro por persona:** la pantalla envía las mismas `p_filtros.inis` y la base resuelve con sus índices; sin ellas (o sobre 5.000) se usa el cálculo sobre las listas.
+**Contadores, Inicio, resumen ejecutivo, Análisis, Capacidad y Hoja de ruta con filtro por persona:** la pantalla envía las mismas `p_filtros.inis` y la base resuelve con sus índices; sin ellas (o sobre 5.000) se usa el cálculo sobre las listas.
 
 ## `apih_lista_portafolio` (tabla de Iniciativas)
 Filtros: global `area`; de la tabla `tipo` (`prj`, `prop`), `q` (inicio de palabra en código, nombre, líder, sponsor, proveedor y descripción), `fase`, `estado`, `rag`, `tini`, `prio`, `resp`, `hideDone`; `orden` (`id`, `titulo`, `lider`, `fase`, `estado`, `rag`, `prioridad`, `avance`, `afase`, `desv`, `hitosn`, `inicioPlan`, `finPlan`, `presupuesto`) y `dir` (1 o -1). Devuelve por fila el `registro`, sus cálculos (`calc`, como en `apih_calculos`), `afase` e `hitos` (listos, total, próximo); además `total`, `totales` (presupuesto, gastado y beneficio por moneda; `avance` promedio de proyectos; `atrasados` según la tolerancia de quien lidera) y `universo` (proyectos, propuestas, responsables).
@@ -103,7 +103,7 @@ Sin argumentos. Devuelve los nombres distintos (ordenados) de responsables de hi
 
 ## `apih_pantalla_capacidad` (Capacidad)
 
-`p_filtros {area, persona, abierta}` → `{meses, gente, candidatas}`: la carga por líder de `apih_calculos.capacidad` con la cantidad de proyectos (`np`); la lista `ps` (título, fase, RAG; hasta 200) solo de la persona `abierta`. Solo quienes tienen alguno dentro del filtro, y hasta 4 propuestas candidatas por puntaje. Azure SQL lo agrega desde el resumen (V025); el filtro por persona usa el cálculo sobre las listas.
+`p_filtros {area, persona, abierta}` → `{meses, gente, candidatas}`: la carga por líder de `apih_calculos.capacidad` con la cantidad de proyectos (`np`); la lista `ps` (título, fase, RAG; hasta 200) solo de la persona `abierta`. Solo quienes tienen alguno dentro del filtro, y hasta 4 propuestas candidatas por puntaje. Azure SQL lo agrega desde el resumen (V025).
 
 ## `apih_pantalla_hojaruta` (Hoja de ruta)
 
@@ -111,7 +111,7 @@ Sin argumentos. Devuelve los nombres distintos (ordenados) de responsables de hi
 
 ## `apih_pantalla_analisis` (Análisis)
 
-`p_filtros {area, persona, sev, grupo}` → `{filas, n, total, porSev, porGrupo}`: hasta 200 hallazgos, los más severos primero; `total`, `porSev` y `porGrupo` cuentan todos los del filtro global, `n` los que además cumplen `sev` y `grupo`. Respeta las reglas desactivadas. Hoy recorre las listas.
+`p_filtros {area, persona, sev, grupo}` → `{filas, n, total, porSev, porGrupo}`: hasta 200 hallazgos, los más severos primero; `total`, `porSev` y `porGrupo` cuentan todos los del filtro global, `n` los que además cumplen `sev` y `grupo`. Respeta las reglas desactivadas. Azure SQL lo arma con las cuatro lecturas indexadas; el cálculo sobre las listas es la referencia.
 
 ## `apih_pantalla_resumen` (resumen ejecutivo de Análisis)
-Filtros `area` y `persona`. Devuelve las cifras y listas cortas con que la pantalla redacta el texto (hasta 10 proyectos cerrados, 4 hitos, 4 focos, 4 riesgos, 6 decisiones y 6 próximos hitos). En Azure SQL sale de las tablas indexadas (la misma consulta que Inicio); el filtro por persona recorre las listas.
+Filtros `area` y `persona`. Devuelve las cifras y listas cortas con que la pantalla redacta el texto (hasta 10 proyectos cerrados, 4 hitos, 4 focos, 4 riesgos, 6 decisiones y 6 próximos hitos). En Azure SQL sale de las tablas indexadas (la misma consulta que Inicio).
