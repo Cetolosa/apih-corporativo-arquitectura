@@ -311,7 +311,11 @@ function faltaCocina() {
 /* Inicio y las vistas de cartera arman «lo de esa persona»: necesita saber en qué iniciativas responde algo */
 function faltaDePersona() {
   const n = respSel();
-  if (!n || !['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora'].includes(UI.view) || !DataService.sinListas || (St.dePersona || {})[n]) return false;
+  if (!['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'ficha'].includes(UI.view)) return false;
+  return pedirDePersona(n);
+}
+function pedirDePersona(n) {
+  if (!n || !DataService.sinListas || (St.dePersona || {})[n]) return false;
   traer('de:' + n, () => DataService.svc.iniciativasDe(n).catch(e => { console.error(e); cargarListas(); return null; }),
     ids => { if (ids) St.dePersona = Object.assign({}, St.dePersona, { [n]: ids }); });
   return true;
@@ -319,7 +323,8 @@ function faltaDePersona() {
 function cuerpo(v) {
   const m = $('#main');
   if (!DataService.sinListas) return v.render();
-  if (UI.view === 'ficha' && !respSel()) {
+  if (UI.view === 'ficha') {
+    if (faltaDePersona()) return ESPERA;
     const id = UI.fichaId;
     if (id && byId(id) && faltaFicha(id)) return m.dataset.ficha === id ? m.innerHTML : ESPERA;   // al releer no se borra lo que ya se ve
     m.dataset.ficha = id || ''; return v.render();
@@ -428,7 +433,7 @@ export function pedirFicha(id) {
 function renderPanel() {
   const p = $('#panel'); if (!p) return; const s = UI.sel; let h = '';
   const espera = '<p class="mut" role="status">Cargando…</p>', de = DataService.sinListas && s && s.t === 'ini' && byId(s.id) ? s.id : '';
-  if (DataService.sinListas && s && respSel()) { p.innerHTML = espera; cargarListas(); return; }
+  if (s && pedirDePersona(respSel())) { p.innerHTML = espera; return; }   // con persona filtrada se necesita saber en qué iniciativas participa
   if (de && faltaFicha(de)) { if (p.dataset.ficha !== de) p.innerHTML = espera; return; }
   p.dataset.ficha = de;
   try {
