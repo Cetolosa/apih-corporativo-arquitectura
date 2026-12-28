@@ -162,7 +162,7 @@ export const AuthService = {
 
 /* ---- Servicio de datos (API de APIH) ---- */
 const ENT_DE = { APIH_Proyectos: 'projects', APIH_Propuestas: 'proposals', APIH_Riesgos: 'risks', APIH_Hitos: 'milestones', APIH_Decisiones: 'decisions', APIH_Compromisos: 'commitments', APIH_Cambios: 'changes', APIH_Bitacora: 'audit' };
-const LECTURAS = new Set(['apih_inicio', 'apih_pantalla_capacidad', 'apih_pantalla_hojaruta', 'apih_pantalla_analisis', 'apih_pantalla_resumen', 'apih_contadores', 'apih_responsables', 'apih_lista_ficha', 'apih_lista_registros', 'apih_contexto', 'apih_usuarios', 'apih_personas', 'apih_calculos', 'apih_cielo', 'apih_trabajo', 'apih_defaults', 'apih_arranque', 'apih_cambios', 'apih_ver_como', 'apih_etapas', 'apih_pres_evaluar', 'apih_lista_hitos', 'apih_lista_bitacora', 'apih_lista_riesgos', 'apih_lista_decisiones', 'apih_lista_cambios', 'apih_lista_compromisos', 'apih_lista_iniciativas', 'apih_lista_portafolio', 'apih_lista_tablero', 'apih_lista_cronograma', 'apih_lista_roadmap', 'apih_lista_calendario']);
+const LECTURAS = new Set(['apih_iniciativas_de', 'apih_inicio', 'apih_pantalla_capacidad', 'apih_pantalla_hojaruta', 'apih_pantalla_analisis', 'apih_pantalla_resumen', 'apih_contadores', 'apih_responsables', 'apih_lista_ficha', 'apih_lista_registros', 'apih_contexto', 'apih_usuarios', 'apih_personas', 'apih_calculos', 'apih_cielo', 'apih_trabajo', 'apih_defaults', 'apih_arranque', 'apih_cambios', 'apih_ver_como', 'apih_etapas', 'apih_pres_evaluar', 'apih_lista_hitos', 'apih_lista_bitacora', 'apih_lista_riesgos', 'apih_lista_decisiones', 'apih_lista_cambios', 'apih_lista_compromisos', 'apih_lista_iniciativas', 'apih_lista_portafolio', 'apih_lista_tablero', 'apih_lista_cronograma', 'apih_lista_roadmap', 'apih_lista_calendario']);
 export class ApiService {
   constructor(cfg) {
     this.cfg = cfg;
@@ -174,6 +174,7 @@ export class ApiService {
   inicio(p_filtros) { return this.rpc('apih_inicio', { p_filtros }); }
   contadores(p_filtros) { return this.rpc('apih_contadores', { p_filtros }); }
   responsables() { return this.rpc('apih_responsables', {}); }
+  iniciativasDe(persona) { return this.rpc('apih_iniciativas_de', { p_filtros: { persona } }); }
   capacidad(p_filtros) { return this.rpc('apih_pantalla_capacidad', { p_filtros }); }
   hojaruta(p_filtros) { return this.rpc('apih_pantalla_hojaruta', { p_filtros }); }
   analisis(p_filtros) { return this.rpc('apih_pantalla_analisis', { p_filtros }); }

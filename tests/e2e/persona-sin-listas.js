@@ -22,7 +22,7 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
     }
   });
   const reposo = async () => { await p.waitForTimeout(900); await p.evaluate(async () => { await DataService.resto; }); await p.waitForFunction(() => !/Cargando|Calculando/.test(document.getElementById('main').innerText), null, { timeout: 30000 }).catch(() => { }); await p.waitForTimeout(300); };
-  const vistas = ['hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+  const vistas = ['dashboard', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
   const texto = () => p.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' '));
   const liviana = {}, r = {};
   // el filtro se elige en el selector «Responsable» (vive dentro de un desplegable: se dispara su cambio)

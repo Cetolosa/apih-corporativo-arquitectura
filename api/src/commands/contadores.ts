@@ -1,6 +1,6 @@
 /* Contadores del menú (docs/contrato-lectura.md): las mismas reglas que mostraba la pantalla, calculadas en el servidor sobre lo que la persona ve.
  * Azure SQL cuenta en las tablas indexadas; el cálculo sobre las listas es la referencia y atiende el filtro por persona. */
-import { T, isObj, type Obj } from '../lib/j.js';
+import { ApihError, T, isObj, type Obj } from '../lib/j.js';
 import { Ctx } from '../domain/ctx.js';
 import { vis } from '../domain/lectura.js';
 import { estaHecha } from '../domain/resumen.js';
@@ -72,4 +72,23 @@ export async function responsables(ctx: Ctx, referencia = false): Promise<string
   return [...nombres].sort();
 }
 
-export const contadoresCmd = { apih_contadores: cmdLectura((ctx, a) => contadores(ctx, a)), apih_responsables: cmdLectura(ctx => responsables(ctx)) };
+/** Iniciativas en las que la persona responde un hito, es dueña de un riesgo o solicita una decisión (lo demás de «sus proyectos» ya está en la pantalla).
+ *  Mismas reglas de visibilidad que `responsables`. */
+export async function iniciativasDe(ctx: Ctx, a: Obj, referencia = false): Promise<string[]> {
+  const persona = isObj(a.p_filtros) && typeof a.p_filtros.persona === 'string' ? a.p_filtros.persona : '';
+  if (!persona || persona.length > 200) throw new ApihError('falta la persona', '22023');
+  if ((await ctx.rol()) === null) return [];
+  const indexada = referencia ? undefined : ctx.uow.backend.iniciativasDe?.bind(ctx.uow.backend);
+  if (indexada) return (await indexada(await alcance(ctx), persona)).sort();
+  const sb = new Set((await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')).filter(r => T(r.j, 'estado') === 'Stand By').map(r => r.id));
+  const ids = new Set<string>();
+  for (const [lista, campo] of [['APIH_Hitos', 'resp'], ['APIH_Riesgos', 'dueno'], ['APIH_Decisiones', 'solicita']] as const) {
+    for (const r of await vis(ctx, lista)) {
+      const ini = T(r.j, 'ini');
+      if (ini && T(r.j, campo) === persona && !(lista === 'APIH_Decisiones' && sb.has(ini))) ids.add(ini);
+    }
+  }
+  return [...ids].sort();
+}
+
+export const contadoresCmd = { apih_iniciativas_de: cmdLectura((ctx, a) => iniciativasDe(ctx, a)), apih_contadores: cmdLectura((ctx, a) => contadores(ctx, a)), apih_responsables: cmdLectura(ctx => responsables(ctx)) };

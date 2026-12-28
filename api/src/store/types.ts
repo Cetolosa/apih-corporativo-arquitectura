@@ -181,6 +181,7 @@ export interface Backend {
   capacidad?(q: ConsultaCapacidad): Promise<DatosCapacidad | null>;
   contadores?(q: ConsultaContadores): Promise<Contadores>;
   responsables?(q: Pick<ConsultaContadores, 'alcance'>): Promise<string[]>;
+  iniciativasDe?(q: Pick<ConsultaContadores, 'alcance'>, persona: string): Promise<string[]>;
   hitosPagina?(q: ConsultaHitos): Promise<PaginaHitos>;
   iniciativasPagina?(q: ConsultaIniciativas): Promise<PaginaIniciativas>;
   tramitesPagina?(c: ConsultaTramites): Promise<PaginaTramites>;

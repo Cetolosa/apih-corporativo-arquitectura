@@ -16,7 +16,7 @@ import { pantallaAnalisis, hallazgosDeRiesgos, hallazgosDeHitosYDecisiones, hall
 import { pantallaHojaRuta } from '../src/commands/hojaruta.js';
 import { resumenEjecutivo } from '../src/commands/resumenEjecutivo.js';
 import { inicio } from '../src/commands/inicio.js';
-import { contadores, responsables } from '../src/commands/contadores.js';
+import { contadores, responsables, iniciativasDe } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
@@ -453,7 +453,8 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await poner('APIH_Riesgos', 'v10-rc2', { ini: 'V10-2', desc: 'Grave', prob: 5, imp: 5, estado: 'Abierto' });
     await poner('APIH_Propuestas', 'V10-QC', { titulo: 'Propuesta a contar', area: 'V10A', tipo: 'Propuesta', estado: 'Vigente' });
     const contar = async (etapa: string) => {
-      for (const email of [ADM, ED, RES, TODO]) expect(await como(email, c => responsables(c)), `responsables ${etapa} ${email}`).toEqual(await como(email, c => responsables(c, true)));
+      for (const email of [ADM, ED, RES, TODO]) { const nombres = await como(email, c => responsables(c)); expect(nombres, `responsables ${etapa} ${email}`).toEqual(await como(email, c => responsables(c, true)));
+        for (const persona of (nombres as string[]).slice(0, 5)) expect(await como(email, c => iniciativasDe(c, { p_filtros: { persona } })), `iniciativas de ${persona} ${etapa} ${email}`).toEqual(await como(email, c => iniciativasDe(c, { p_filtros: { persona } }, true))); }
       for (const email of [ADM, ED, RES, TODO]) for (const f of [{}, { sb: true }, { q: 'v10', sb: true }, { area: 'V10A' }, { area: 'Transversal' }]) {
         const [a, ref] = [await como(email, c => contadores(c, { p_filtros: f })), await como(email, c => contadores(c, { p_filtros: f }, true))];
         expect(a, `contadores ${etapa} ${email} ${JSON.stringify(f)}`).toEqual(ref);
