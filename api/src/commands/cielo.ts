@@ -2,7 +2,9 @@
 import { T, arr, num, vacio, cut, isObj, rnd, type Obj } from '../lib/j.js';
 import { dia, iso, fechaDe, fzd } from '../lib/fecha.js';
 import { CFG_DEF, Ctx, jd } from '../domain/ctx.js';
-import { vis, en } from '../domain/lectura.js';
+import { vis, en, regs, porId, lectorDeListas, type Reg } from '../domain/lectura.js';
+import type { Row } from '../store/types.js';
+import { carteraTenedores } from './tenedores.js';
 import { calculosBase } from './calculos.js';
 import { cat } from './hallazgos.js';
 import { impBase, ajDe, clamp100 } from './ajustes.js';
@@ -144,22 +146,50 @@ async function pasos(ctx: Ctx, calc: Obj, cx: Cx, mp: Record<string, Obj>, proy:
   return out;
 }
 
-/** apih_cielo */
-export async function cielo(ctx: Ctx): Promise<Obj> {
+export interface PedidoCielo { inis: string[]; persona: string }
+export const MAX_CIELO = 200;
+
+/** Lector acotado: los proyectos de las personas (la que llama y la que se está mirando), las iniciativas pedidas y lo que cuelga
+ * de ellos, más lo que las insignias de quien llama cuentan en otras iniciativas. null = el almacén no puede; se lee todo. */
+async function lectorCielo(ctx: Ctx, me: string | null, pide: PedidoCielo): Promise<typeof vis | null> {
+  const personas = [...new Set([me, pide.persona || null].filter((x): x is string => !!x))];
+  const c = await ctx.uow.backend.candidatosCielo?.(me ?? '', personas, pide.inis);
+  if (!c) return null;
+  const listas: Record<string, Reg[]> = {};
+  // una consulta a la vez: van dentro de la transacción de la solicitud
+  const juntar = async (l: string, propias: string[] = []) => {
+    const filas: Row[] = [];
+    for (const i of c.inis) filas.push(...await ctx.uow.rowsDe1(l, i));
+    if (propias.length) filas.push(...await ctx.uow.porIds(l, propias));
+    listas[l] = porId(await regs(ctx, l, filas));
+  };
+  await juntar('APIH_Hitos');
+  await juntar('APIH_Riesgos');
+  await juntar('APIH_Cambios', c.cambios);
+  await juntar('APIH_Compromisos', c.compromisos);
+  await juntar('APIH_Bitacora', c.bitacora);
+  for (const l of ['APIH_Proyectos', 'APIH_Propuestas']) listas[l] = porId(await regs(ctx, l, await ctx.uow.porIds(l, c.inis)));
+  return lectorDeListas(listas);
+}
+
+/** apih_cielo. Con `pide`, solo lo de esas iniciativas y personas, leído por código: cada dato sale igual que en el cálculo
+ * completo (referencia, sin `pide`), y el porcentaje de la cartera sale del resumen de tenedores (V031). */
+export async function cielo(ctx: Ctx, pide: PedidoCielo | null = null): Promise<Obj> {
   const hoy = await ctx.hoy(), w0 = lunes(hoy), cfg = await ctx.cfg();
   if ((await ctx.rol()) === null || (T(cfg, 'cieloOn') ?? 'true') === 'false') return { W: w0, proy: {}, hist: {}, personas: {}, yo: null };
   const mail = await ctx.email(), pme = await ctx.uow.perfil(mail);
   const me = pme ? ((pme.nombre ?? '') !== '' ? pme.nombre : pme.email) : null;
-  const calc = await calculosBase(ctx);
+  const acotado = pide ? await lectorCielo(ctx, me, pide) : null, leer = acotado ?? vis;
+  const calc = await calculosBase(ctx, leer);
   const cx: Cx = { bit: {}, hit: {}, cmp: {}, cam: {}, rsk: {} };
   const push = <V>(m: Record<string, V[]>, k: string | null, v: V) => { if (k !== null) (m[k] ??= []).push(v); };
-  for (const r of await vis(ctx, 'APIH_Bitacora')) if (T(r.j, 'tipo') === 'Actualización' && (T(r.j, 'ini') ?? '') !== '') push(cx.bit, T(r.j, 'ini'), [(T(r.j, 'ts') ?? '').slice(0, 10), /sin novedades/i.test(T(r.j, 'texto') ?? '') ? 'nc' : 'real']);
-  for (const r of await vis(ctx, 'APIH_Hitos')) push(cx.hit, T(r.j, 'ini'), r.j);
-  for (const r of await vis(ctx, 'APIH_Compromisos')) push(cx.cmp, T(r.j, 'ini'), r.j);
-  for (const r of await vis(ctx, 'APIH_Cambios')) push(cx.cam, T(r.j, 'ini'), r.j);
-  for (const r of await vis(ctx, 'APIH_Riesgos')) if (T(r.j, 'estado') !== 'Cerrado') push(cx.rsk, T(r.j, 'ini'), { ...r.j, _crit: calc.riesgos?.[r.id]?.critico === true });
+  for (const r of await leer(ctx, 'APIH_Bitacora')) if (T(r.j, 'tipo') === 'Actualización' && (T(r.j, 'ini') ?? '') !== '') push(cx.bit, T(r.j, 'ini'), [(T(r.j, 'ts') ?? '').slice(0, 10), /sin novedades/i.test(T(r.j, 'texto') ?? '') ? 'nc' : 'real']);
+  for (const r of await leer(ctx, 'APIH_Hitos')) push(cx.hit, T(r.j, 'ini'), r.j);
+  for (const r of await leer(ctx, 'APIH_Compromisos')) push(cx.cmp, T(r.j, 'ini'), r.j);
+  for (const r of await leer(ctx, 'APIH_Cambios')) push(cx.cam, T(r.j, 'ini'), r.j);
+  for (const r of await leer(ctx, 'APIH_Riesgos')) if (T(r.j, 'estado') !== 'Cerrado') push(cx.rsk, T(r.j, 'ini'), { ...r.j, _crit: calc.riesgos?.[r.id]?.critico === true });
   const M: Record<string, Obj> = {}, imp: Obj = {}, proy: Obj = {}, hist: Obj = {}, sx: Record<string, (Obj | null)[]> = {}, ids: string[] = [];
-  for (const r of await vis(ctx, 'APIH_Proyectos')) {
+  for (const r of await leer(ctx, 'APIH_Proyectos')) {
     const j = r.j; M[r.id] = j;
     if (impecable(cx, j, r.id)) imp[r.id] = true;
     if (!enCartera(j)) continue;
@@ -178,7 +208,8 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
     hist[r.id] = h;
   }
   const per: Obj = {};
-  const lids = [...new Set(ids.map(i => T(M[i], 'lider') ?? '').filter(x => x !== ''))];
+  // acotado: solo se conocen todos los proyectos de las personas pedidas, así que solo de ellas hay racha y nivel
+  const lids = [...new Set(ids.map(i => T(M[i], 'lider') ?? '').filter(x => x !== '' && (!acotado || x === me || x === pide!.persona)))];
   for (const lid of lids) {
     let total = 0, racha = 0, run = true;
     const mios = ids.filter(i => T(M[i], 'lider') === lid);
@@ -199,7 +230,7 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
   const meta = (['', '0', 'false'].includes(fijo) && typeof uv === 'number' ? uv : null) ?? (num(cfg, 'cieloMeta') || null) ?? CFG_DEF.cieloMeta;
   let on = 0, off = 0;
   for (const v of Object.values(proy)) for (const q of ['dia', 'hit', 'cmp', 'rsk', 'gob']) { if (v.st[q] === 'on') on++; if (v.st[q] === 'off') off++; }
-  const pct = on + off > 0 ? rnd(on / (on + off) * 100) : 0;
+  const pct = acotado ? Number((await carteraTenedores(ctx, { p_filtros: {} })).pct) : on + off > 0 ? rnd(on / (on + off) * 100) : 0;
   let ins: Obj = {};
   if (me !== null) {
     let cs = 0;
@@ -209,8 +240,8 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
       if (os.length === 0) break;
       if (os.every(o => o.hit !== 'off')) cs++; else break;
     }
-    const aviso = (await vis(ctx, 'APIH_Cambios')).filter(r => T(r.j, 'solicita') === me && !vacio(r.j, 'fAnt') && !vacio(r.j, 'creada') && T(r.j, 'creada')! <= T(r.j, 'fAnt')!).length;
-    const cump = (await vis(ctx, 'APIH_Compromisos')).filter(r => T(r.j, 'resp') === me && T(r.j, 'estado') === 'Cumplido' && !vacio(r.j, 'fechaReal') && !vacio(r.j, 'limite') && T(r.j, 'fechaReal')! <= T(r.j, 'limite')!).length;
+    const aviso = (await leer(ctx, 'APIH_Cambios')).filter(r => T(r.j, 'solicita') === me && !vacio(r.j, 'fAnt') && !vacio(r.j, 'creada') && T(r.j, 'creada')! <= T(r.j, 'fAnt')!).length;
+    const cump = (await leer(ctx, 'APIH_Compromisos')).filter(r => T(r.j, 'resp') === me && T(r.j, 'estado') === 'Cumplido' && !vacio(r.j, 'fechaReal') && !vacio(r.j, 'limite') && T(r.j, 'fechaReal')! <= T(r.j, 'limite')!).length;
     let cierres = 0, ms1 = 0, ms3 = 0;
     for (const k of Object.keys(M)) {
       const j = M[k]; if (T(j, 'estado') === 'Stand By' || T(j, 'lider') !== me) continue;
@@ -219,7 +250,7 @@ export async function cielo(ctx: Ctx): Promise<Obj> {
       if (nm >= 1) ms1++; if (nm === 3) ms3++;
     }
     const sems = new Set<string>();
-    for (const r of await vis(ctx, 'APIH_Bitacora')) if (T(r.j, 'autor') === me && T(r.j, 'tipo') === 'Actualización' && /^Actualización semanal/.test(T(r.j, 'texto') ?? '') && /^\d{4}-\d{2}-\d{2}/.test(T(r.j, 'ts') ?? '')) sems.add(lunes(T(r.j, 'ts')!.slice(0, 10)));
+    for (const r of await leer(ctx, 'APIH_Bitacora')) if (T(r.j, 'autor') === me && T(r.j, 'tipo') === 'Actualización' && /^Actualización semanal/.test(T(r.j, 'texto') ?? '') && /^\d{4}-\d{2}-\d{2}/.test(T(r.j, 'ts') ?? '')) sems.add(lunes(T(r.j, 'ts')!.slice(0, 10)));
     const total = per[me]?.total ?? 0, racha = per[me]?.racha ?? 0, sem = sems.size;
     const it = (v: number, of: number) => ({ v: Math.min(v, of), of, ok: v >= of });
     ins = { p1: it(total, 1), r4: it(racha, 4), cs: it(cs, 4), av: it(aviso, 1), cu: it(cump, 10), ci: it(cierres, 1), bv: it(sem, 8), m1: it(ms1, 1), m3: it(ms3, 1), eq: { v: pct >= meta ? 1 : 0, of: 1, ok: pct >= meta } };

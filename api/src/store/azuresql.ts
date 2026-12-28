@@ -525,6 +525,17 @@ export class AzureSqlBackend implements Backend {
     const [inis, riesgos, decisiones, compromisos] = rs.map(r => r.map(x => x.id));
     return { inis, riesgos, decisiones, compromisos };
   }
+  async candidatosCielo(yo: string, personas: string[], inis: string[]): Promise<{ inis: string[]; cambios: string[]; compromisos: string[]; bitacora: string[] } | null> {
+    if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
+    const rs = (await (await this.req()).input('yo', sql.NVarChar(200), yo).input('p', sql.NVarChar(sql.MAX), JSON.stringify(personas)).input('i', sql.NVarChar(sql.MAX), JSON.stringify(inis)).query(`
+      SELECT id FROM apih.iniciativa_resumen WHERE lider IN (SELECT value COLLATE DATABASE_DEFAULT FROM OPENJSON(@p))
+        UNION SELECT value COLLATE DATABASE_DEFAULT FROM OPENJSON(@i);
+      SELECT reg AS id FROM apih.tramites WHERE clase = N'cam' AND persona = @yo;
+      SELECT reg AS id FROM apih.tramites WHERE clase = N'acu' AND persona = @yo AND origen = N'APIH_Compromisos';
+      SELECT id FROM apih.bitacora WHERE autor = @yo AND tipo = N'Actualización';`)).recordsets as unknown as { id: string }[][];
+    const [suyas, cambios, compromisos, bitacora] = rs.map(r => r.map(x => x.id));
+    return { inis: suyas, cambios, compromisos, bitacora };
+  }
   async inicio(c: ConsultaInicio): Promise<Record<string, unknown> | null> {
     if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
     const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;

@@ -1,5 +1,5 @@
 /* Seguimiento: apih_calculos, apih_mantener, apih_michelin_n, apih_aplicar_rag, apih_accion_recuperacion, apih_recordar_avance, apih_avance_auto, apih_actualizacion_semanal. */
-import { T, arr, err, deny, noExiste, jeq, has, merge, num, rnd, txt, vacio, isObj, type Obj } from '../lib/j.js';
+import { T, arr, err, deny, noExiste, jeq, has, merge, num, rnd, txt, vacio, isObj, type Obj, isArr } from '../lib/j.js';
 import { dia, fechaDe, fmtD, add } from '../lib/fecha.js';
 import { randomBytes } from 'node:crypto';
 import { Ctx, jd } from '../domain/ctx.js';
@@ -8,7 +8,7 @@ import { bitacora, escribirCmd, escribirFila, escribirPlano, conInterno } from '
 import { calculosBase, capacidad, mision, personasDir, resumen } from './calculos.js';
 import { hallazgos } from './hallazgos.js';
 import { avisos } from './avisos.js';
-import { cielo } from './cielo.js';
+import { cielo, MAX_CIELO } from './cielo.js';
 import { cmdEscritura, cmdLectura, bool } from './tipos.js';
 
 /** apih_calculos: todo lo derivado que muestra la SPA */
@@ -178,7 +178,12 @@ export async function actualizacionSemanal(ctx: Ctx, id: string, datos: Obj | nu
 
 export const seguimiento = {
   apih_calculos: cmdLectura(async ctx => calculos(ctx)),
-  apih_cielo: cmdLectura(async ctx => cielo(ctx)),
+  apih_cielo: cmdLectura(async (ctx, a) => {
+    const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
+    if (!isArr(f.inis)) return cielo(ctx);
+    const inis = [...new Set(f.inis.filter((v): v is string => typeof v === 'string' && v !== '' && v.length <= 100))];
+    return cielo(ctx, { inis: inis.slice(0, MAX_CIELO), persona: typeof f.persona === 'string' ? f.persona.slice(0, 200) : '' });
+  }),
   apih_mantener: cmdEscritura(async ctx => mantener(ctx)),
   apih_aplicar_rag: cmdEscritura(async (ctx, a) => aplicarRag(ctx, a.p_id)),
   apih_accion_recuperacion: cmdEscritura(async (ctx, a) => accionRecuperacion(ctx, a.p_id)),

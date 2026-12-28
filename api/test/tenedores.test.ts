@@ -20,6 +20,11 @@ beforeAll(async () => {
       reg('APIH_Riesgos', `r${k}`, { ini: i, desc: 'r', estado: 'Abierto', prob: Math.min(k, 5), imp: 5, mit: k === 1 ? 'plan' : '', fRev: d(k - 2) }),
       reg('APIH_Bitacora', `b${k}`, { ini: i, tipo: 'Actualización', ts: d(-7 * (k - 1)) + 'T10:00:00', texto: k === 2 ? 'Sin novedades' : 'avance' }));
   }
+  // otra persona lidera dos proyectos; Eva aporta ahí un cambio, un compromiso y una actualización (cuentan en sus insignias)
+  filas.push(ini('PRJ-008', 'TI', { lider: 'Ana Otra' }), ini('PRJ-009', 'Operaciones', { lider: 'Ana Otra' }),
+    reg('APIH_Cambios', 'x8', { ini: 'PRJ-008', tipo: 'Fecha', estado: 'Aprobado', solicita: 'Eva TI', fAnt: d(10), creada: d(-25) }),
+    reg('APIH_Compromisos', 'c9', { ini: 'PRJ-009', texto: 'c', estado: 'Cumplido', resp: 'Eva TI', limite: d(-3), fechaReal: d(-4), creada: d(-60) }),
+    reg('APIH_Bitacora', 'b9', { ini: 'PRJ-009', tipo: 'Actualización', autor: 'Eva TI', ts: d(-2) + 'T10:00:00', texto: 'Actualización semanal: listo' }));
   filas.push(reg('APIH_Cambios', 'x3', { ini: 'PRJ-003', tipo: 'Fecha', estado: 'Aprobado', creada: d(-25) }));
   await m.sembrar(filas);
 });
@@ -53,5 +58,23 @@ describe('tenedores de la cartera', () => {
       delete m.backend.tenedoresCartera;
     }
     expect(lleno(null)).toBeNull();
+  });
+  it('acotado a unas iniciativas y una persona, apih_cielo entrega de cada una lo mismo que el cálculo completo', async () => {
+    const listas: Record<string, { id: string; j: any }[]> = {};
+    for (const l of ['APIH_Proyectos', 'APIH_Cambios', 'APIH_Compromisos', 'APIH_Bitacora']) listas[l] = (await m.backend.loadList(l)).map(r => ({ id: r.id, j: JSON.parse(r.datos.slice(3)) }));
+    const de = (l: string, k: string, yo: string) => listas[l]!.filter(r => r.j[k] === yo).map(r => r.id);
+    m.backend.candidatosCielo = async (yo, personas, inis) => ({ inis: [...new Set([...listas.APIH_Proyectos!.filter(r => personas.includes(r.j.lider)).map(r => r.id), ...inis])],
+      cambios: de('APIH_Cambios', 'solicita', yo), compromisos: de('APIH_Compromisos', 'resp', yo), bitacora: de('APIH_Bitacora', 'autor', yo) });
+    let parciales = 0;
+    for (const email of [ADMIN, ED_TI, RESTR]) for (const pide of [{ inis: ['PRJ-001'], persona: '' }, { inis: ['PRJ-009', 'NO-EXISTE'], persona: 'Ana Otra' }, { inis: [], persona: '' }]) {
+      const ref: any = await m.como(email, c => cielo(c)), a: any = await m.como(email, c => cielo(c, pide)), caso = `${email} ${JSON.stringify(pide)}`;
+      for (const k of ['W', 'tareas', 'yo'] as const) expect(a[k], `${k} ${caso}`).toEqual(ref[k]);
+      for (const k of ['proy', 'hist', 'impecables', 'pasos', 'personas'] as const) for (const id of Object.keys(a[k])) expect(a[k][id], `${k} ${id} ${caso}`).toEqual(ref[k][id]);
+      for (const id of pide.inis) for (const k of ['proy', 'hist', 'pasos'] as const) expect(a[k][id], `pedida ${k} ${id} ${caso}`).toEqual(ref[k][id]);
+      if (pide.persona && ref.personas[pide.persona]) expect(a.personas[pide.persona]).toBeDefined();
+      if (Object.keys(a.proy).length < Object.keys(ref.proy).length) parciales++;
+    }
+    expect(parciales, 'de verdad lee solo una parte').toBeGreaterThan(0);
+    delete m.backend.candidatosCielo;
   });
 });

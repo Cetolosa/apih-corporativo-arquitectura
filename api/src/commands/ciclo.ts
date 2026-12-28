@@ -25,7 +25,7 @@ export async function compuertas(ctx: Ctx, id: string, pHasta: string): Promise<
   const umbral = await ctx.umbral(j, 'umbralCritico'), esProp = lista === 'APIH_Propuestas', fs = await ctx.fases(esProp);
   const hs = await hitosDe(ctx, id);
   const rs: Obj[] = [];
-  for (const r of await ctx.uow.rows('APIH_Riesgos')) { const x = jd(r); if (x && T(x, 'ini') === id) rs.push(x); }
+  for (const r of await ctx.uow.rowsDe1('APIH_Riesgos', id)) { const x = jd(r); if (x && T(x, 'ini') === id) rs.push(x); }
   const nHit = hs.length;
   const sinmit = rs.some(x => (T(x, 'estado') ?? '') !== 'Cerrado' && (prod(x) ?? -1) >= umbral && !/\S/.test(T(x, 'mit') ?? ''));
   const pos = (f: string | null): number | null => { const k = f === null ? -1 : fs.indexOf(f); return k >= 0 ? k + 1 : null; };
@@ -79,7 +79,7 @@ export async function compuertas(ctx: Ctx, id: string, pHasta: string): Promise<
 export async function compuertasAprobar(ctx: Ctx, id: string): Promise<Obj[]> {
   const { j } = await iniRow(ctx, id, true);
   let hayDecision = false;
-  for (const r of await ctx.uow.rows('APIH_Decisiones')) { const d = jd(r); if (d && T(d, 'ini') === id && T(d, 'tipo') === 'Iniciar' && T(d, 'estado') === 'Aprobada') hayDecision = true; }
+  for (const r of await ctx.uow.rowsDe1('APIH_Decisiones', id)) { const d = jd(r); if (d && T(d, 'ini') === id && T(d, 'tipo') === 'Iniciar' && T(d, 'estado') === 'Aprobada') hayDecision = true; }
   return [
     g('Propuesta en fase Aprobación', (T(j, 'fase') ?? '') !== 'Aprobación'),
     g('Sponsor identificado', vacioT(j, 'sponsor')),
