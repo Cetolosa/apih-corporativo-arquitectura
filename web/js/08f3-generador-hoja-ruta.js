@@ -58,6 +58,12 @@ function leyenda(s) {
   });
 }
 
+/* abajo a la derecha: la fecha en que se armó (y se descargó) la lámina */
+function sello(s) {
+  const f = hoy().split('-').reverse().join('-');
+  caja(s, X0 + ANCHO - 260, 392, 260, 11, [[{ t: 'Información actualizada y descargada ' + f, c: TENUE }]], { tam: 7, alinear: 'r' });
+}
+
 function fila(s, ini, y, meses) {
   const f = rutaDe(ini).fin, at = atencionDe(ini), H = FILA - 0.75;
   if (at) rect(s, X0, y, ANCHO, H, at.c);
@@ -94,5 +100,6 @@ export function construirSlidesHojaRuta_(areaObjetivo) {
     cabecera(s, meses, 'Iniciativas prioritarias' + (paginas > 1 ? ' (' + (p + 1) + '/' + paginas + ')' : ''));
     todas.slice(p * POR_LAMINA, (p + 1) * POR_LAMINA).forEach((ini, n) => fila(s, ini, Y0 + CAB + n * FILA, meses));
     leyenda(s);
+    sello(s);
   }
 }
