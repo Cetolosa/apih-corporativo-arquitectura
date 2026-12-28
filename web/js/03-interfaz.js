@@ -250,7 +250,7 @@ const SOLO_INI = ['propuestas', 'proposito', 'miconfig', 'personas', 'presentaci
 /* Con filtro por persona: las que el servidor resuelve completas. Las demás arman «lo de esa persona» con las listas. */
 const CON_PERSONA = ['proyectos', 'fases', 'dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'calendario', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
 const LIBRES = ['imode', 'fztab', 'fzopen', 'fzall', 'fzsel', 'go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
-  'acuv', 'chge', 'anaf', 'anagr', 'anatone', 'execcopy', 'cifrasotra', 'pagotra', 'caph', 'capopen', 'cday', 'csel', 'atab', 'dtipo', 'dest', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
+  'acuv', 'chge', 'anaf', 'anagr', 'anatone', 'execcopy', 'cifrasotra', 'pagotra', 'caph', 'capopen', 'cday', 'csel', 'atab', 'dtipo', 'dest', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel', 'pdens', 'pclear'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
 /* Crear o editar un registro solo necesita ese registro (las iniciativas y los comités ya están; el resto lo valida el servidor) */
 const tengo = (t, id) => St[SUELTOS[t][1]].some(r => r.id === id);
 const DE_UNO = { hitotoggle: 'hito', resolvedec: 'dec', acuedit: 'acu', acutoggle: 'acu', chgedit: 'chg', chgdec: 'chg' };
@@ -362,7 +362,7 @@ function cuerpo(v) {
 /* los filtros se aplican de inmediato; cualquier otra edición o búsqueda espera las listas y se repite */
 function espera(el, tipo) {
   const a = el.dataset.chg;
-  if (!DataService.sinListas || ['flt', 'areaG', 'respG'].includes(a) || libre(a, el.dataset) || (UI.view === 'cielo' && St.cocina && DE_COCINA.includes(a))) return false;
+  if (!DataService.sinListas || ['flt', 'areaG', 'respG', 'pcol', 'ptipo'].includes(a) || libre(a, el.dataset) || (UI.view === 'cielo' && St.cocina && DE_COCINA.includes(a))) return false;
   const u = deUno(a, el.dataset); if (u && tengo(...u)) return false;
   const valor = el.value, marcado = el.checked;
   conLoSuyo(a, el.dataset, () => { if (!el.isConnected) return; el.value = valor; el.checked = marcado; el.dispatchEvent(new Event(tipo, { bubbles: true })); });
