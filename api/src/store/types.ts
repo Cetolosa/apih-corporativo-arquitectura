@@ -191,6 +191,8 @@ export interface Backend {
   /** null = quedan resúmenes pendientes: usar el cálculo completo */
   /** códigos de las filas que «Mi trabajo» de `persona` puede mostrar (basta con no omitir ninguno); null si no puede asegurarlo */
   candidatosTrabajo?(persona: string): Promise<{ inis: string[]; riesgos: string[]; decisiones: string[]; compromisos: string[] } | null>;
+  /** Lo que hay que leer para apih_cielo acotado: iniciativas pedidas y las de esas personas; cambios, compromisos y actualizaciones de `yo` */
+  candidatosCielo?(yo: string, personas: string[], inis: string[]): Promise<{ inis: string[]; cambios: string[]; compromisos: string[]; bitacora: string[] } | null>;
   portafolioPagina?(c: ConsultaPortafolio): Promise<PaginaPortafolio | null>;
   cronogramaPagina?(c: ConsultaCronograma): Promise<PaginaCronograma | null>;
   roadmapPagina?(c: ConsultaRoadmap): Promise<PaginaRoadmap | null>;

@@ -22,6 +22,7 @@ import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
 import { trabajo } from '../src/commands/trabajo.js';
 import { carteraTenedores } from '../src/commands/tenedores.js';
+import { cielo } from '../src/commands/cielo.js';
 import { cargarTenedores } from '../src/tools/tenedores.js';
 
 const SERVER = process.env.SQL_TEST_SERVER;
@@ -123,8 +124,21 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         const a = { p_filtros: { area } };
         expect(await como(email, c => carteraTenedores(c, a)), `${momento} ${email} ${area}`).toEqual(await como(email, c => carteraTenedores(c, a, true)));
       }
+      // apih_cielo acotado: cada dato igual al del cálculo completo
+      for (const email of [ADM, ED, RES, TODO]) for (const pide of [{ inis: ['V31-1'], persona: '' }, { inis: ['V31-2', 'V31-3'], persona: 'Ada Admin' }]) {
+        const ref: any = await como(email, c => cielo(c)), a: any = await como(email, c => cielo(c, pide)), caso = `${momento} ${email} ${JSON.stringify(pide)}`;
+        for (const k of ['W', 'tareas', 'yo'] as const) expect(a[k], `${k} ${caso}`).toEqual(ref[k]);
+        for (const k of ['proy', 'hist', 'impecables', 'pasos', 'personas'] as const) for (const id of Object.keys(a[k])) expect(a[k][id], `${k} ${id} ${caso}`).toEqual(ref[k][id]);
+        for (const id of pide.inis) for (const k of ['proy', 'hist', 'pasos'] as const) expect(a[k][id], `pedida ${k} ${id} ${caso}`).toEqual(ref[k][id]);
+      }
     };
     expect(await cargarTenedores(b, 3)).toBeGreaterThan(2);
+    // lo que cuenta en las insignias de Ada fuera de sus iniciativas
+    await proy('V31-4', 'V10B', { lider: 'Otra Persona' });
+    await poner('APIH_Cambios', 'v31-k1', { ini: 'V31-4', tipo: 'Fecha', estado: 'Aprobado', solicita: 'Ada Admin', fAnt: dia(10), creada: dia(-25) });
+    await poner('APIH_Compromisos', 'v31-c2', { ini: 'V31-4', texto: 'c', estado: 'Cumplido', resp: 'Ada Admin', limite: dia(-3), fechaReal: dia(-4), creada: dia(-60) });
+    await poner('APIH_Bitacora', 'v31-b3', { ini: 'V31-4', tipo: 'Actualización', autor: 'Ada Admin', ts: dia(-2) + 'T10:00:00', texto: 'Actualización semanal: listo' });
+    await cargarResumenes(b, 50);
     await comparar('tras la tarea');
     await poner('APIH_Hitos', 'v31-h1', { ini: 'V31-1', nombre: 'vencido', fecha: dia(-12), completado: true, fechaReal: dia(-12) });
     await poner('APIH_Bitacora', 'v31-b2', { ini: 'V31-2', tipo: 'Actualización', ts: dia(0) + 'T11:00:00', texto: 'Sin novedades' });
@@ -139,7 +153,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await comparar('tras recalcular');
     // las demás pruebas comparten la base: se deja como estaba
     await poner('APIH_Config', 'cfg', cfg);
-    for (const [lista, id] of [['APIH_Hitos', 'v31-h1'], ['APIH_Compromisos', 'v31-c1'], ['APIH_Riesgos', 'v31-r1'], ['APIH_Bitacora', 'v31-b1'], ['APIH_Bitacora', 'v31-b2'], ['APIH_Proyectos', 'V31-1'], ['APIH_Proyectos', 'V31-2']] as const)
+    for (const [lista, id] of [['APIH_Hitos', 'v31-h1'], ['APIH_Compromisos', 'v31-c1'], ['APIH_Riesgos', 'v31-r1'], ['APIH_Bitacora', 'v31-b1'], ['APIH_Bitacora', 'v31-b2'], ['APIH_Bitacora', 'v31-b3'], ['APIH_Compromisos', 'v31-c2'], ['APIH_Cambios', 'v31-k1'], ['APIH_Proyectos', 'V31-4'], ['APIH_Proyectos', 'V31-1'], ['APIH_Proyectos', 'V31-2']] as const)
       await como(null, c => borrarFila(c, lista, id), true);
     await cargarResumenes(b, 50);
   }, 600000);

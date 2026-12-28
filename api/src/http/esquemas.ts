@@ -35,7 +35,7 @@ export const ARGUMENTOS: Record<string, Esquema> = {
 /** Argumentos de cada comando: [permitidos, obligatorios] */
 const C = (permitidos: string, obligatorios = ''): [string[], string[]] => [permitidos.split(' ').filter(Boolean), obligatorios.split(' ').filter(Boolean)];
 export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
-  apih_defaults: C(''), apih_contexto: C(''), apih_usuarios: C(''), apih_personas: C(''), apih_calculos: C(''), apih_cielo: C(''), apih_mantener: C(''), apih_trabajo: C('p_filtros'),
+  apih_defaults: C(''), apih_contexto: C(''), apih_usuarios: C(''), apih_personas: C(''), apih_calculos: C(''), apih_cielo: C('p_filtros'), apih_mantener: C(''), apih_trabajo: C('p_filtros'),
   apih_ver_como: C('p_email'), apih_solicitar_acceso: C('p_nombre'), apih_desactivar_usuario: C('p_email', 'p_email'), apih_guardar_usuario: C('p_email p_datos', 'p_email p_datos'),
   apih_etapas: C('p_id', 'p_id'), apih_plan_cambio_fase: C('p_id p_to', 'p_id p_to'), apih_aprobar_propuesta: C('p_id p_forzar p_nota', 'p_id'),
   apih_transicion: C('p_id p_fase p_estado p_forzar p_motivo p_nota p_reprogramar p_rev', 'p_id'), apih_reabrir: C('p_id p_nota', 'p_id'),

@@ -1029,7 +1029,14 @@
                 "type": "object",
                 "additionalProperties": false,
                 "required": [],
-                "properties": {}
+                "properties": {
+                  "p_filtros": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  }
+                }
               }
             }
           }

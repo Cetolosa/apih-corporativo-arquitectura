@@ -115,3 +115,9 @@ Sin argumentos. Devuelve los nombres distintos (ordenados) de responsables de hi
 
 ## `apih_pantalla_resumen` (resumen ejecutivo de Análisis)
 Filtros `area` y `persona`. Devuelve las cifras y listas cortas con que la pantalla redacta el texto (hasta 10 proyectos cerrados, 4 hitos, 4 focos, 4 riesgos, 6 decisiones y 6 próximos hitos). En Azure SQL sale de las tablas indexadas (la misma consulta que Inicio).
+
+## `apih_cielo` acotado (V032)
+
+`p_filtros: { inis: [...], persona: '' }` (hasta 200 iniciativas). Lee solo esas iniciativas y las de la persona que llama y de `persona`; `proy`, `hist`, `pasos`
+e `impecables` salen de esas, `personas` (racha y nivel) solo de quien llama y de `persona`, y el porcentaje de la cartera sale del resumen de tenedores (V031).
+Cada dato es igual al del cálculo completo. Sin `inis`, o con resúmenes pendientes, se calcula todo. La pantalla aún no envía el filtro. Sin medir con volumen.

@@ -2,7 +2,7 @@
 import { T, arr, isArr, isObj, num, type Obj } from '../lib/j.js';
 import { dia, fmtD, add } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
-import { vis, type Reg } from '../domain/lectura.js';
+import { vis, type Reg, regs, porId, lectorDeListas } from '../domain/lectura.js';
 import { visibles } from '../domain/registros.js';
 import type { Row } from '../store/types.js';
 import { calculosBase } from './calculos.js';
@@ -100,15 +100,7 @@ async function lectorDe(ctx: Ctx, me: string, pedidas: string[]): Promise<typeof
   const c = await ctx.uow.backend.candidatosTrabajo?.(me);
   if (!c) return null;
   const listas: Record<string, Reg[]> = {};
-  const cargar = async (l: string, filas: Row[]): Promise<Reg[]> => {
-    const out: Reg[] = [];
-    for (const f of await visibles(ctx, filas)) {
-      let j: unknown; try { j = JSON.parse(f.datos.slice(3)); } catch { continue; }
-      if (f.datos.slice(3, 4) === '{' && isObj(j)) out.push({ lista: l, id: f.id, j, area: f.area });
-    }
-    return out;
-  };
-  const porId = <V extends { id: string }>(v: V[]): V[] => [...new Map(v.map(r => [r.id, r])).values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const cargar = (l: string, filas: Row[]) => regs(ctx, l, filas);
   // una consulta a la vez: van dentro de la transacción de la solicitud
   const hijas = async (l: string, inis: string[]): Promise<Row[]> => { const out: Row[] = []; for (const i of inis) out.push(...await ctx.uow.rowsDe1(l, i)); return out; };
   listas.APIH_Riesgos = await cargar('APIH_Riesgos', porId([...await ctx.uow.porIds('APIH_Riesgos', c.riesgos), ...await hijas('APIH_Riesgos', pedidas)]));
@@ -120,7 +112,7 @@ async function lectorDe(ctx: Ctx, me: string, pedidas: string[]): Promise<typeof
     .concat(listas.APIH_Comites.flatMap(r => [...arr(r.j.acciones), ...arr(r.j.compromisos)].map(a => (isObj(a) ? T(a, 'ini') : null))));
   const ids = [...new Set([...c.inis, ...pedidas, ...citadas.filter((v): v is string => !!v)])];
   for (const l of ['APIH_Proyectos', 'APIH_Propuestas']) listas[l] = await cargar(l, porId(await ctx.uow.porIds(l, ids)));
-  return async (_ctx, ...ls) => porId(ls.flatMap(l => listas[l] ?? []));
+  return lectorDeListas(listas);
 }
 
 export const trabajoCmd = {
