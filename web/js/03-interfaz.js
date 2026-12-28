@@ -248,7 +248,7 @@ const SIN_LISTAS = ['proyectos', 'fases', 'dashboard', 'propuestas', 'roadmap', 
 /* Solo usan las iniciativas y lo que el servidor ya calcula sobre ellas (puntaje, compuertas, semáforo): no piden nada más */
 const SOLO_INI = ['propuestas', 'proposito', 'miconfig', 'personas', 'presentaciones', 'comite', 'decisiones'];   // Comité y Decisiones piden su página o sus códigos
 /* Con filtro por persona: las que el servidor resuelve completas. Las demás arman «lo de esa persona» con las listas. */
-const CON_PERSONA = ['proyectos', 'fases', 'dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+const CON_PERSONA = ['proyectos', 'fases', 'dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'calendario', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
 const LIBRES = ['imode', 'fztab', 'fzopen', 'fzall', 'fzsel', 'go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
   'acuv', 'chge', 'anaf', 'anagr', 'anatone', 'execcopy', 'cifrasotra', 'pagotra', 'caph', 'capopen', 'cday', 'csel', 'atab', 'dtipo', 'dest', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
 /* Crear o editar un registro solo necesita ese registro (las iniciativas y los comités ya están; el resto lo valida el servidor) */
@@ -323,7 +323,7 @@ ENLACES.faltanHijas = ids => {
 /* Inicio y las vistas de cartera arman «lo de esa persona»: necesita saber en qué iniciativas responde algo */
 function faltaDePersona() {
   const n = respSel();
-  if (!SOLO_INI.includes(UI.view) && !['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'ficha'].includes(UI.view)) return false;
+  if (!SOLO_INI.includes(UI.view) && !['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'calendario', 'ficha'].includes(UI.view)) return false;
   return pedirDePersona(n);
 }
 ENLACES.pedirDePersona = pedirDePersona;

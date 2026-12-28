@@ -8,7 +8,7 @@ import { vis } from '../domain/lectura.js';
 import { calculosBase } from './calculos.js';
 import { estaHecha, esPropuesta } from '../domain/resumen.js';
 import { cmdLectura } from './tipos.js';
-import { alcance } from './listas.js';
+import { alcance, inisDe, esDe } from './listas.js';
 import type { FilaCalendario } from '../store/types.js';
 
 export const TIPOS_CAL = ['Hito', 'Entrega', 'Vencimiento'];
@@ -18,7 +18,7 @@ const ENTREGAN = ['Planificación', 'Ejecución', 'Transición', 'Cierre'];
 const ORDEN = { hito: 0, ent: 1, dec: 2, rsk: 3, acu: 4 } as const;
 export interface Evento { f: string; k: keyof typeof ORDEN; id: string; ini: string; l: string; s: string; resp: string; done?: boolean; rag?: string; comp?: boolean; comite?: string }
 
-async function eventos(ctx: Ctx): Promise<{ ev: Evento[]; areas: Map<string, string[]> }> {
+async function eventos(ctx: Ctx): Promise<{ ev: Evento[]; areas: Map<string, string[]>; lideres: Map<string, string> }> {
   const calc = (await calculosBase(ctx)).ini as Record<string, Obj>;
   const inis = new Map<string, Obj>(), areas = new Map<string, string[]>(), ev: Evento[] = [];
   const reg = await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Decisiones', 'APIH_Riesgos', 'APIH_Comites');
@@ -51,7 +51,7 @@ async function eventos(ctx: Ctx): Promise<{ ev: Evento[]; areas: Map<string, str
         ev.push({ f: t(a, 'limite'), k: 'acu', id: String(a.id ?? `${c.id}-${col}-${n}`), ini: t(a, 'ini'), l: t(a, 'texto'), s: t(a, 'resp'), resp: '', comp: col === 'compromisos', comite: c.id });
     });
   }
-  return { ev: ev.filter(e => (e.f = e.f.slice(0, 10)) !== '' && fechaValida(e.f)), areas };
+  return { ev: ev.filter(e => (e.f = e.f.slice(0, 10)) !== '' && fechaValida(e.f)), areas, lideres: new Map([...inis].map(([id, j]) => [id, T(j, 'lider') ?? ''])) };
 }
 
 /** `p_filtros`: `desde`, `hasta` (la grilla), `listaDesde`, `listaHasta` (el detalle), `tipos`, `area` (global), `ini` */
@@ -78,10 +78,13 @@ export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Pro
   const dentro = (v: string, x: string): string => (fechaValida(v) ? v : x);
   const ld = [dentro(s('listaDesde'), desde), desde].sort()[1], lh = [dentro(s('listaHasta'), hasta), hasta].sort()[0];
   const cur = typeof a.p_cursor === 'string' ? a.p_cursor : '';
+  // con persona: hitos de quien responde (o lidera) y entregas de quien lidera; lo demás, de quien figura y, sin nombre, de sus iniciativas.
+  // El universo (el «de N» de la pantalla) cuenta las entregas de todas sus iniciativas.
+  const persona = s('persona'), inis = persona ? inisDe(f) ?? [] : null;
   const indexada = referencia ? undefined : ctx.uow.backend.calendarioPagina?.bind(ctx.uow.backend);
   if (indexada) {
     const c = cur.split('|');
-    const r = await indexada({ ...(await alcance(ctx)), hoy: await ctx.hoy(), desde, hasta, listaDesde: ld, listaHasta: lh, tipos: tipos.filter(x => TIPOS_CAL.includes(x)), area, ini,
+    const r = await indexada({ ...(await alcance(ctx)), hoy: await ctx.hoy(), desde, hasta, listaDesde: ld, listaHasta: lh, tipos: tipos.filter(x => TIPOS_CAL.includes(x)), area, ini, persona, inis,
       cursor: c.length >= 4 ? [c[0], Number(c[1]), c.slice(2, -1).join('|'), c[c.length - 1]] : null, limite, tope: TOPE_DIA });
     if (r) {
       const dias: Record<string, { n: number; top: Evento[] }> = {};
@@ -91,10 +94,13 @@ export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Pro
       return { dias, filas: vistas.map(deFila), cursor: r.filas.length > limite ? `${u.f}|${u.o}|${u.id}|${u.reg}` : null, total: r.total, universo: r.universo, filtrados: r.filtrados };
     }
   }
-  const { ev, areas } = await eventos(ctx);
+  const { ev, areas, lideres } = await eventos(ctx);
   const tipo = (e: Evento): string => (e.k === 'hito' ? 'Hito' : e.k === 'ent' ? 'Entrega' : 'Vencimiento');
-  const delTipo = ev.filter(e => tipos.includes(tipo(e)));
-  const filtrados = delTipo.filter(e => !(area && !(areas.get(e.ini) ?? []).includes(area)) && !(ini && e.ini !== ini))
+  const suya = esDe(inis);
+  const propio = (e: Evento): boolean => !persona || (e.k === 'hito' ? (e.resp || lideres.get(e.ini)) === persona : e.k !== 'ent' || suya(e.ini));
+  const deLa = (e: Evento): boolean => { if (!persona || e.k === 'hito') return true; if (e.k === 'ent') return e.resp === persona; const r = e.k === 'acu' ? e.s : e.resp; return r ? r === persona : suya(e.ini); };
+  const delTipo = ev.filter(e => tipos.includes(tipo(e)) && propio(e));
+  const filtrados = delTipo.filter(e => deLa(e) && !(area && !(areas.get(e.ini) ?? []).includes(area)) && !(ini && e.ini !== ini))
     .sort((x, y) => (x.f !== y.f ? (x.f < y.f ? -1 : 1) : ORDEN[x.k] - ORDEN[y.k] || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0) || ((x.comite ?? '') < (y.comite ?? '') ? -1 : (x.comite ?? '') > (y.comite ?? '') ? 1 : 0)));
   const dias: Record<string, { n: number; top: Evento[] }> = {};
   for (const e of filtrados) if (e.f >= desde && e.f <= hasta) {

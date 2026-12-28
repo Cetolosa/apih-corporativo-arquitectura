@@ -4,6 +4,7 @@ import { Mundo, ADMIN, RESTR } from './helpers.js';
 import { listaHitos, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
+import { listaCalendario } from '../src/commands/listaCalendario.js';
 
 const m = new Mundo();   // hoy = 2026-10-28
 const ini = (id: string, area: string, extra = {}) => ({ lista: 'APIH_Proyectos', id, j: { titulo: 'T ' + id, area, tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin', ...extra } });
@@ -144,5 +145,23 @@ describe('bitácora con filtro por persona', () => {
     expect((await leer()).total).toBe(3);
     expect((await leer(['PRJ-002'])).filas.map((x: any) => x.id)).toEqual(['b3', 'b2']);
     expect((await leer([])).filas.map((x: any) => x.id)).toEqual(['b3']);
+  });
+});
+
+describe('calendario con filtro por persona', () => {
+  const b = new Mundo();
+  beforeAll(async () => {
+    await b.sembrar([ini('PRJ-001', 'TI', { lider: 'Quena' }), ini('PRJ-002', 'TI'),
+      hito('h1', 'PRJ-001', '2026-11-02'), hito('h2', 'PRJ-001', '2026-11-03', { resp: 'Omar Op' }), hito('h3', 'PRJ-002', '2026-11-04', { resp: 'Quena' }),
+      { lista: 'APIH_Decisiones', id: 'd1', j: { ini: 'PRJ-002', titulo: 'Sin nombre', estado: 'Pendiente', limite: '2026-11-05' } },
+      { lista: 'APIH_Decisiones', id: 'd2', j: { ini: 'PRJ-001', titulo: 'De otro', solicita: 'Omar Op', estado: 'Pendiente', limite: '2026-11-06' } }]);
+  });
+  it('muestra lo que la persona responde y, sin nombre, lo de sus iniciativas', async () => {
+    const leer = (extra: object) => b.como(ADMIN, ctx => listaCalendario(ctx, { p_filtros: { desde: '2026-11-01', hasta: '2026-11-30', ...extra } })) as Promise<any>;
+    expect((await leer({})).filas.map((x: any) => x.id)).toEqual(['h1', 'h2', 'h3', 'd1', 'd2']);
+    const r = await leer({ persona: 'Quena', inis: ['PRJ-001', 'PRJ-002'] });
+    expect(r.filas.map((x: any) => x.id)).toEqual(['h1', 'h3', 'd1']);
+    expect([r.total, r.filtrados, r.universo]).toEqual([3, 3, 4]);
+    expect((await leer({ persona: 'Quena', inis: [] })).filas.map((x: any) => x.id)).toEqual(['h1', 'h3']);
   });
 });

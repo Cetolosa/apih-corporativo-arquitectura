@@ -298,10 +298,10 @@ const calSrv = e => {
 };
 const calOrden = (a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : a.r - b.r);
 /* Calendario con lectura por rango: el servidor da la cantidad y los primeros de cada día y el detalle por página */
-function calPagina(f, start, first) {
+function calPagina(f, start, first, s) {
   const fin = new Date(start); fin.setDate(start.getDate() + 41);
   const desde = toISO(start), hasta = toISO(fin), ld = f.day || toISO(first), lh = f.day || toISO(new Date(f.y, f.m + 1, 0, 12));
-  const p = pagina('calendario', 'apih_lista_calendario', { desde, hasta, listaDesde: ld, listaHasta: lh, tipos: ['Hito', 'Entrega', 'Vencimiento'].filter(t => f.types[t]), area: St.cfg.areaGlobal, ini: f.ini });
+  const p = pagina('calendario', 'apih_lista_calendario', { desde, hasta, listaDesde: ld, listaHasta: lh, tipos: ['Hito', 'Entrega', 'Vencimiento'].filter(t => f.types[t]), area: St.cfg.areaGlobal, ini: f.ini, ...(s.inis ? { persona: respSel(), ...s } : {}) });
   const d = p.d, loc = calLocales(), todos = loc.comites.concat(loc.resto).filter(e => f.types[e.t]), mios = todos.filter(e => calMatch(e, f));
   const map = {};
   Object.entries((d && d.dias) || {}).forEach(([dia, x]) => { map[dia] = Object.assign(x.top.map(calSrv), { n: x.n }); });
@@ -345,7 +345,8 @@ Views.calendario = {
     const t0 = pD(hoy()); const f = F('cal', { y: t0.getFullYear(), m: t0.getMonth(), types: { 'Hito': 1, 'Comité': 1, 'Entrega': 1, 'Vencimiento': 1, 'Ciclo': 1, 'Otro': 1 }, day: '', area: '', ini: '', resp: '' });
     const first = new Date(f.y, f.m, 1, 12), off = (first.getDay() + 6) % 7, start = new Date(f.y, f.m, 1 - off, 12);
     const nflt = ['ini'].filter(k => f[k]).length + (St.cfg.areaGlobal !== 'Todas' ? 1 : 0) + (respSel() ? 1 : 0);
-    const srv = porPagina() && !respSel() && !ENLACES.PRES_MIO ? calPagina(f, start, first) : null;
+    const s = porPagina() && deLaPersona();
+    const srv = s && !ENLACES.PRES_MIO ? calPagina(f, start, first, s) : null;
     let map = {}, dayEv, total, de, opt = null;
     if (srv) ({ map, dayEv, n: total, de } = srv);
     else {
@@ -362,7 +363,7 @@ Views.calendario = {
       ${f.ini ? btn('Quitar proyecto', 'cclear', { ic: 'x', cls: 'sm' }) : ''}<small style="display:inline;margin-left:auto" ${nflt ? 'title="Los eventos sin proyecto (comités, ciclos) se ocultan al filtrar"' : ''}>${nflt ? `${total} de ${de} eventos` : `${total} eventos`}</small></div>
     <div class="cal-w"><div class="cal fit"><div class="cal-h">${DIAS.map(d => `<div>${d}</div>`).join('')}</div><div class="cal-g">${cells}</div></div>
     <aside class="card cal-side"><header><h2>${f.day ? fmtDL(f.day) : 'Eventos del mes'}</h2>${f.day ? `<button class="lnk" data-act="cday" data-d="${f.day}">Ver mes</button>` : `<small>${srv ? srv.enDetalle : dayEv.length}</small>`}</header>
-      ${dayEv.map(e => `<button class="row" data-act="cev" data-r="${e.ref[0]}" data-id="${esc(e.ref[1])}"><span class="cdot" style="background:${e.c || EV_C[e.t]}"></span><span class="r-m"><b class="${e.done ? 'strike' : ''}">${esc(e.l)}</b><small>${f.day ? '' : fmtD(e.f) + ' · '}${e.t}${e.s ? ' · ' + esc(e.s) : ''}</small></span></button>`).join('') || (srv && !srv.p.d ? '<p class="mut">Cargando…</p>' : empty('Sin eventos', 'cal'))}${srv ? piePagina(srv.p) : ''}</aside></div>`;
+      ${dayEv.map(e => `<button class="row" data-act="cev" data-r="${e.ref[0]}" data-id="${esc(e.ref[1])}"><span class="cdot" style="background:${e.c || EV_C[e.t]}"></span><span class="r-m"><b class="${e.done ? 'strike' : ''}">${esc(e.l)}</b><small>${f.day ? '' : fmtD(e.f) + ' · '}${e.t}${e.s ? ' · ' + esc(e.s) : ''}</small></span></button>`).join('') || (srv && !srv.p.d ? '<p class="mut">Cargando…</p>' : empty('Sin eventos', 'cal'))}${srv && conPie(srv.p, s) ? piePagina(srv.p) : ''}</aside></div>`;
   }
 };
 Acts.cnav = d => { const f = F('cal', {}); let m = f.m + +d.d, y = f.y; if (m < 0) { m = 11; y--; } if (m > 11) { m = 0; y++; } f.m = m; f.y = y; f.day = ''; render(); };
