@@ -9,7 +9,7 @@ import { porPagina } from './05c-vistas-seguimiento.js';
 import { pasosCocinaHTML, semOf, semSet } from './05b-vistas-portafolio-fases.js';
 import { notifUserCard } from './06-administracion.js';
 import { cut, rondaIds } from './06b-administracion-herramientas.js';
-import { CIELO, CIELO_TABS, COLS_SIMPLE, MS_DEF, MS_SVG, NAV_GRP, NAV_SIMPLE, NIV, PERS_DEF, PERS_KEYS, PRES_MIO, STAR_DEF, STAR_SVG, ampliable, anillo, cambiosHTML, celebrar, cfgI, cfgMi, cfgOf, cfgSet, cfgUOf, chkInsignias, cieloColectivo, cieloOn, cieloPersona, cocFit, cocaPase, decEscalada, decMaxDias, estrellasOn, evm, fijo, hisHTML, hoyW, insignias, medalla, menuRolCard, modoUI, msN, msRow, msToastSeen, nowTs, focoVigente, proyActivos, proyFoco, semLbl, simplify, starsMini, starsOf, starsRow, verComoLista, asignar_PRES_MIO, asignar_celebrar, asignar_cocFit, asignar_insignias } from './07-gobierno.js';
+import { CIELO, CIELO_TABS, COLS_SIMPLE, MS_DEF, MS_SVG, NAV_GRP, NAV_SIMPLE, NIV, PERS_DEF, PERS_KEYS, PRES_MIO, STAR_DEF, STAR_SVG, ampliable, anillo, cambiosHTML, celebrar, cfgI, cfgMi, cfgOf, cfgSet, cfgUOf, chkInsignias, cieloColectivo, cieloOn, cieloPersona, cocFit, cocaPase, decEscalada, decMaxDias, estrellasOn, evm, fijo, hisHTML, hoyW, insignias, medalla, menuRolCard, modoUI, msN, msRow, msToastSeen, nowTs, focoVigente, proyActivos, proyFoco, semLbl, simplify, faltaCielo, starsMini, starsOf, starsRow, verComoLista, asignar_PRES_MIO, asignar_celebrar, asignar_cocFit, asignar_insignias } from './07-gobierno.js';
 
 /* C2.38 · Foco de Mi cocina: elegir qué proyectos propios se muestran. Se guarda en tu perfil (sem.foco), igual que el filtro de pasos. */
 function focoBtn(me) {
@@ -69,7 +69,7 @@ Views.cielo = {
       </section>
       <section class="card c5"><header><h2>Salón de chefs</h2><small>${C.llenas} de ${C.n} proyectos con los 5 tenedores</small></header>
         <div class="sky-col">${anillo(C.pct, meta)}<div class="sky-colt"><b>${C.pct >= meta ? '¡Meta lograda!' : 'Vamos por la meta'}</b><span class="mut">Tenedores encendidos del portafolio. Nadie sale en un ranking: la cocina es de todos.</span><span class="msum"><b>${C.prom.toFixed(1)}</b> de 5 tenedores en promedio · ${MS_SVG(true, 14)} <b>${C.msTot}</b> estrella${C.msTot === 1 ? '' : 's'} Michelin repartida${C.msTot === 1 ? '' : 's'}${C.ms3 ? ' · ' + C.ms3 + ' con las 3' : ''}</span><div class="sky-sp" title="Últimas 8 semanas (%)">${spark(C.serie, 150, 34)}</div></div></div>
-        ${adm && C.ayuda.length ? `<div class="note" style="margin-top:8px">${icon('users', 14)}<span><b>Proyectos que necesitan una mano:</b> ${C.ayuda.slice(0, 4).map(x => esc(cut(x.i.titulo, 22))).join(' · ')}${C.ayuda.length > 4 ? ' +' + (C.ayuda.length - 4) : ''}</span></div>` : ''}
+        ${adm && C.ayuda.length ? `<div class="note" style="margin-top:8px">${icon('users', 14)}<span><b>Proyectos que necesitan una mano:</b> ${C.ayuda.slice(0, 4).map(x => esc(cut(x.i.titulo, 22))).join(' · ')}${C.ayudaTotal > 4 ? ' +' + (C.ayudaTotal - 4) : ''}</span></div>` : ''}
         <h3 class="sky-lt">Mis insignias · ${bn} de ${B.length}</h3><div class="medals">${B.map(b => `<span title="${esc(b.n + ' · ' + (b.ok ? 'obtenida' : b.v + ' de ' + b.of))}" data-act="startip" data-t="${esc(b.n + ': ' + (b.ok ? 'obtenida' : b.v + ' de ' + b.of))}">${medalla(b, 34)}</span>`).join('')}</div>
       </section>
     </div>`;
@@ -522,5 +522,6 @@ Object.defineProperties(ENLACES, {
   soloLectura: { get: () => soloLectura, enumerable: true, configurable: true },
   starsMini: { get: () => starsMini, enumerable: true, configurable: true },
   starsOf: { get: () => starsOf, enumerable: true, configurable: true },
+  faltaCielo: { get: () => faltaCielo, enumerable: true, configurable: true },
   verComoHTML: { get: () => verComoHTML, enumerable: true, configurable: true },
 });

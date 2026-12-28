@@ -7633,6 +7633,21 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "p_cursor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 200
+                  },
+                  "p_limite": {
+                    "type": [
+                      "number",
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 30
                   }
                 }
               }

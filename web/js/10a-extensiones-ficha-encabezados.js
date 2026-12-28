@@ -6,7 +6,7 @@ import { pedirFicha, Acts, F, UI, Views, banner, btn, closePops, confirmBox, fas
 import { faseTag, pasosDe, planFichaHTML } from './05b-vistas-portafolio-fases.js';
 import { ADM_TABS } from './06-administracion.js';
 import { cut } from './06b-administracion-herramientas.js';
-import { NIV, actSemana, cieloOn, cieloPersona, cocFit, hoyW, insignias, modoUI, proyActivos, proyFoco, starsOf, starsRow } from './07-gobierno.js';
+import { NIV, actSemana, cieloOn, cieloPersona, cocFit, hoyW, insignias, modoUI, cocinaPendiente, proyActivos, proyFoco, starsOf, starsRow } from './07-gobierno.js';
 import { NO_PERM, areaVisible, areasDe, esAdministra, puedeEditarIni, puedeGobernar, puedeVerAnalisis, rolActual, soloLectura } from './07b-gobierno-analisis-capacidad.js';
 import { presLayout } from './09-presentaciones.js';
 import { hrBarraFicha } from './09c-hoja-de-ruta.js';
@@ -460,7 +460,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     return out + misionesMes(miUsuario());
   };
   const cielo2 = Views.cielo.render;   // mientras no llegan los tenedores, se muestra «cargando» y no una cocina vacía
-  Views.cielo.render = function () { return CALC.pend ? V.skeleton() : cielo2.apply(this, arguments); };
+  Views.cielo.render = function () { return CALC.pend || cocinaPendiente() ? V.skeleton() : cielo2.apply(this, arguments); };
   /* las demás pantallas dependen de los cálculos: hasta que lleguen, «cargando» */
   Object.keys(Views).filter(k => k !== 'dashboard').forEach(k => { const r = Views[k].render; Views[k].render = function () { return CALC.pendCalc ? V.skeleton() : r.apply(this, arguments); }; });
   const fitMain1 = fitMain;

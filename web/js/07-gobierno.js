@@ -1,4 +1,6 @@
-import { $, CALC, ACUERDOS, enCocina, FASES_ACT, IC, MES3, St, _nrm, addD, by, byId, esProp, esSB, esc, fmtD, fmtDL, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, nameOf, pD, pad, pct, riesgoAbierto, scope } from './01-nucleo.js';
+import { ENLACES } from './00-registro.js';
+import { $, CALC, ACUERDOS, enCocina, FASES_ACT, IC, MES3, PERM, St, _nrm, addD, by, byId, esProp, esSB, esc, fmtD, fmtDL, hitosDe, hoy, icon, inArea, isDone, isLive, miUsuario, nameOf, pD, pad, pct, respSel, riesgoAbierto, scope } from './01-nucleo.js';
+import { DataService } from './02-datos.js';
 import { Acts, F, Modal, UI, btn, closePops, confirmBox, copyText, download, render, toast } from './03-interfaz.js';
 import { cmdServidor } from './04-flujos.js';
 import { semOf } from './05b-vistas-portafolio-fases.js';
@@ -26,9 +28,17 @@ export const STAR_SVG = (s, sz = 16) => s === 'na'
 /* --- «Mi cocina»: los tenedores, la racha, el nivel y las insignias los calcula el servidor (apih_cielo); aquí solo se leen y se suman --- */
 export const CIELO = () => CALC.cielo || { W: '', proy: {}, hist: {}, personas: {}, impecables: {}, yo: null };
 export const hoyW = () => CIELO().W || wkIni(hoy());
+/* Con lectura por página y sin las listas, apih_cielo trae los proyectos propios y los que la pantalla dibuja: aquí se anota cada uno que se usa */
+export function faltaCielo(i) {
+  const P = CIELO().parcial;
+  if (!P || !i || i.lider === miUsuario()) return false;
+  DataService.usaCielo(i.id);
+  return !P.ids[i.id];
+}
 export const actSemana = i => { const p = CIELO().proy[i && i.id]; return p ? p.act || null : null; };   // 'real' | 'nc' | null
 export function vencidosA(arr, f, E, doneF) { return arr.filter(x => x[f] && x[f] < E && !doneF(x, E)); }
 export function starsOf(i) {
+  faltaCielo(i);
   const p = CIELO().proy[i && i.id], r = STAR_DEF.map(d => ({ ...d, s: p ? p.st[d.k] || 'na' : 'na', ...(d.k === 'dia' && p && p.tope ? { tip: 'Llevas 3 semanas actualizando sin avance real: sube el % de avance o cierra un hito y se enciende.' } : {}) }));
   r.lleno = !!(p && p.lleno); return r;
 }
@@ -45,19 +55,36 @@ export function cieloPersona(me) {
   const W0 = hoyW(), mine = proyFoco(me), cur = mine.map(i => ({ i, st: starsOf(i, W0) })), p = CIELO().personas[me] || { racha: 0, total: 0, nivel: 'Pinche', sig: 1 };
   return { cur, racha: p.racha, total: p.total, nivel: p.nivel, sig: p.sig, color: NIV_COLOR[p.nivel], on: cur.reduce((s, x) => s + x.st.filter(y => y.s === 'on').length, 0), off: cur.reduce((s, x) => s + x.st.filter(y => y.s === 'off').length, 0) };
 }
+/* «Salón de chefs» sin las listas: la cartera la suma el servidor desde su resumen de tenedores. Con persona filtrada son pocas
+   iniciativas y se piden una a una, como las demás. */
+/* quien no ve todo y no tiene ningún área del catálogo ve aquí menos que en el servidor: se piden una a una (son pocas) */
+const sumaElServidor = () => { const c = PERM.ctx || {}; return !respSel() && !ENLACES.PRES_MIO && !!(c.veTodo || c.restringido || (c.areasVisibles || []).some(x => x !== 'Transversal')); };
+const salonServidor = () => !!CIELO().parcial && sumaElServidor() ? (0, ENLACES.pagina)('cielo:salon', 'apih_tenedores_cartera', { area: St.cfg.areaGlobal }) : null;
+export function cocinaPendiente() {
+  if (!CIELO().parcial) return false;
+  const p = salonServidor();
+  if (p) return !p.d && !p.error;
+  return !sumaElServidor() && St.ini.filter(i => !esProp(i) && inArea(i)).map(faltaCielo).includes(true);
+}
 export function cieloColectivo() {
+  const prjs = scope(), ms = { msTot: prjs.reduce((a, i) => a + msN(i), 0), ms3: prjs.filter(i => msN(i) === 3).length }, p = salonServidor();
+  if (p) {
+    const d = p.d || { n: 0, on: 0, off: 0, llenas: 0, serie: Array(8).fill(0), ayuda: { ids: [], total: 0 } };
+    return { ...ms, n: d.n, prom: d.n ? d.on / d.n : 0, llenas: d.llenas, pct: d.on + d.off ? Math.round(d.on / (d.on + d.off) * 100) : 0, serie: d.serie,
+      ayuda: d.ayuda.ids.map(id => ({ i: byId(id) || { id, titulo: id } })), ayudaTotal: d.ayuda.total };
+  }
   const W0 = hoyW(), ps = proyActivos(null).filter(i => inArea(i)), cur = ps.map(i => ({ i, st: starsOf(i, W0) }));
   const on = cur.reduce((s, x) => s + x.st.filter(y => y.s === 'on').length, 0), off = cur.reduce((s, x) => s + x.st.filter(y => y.s === 'off').length, 0);
   const serie = []; for (let k = 0; k < 8; k++) { let a = 0, b = 0; ps.forEach(i => { const h = (CIELO().hist[i.id] || [])[k]; if (h) { a += h[0]; b += h[1]; } }); serie.push(a + b ? Math.round(a / (a + b) * 100) : 0); }
-  const prjs = scope();
-  return { n: ps.length, prom: ps.length ? on / ps.length : 0, msTot: prjs.reduce((a, i) => a + msN(i), 0), ms3: prjs.filter(i => msN(i) === 3).length, llenas: cur.filter(x => cieloLleno(x.st)).length, pct: on + off ? Math.round(on / (on + off) * 100) : 0, serie, ayuda: cur.filter(x => x.st.some(y => y.s === 'off')).sort(by(x => -x.st.filter(y => y.s === 'off').length)) };
+  const ayuda = cur.filter(x => x.st.some(y => y.s === 'off')).sort(by(x => -x.st.filter(y => y.s === 'off').length));
+  return { ...ms, n: ps.length, prom: ps.length ? on / ps.length : 0, llenas: cur.filter(x => cieloLleno(x.st)).length, pct: on + off ? Math.round(on / (on + off) * 100) : 0, serie, ayuda, ayudaTotal: ayuda.length };
 }
 const starTxt = x => x.l + ': ' + (x.s === 'on' ? 'lograda' : x.s === 'off' ? 'pendiente. ' + x.tip : 'no aplica esta semana');
 export const starsRow = (st, sz = 16) => `<span class="skyrow">${st.map(x => `<span class="stw" data-act="startip" data-t="${esc(starTxt(x))}" title="${esc(starTxt(x))}">${STAR_SVG(x.s, sz)}</span>`).join('')}</span>`;
 export function starsMini(i) {
   if (!cieloOn() || esProp(i)) return '';
   const act = enCocina(i), n = msN(i);
-  if (!act && !n) return '';
+  if ((!act && !n) || (act && faltaCielo(i))) return '';
   return `<span class="pill soft" style="gap:6px" title="Tenedores de la semana y estrellas Michelin">${act ? starsRow(starsOf(i, hoyW()), 13) : ''}${n ? msRow(i, 13) : ''}</span>`;
 }
 export function semLbl(W) { const E = addD(W, 6), p = pD(W), q = pD(E); return `${p.getDate()} ${MES3[p.getMonth()]} – ${q.getDate()} ${MES3[q.getMonth()]}`; }
@@ -68,7 +95,7 @@ export function anillo(pct, meta, sz = 120) {
 }
 /* ---------- Insignias (se calculan con datos existentes; no se guardan) ---------- */
 const hashN = t => { let h = 2166136261; for (const c of String(t)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
-const impecable = i => !!(i && CIELO().impecables[i.id]);   // lo decide el servidor
+const impecable = i => !!(i && !faltaCielo(i) && CIELO().impecables[i.id]);   // lo decide el servidor
 const INS_DEF = [
   ['p1', 'Mesa perfecta', 'Completa los 5 tenedores de todos tus proyectos en una semana.', 'fork', '#0B5394'],
   ['r4', 'Racha de 4', 'Cuatro semanas seguidas con los 5 tenedores.', 'spark', '#7A5AF8'],
