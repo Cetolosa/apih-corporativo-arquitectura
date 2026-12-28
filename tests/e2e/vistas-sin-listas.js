@@ -11,15 +11,15 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.evaluate(async () => { const ini = St.ini.find(i => i.titulo === 'Propuesta de Quena').id; await DataService.svc.rpc('apih_guardar_decision', { p_datos: { ini, titulo: 'Decisión de Quena', tipo: DEC_TIPOS[0], solicita: 'Quena Persona', limite: addD(hoy(), 9) } }); });
   if (!suyo) errs.push('sin propuesta de prueba');
   const reposo = async () => { await p.waitForTimeout(900); await p.evaluate(async () => { await DataService.resto; }); await p.waitForFunction(() => !/Cargando|Calculando/.test(document.getElementById('main').innerText), null, { timeout: 15000 }).catch(() => { }); await p.waitForTimeout(400); };
-  for (const persona of [false, true]) for (const v of ['propuestas', 'proposito', 'miconfig', 'personas', 'presentaciones', 'comite', 'decisiones']) {
+  for (const persona of [false, true]) for (const v of ['propuestas', 'proposito', 'miconfig', 'personas', 'presentaciones', 'comite', 'decisiones', 'admin:param', 'admin:not', 'admin:cat', 'admin:met', 'admin:usr', 'admin:sp']) {
     const t = [];
     for (const completo of [false, true]) {
       await p.goto(URL); await p.waitForFunction(() => window.DataService && DataService.svc && DataService.svc.paginas, null, { timeout: 30000 }); await p.waitForTimeout(500);
       if (completo) await p.evaluate(() => DataService.pedirListas());
       await p.evaluate(() => go('dashboard')); await p.waitForSelector('[data-chg="respG"]', { state: 'attached' });
       await p.evaluate(n => { const s = document.querySelector('[data-chg="respG"]'); s.value = n ? 'Quena Persona' : ''; s.dispatchEvent(new Event('change', { bubbles: true })); }, persona);
-      await reposo(); await p.evaluate(v => go(v), v); await reposo();
-      t.push(await p.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' ')));
+      await reposo(); await p.evaluate(v => { const [vista, tab] = v.split(':'); go(vista); if (tab) Acts.atab({ k: tab }); }, v); await reposo();
+      t.push(await p.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' ').replace(/Último sync: [\d:]+/, '')));
       if (!completo && !await p.evaluate(() => DataService.sinListas)) errs.push(v + ' cargó las listas' + (persona ? ' (persona)' : ''));
     }
     const [l, c] = t; let j = 0; while (l[j] === c[j] && j < l.length) j++;
