@@ -445,12 +445,27 @@ export function pedirFicha(id) {
   if (!id || !svc || !svc.paginas || byId(id)) return false;
   return traer('ficha:' + id, () => svc.ficha(id), filas => { filas.forEach(x => sumar(x.coll, x.objeto, x.puedeEditar)); St.bitacora.sort((a, b) => (a.ts < b.ts ? 1 : -1)); });
 }
+/* Con lectura por página las señales se piden por iniciativa: la del panel que se abre (las ya abiertas vuelven con cada relectura) */
+const senalesEnCamino = new Set();
+function faltaSenales(id) {
+  const svc = DataService.svc;
+  if (!svc || !svc.paginas) return false;
+  (DataService.senalesDe || (DataService.senalesDe = new Set())).add(id);
+  if ((CALC.senales || {})[id]) return false;
+  if (!senalesEnCamino.has(id)) {
+    senalesEnCamino.add(id);
+    svc.rpc('apih_trabajo', { p_filtros: { senales: [id] } }).catch(e => { console.error(e); return null; })
+      .then(r => { senalesEnCamino.delete(id); CALC.senales = Object.assign({}, CALC.senales, { [id]: (r && r.senales[id]) || [] }); render(); });
+  }
+  return true;
+}
 function renderPanel() {
   const p = $('#panel'); if (!p) return; const s = UI.sel; let h = '';
-  const espera = '<p class="mut" role="status">Cargando…</p>', de = DataService.sinListas && s && s.t === 'ini' && byId(s.id) ? s.id : '';
+  const espera = '<p class="mut" role="status">Cargando…</p>', ini = s && s.t === 'ini' && byId(s.id) ? s.id : '', de = DataService.sinListas ? ini : '';
   if (s && pedirDePersona(respSel())) { p.innerHTML = espera; return; }   // con persona filtrada se necesita saber en qué iniciativas participa
-  if (de && faltaFicha(de)) { if (p.dataset.ficha !== de) p.innerHTML = espera; return; }
-  p.dataset.ficha = de;
+  const sinFicha = de && faltaFicha(de), sinSenales = ini && faltaSenales(ini);   // se piden a la vez
+  if (sinFicha || sinSenales) { if (p.dataset.ini !== ini) p.innerHTML = espera; return; }
+  p.dataset.ini = ini;
   try {
     if (s && s.t === 'ini' && byId(s.id)) h = panelIni(byId(s.id));
     else if (s && s.t === 'risk' && St.riesgos.find(r => r.id === s.id)) h = panelRisk(St.riesgos.find(r => r.id === s.id));

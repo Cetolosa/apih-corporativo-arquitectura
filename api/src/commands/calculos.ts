@@ -59,17 +59,17 @@ export function puntaje(j: Obj, roi: number | null, nLider: number, cap: number)
 }
 
 /** apih_calculos_base */
-export async function calculosBase(ctx: Ctx): Promise<Obj> {
+export async function calculosBase(ctx: Ctx, leer: typeof vis = vis): Promise<Obj> {
   const hoy = await ctx.hoy();
   const fases = (await ctx.fases(false)).filter(f => f !== 'Cierre');
   const hit: Obj = {}, hitos: Record<string, Obj[]> = {}, ini: Obj = {}, rsk: Obj = {};
-  const rH = await vis(ctx, 'APIH_Hitos');
+  const rH = await leer(ctx, 'APIH_Hitos');
   for (const r of rH) {
     hit[r.id] = estadoHito(r.j, hoy);
     (hitos[T(r.j, 'ini') ?? ''] ??= []).push(r.j);
   }
-  const rR = await vis(ctx, 'APIH_Riesgos');
-  for (const i of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) {
+  const rR = await leer(ctx, 'APIH_Riesgos');
+  for (const i of await leer(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) {
     const j = i.j, esProp = T(j, 'tipo') === 'Propuesta' || i.lista === 'APIH_Propuestas';
     const estado = T(j, 'estado');
     const hecho = en(estado, esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado']);

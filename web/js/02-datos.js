@@ -445,7 +445,7 @@ export const DataService = {
     this.resto = this.programar(this.tardios(), turno, true, 0);
     return true;
   },
-  tardios() { const v = this.svc; return () => Promise.all([v.rpc('apih_cielo', {}).catch(() => undefined), v.rpc('apih_trabajo', {}).catch(() => undefined)]); },   // undefined = falló
+  tardios() { const v = this.svc; return () => Promise.all([v.rpc('apih_cielo', {}).catch(() => undefined), v.rpc('apih_trabajo', v.paginas ? { p_filtros: { senales: [...(this.senalesDe || [])].slice(-200) } } : {}).catch(() => undefined)]); },   // undefined = falló
   async aplicar(S, silent, force, t0, gen0) {
     const snap = this.snapshot(S);
     /* si el usuario editó mientras se leía, no se pisa su trabajo con la lectura (salvo force) */

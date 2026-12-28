@@ -48,6 +48,9 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
     if (!con.includes(ids[1])) difieren.push(c[0] + ' no muestra la iniciativa');
   }
   r.iguales = !difieren.length;
+  // las señales del panel llegan del servidor (solo las de su iniciativa) y se muestran
+  await cargar(); const panel = await ver(['resumen']);
+  r.senales = /Atención|En orden/i.test(panel) && await p.evaluate(id => (CALC.senales[id] || []).length > 0 && Object.keys(CALC.senales).length === 1, ids[1]);
   // releer no deja el panel en blanco ni trae las listas
   await cargar(); await ver(['hitos']); pedidas.length = 0;
   await p.evaluate(async () => { await DataService.refresh(false, true); await DataService.resto; }); await p.waitForTimeout(800); await listo();

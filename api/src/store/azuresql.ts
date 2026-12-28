@@ -468,6 +468,16 @@ export class AzureSqlBackend implements Backend {
     return r.recordset.map((x: any) => String(x.n));
   }
   /** Inicio desde el resumen por iniciativa y las tablas indexadas: un solo viaje, con las mismas reglas que el cálculo de referencia (sin filtro por persona) */
+  async candidatosTrabajo(persona: string): Promise<{ inis: string[]; riesgos: string[]; decisiones: string[]; compromisos: string[] } | null> {
+    if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
+    const rs = (await (await this.req()).input('p', sql.NVarChar(200), persona).query(`
+      SELECT id FROM apih.iniciativa_resumen WHERE lider = @p;
+      SELECT id FROM apih.riesgos WHERE dueno = @p;
+      SELECT reg AS id FROM apih.tramites WHERE clase = N'dec' AND persona = @p;
+      SELECT reg AS id FROM apih.tramites WHERE clase = N'acu' AND persona = @p AND origen = N'APIH_Compromisos';`)).recordsets as unknown as { id: string }[][];
+    const [inis, riesgos, decisiones, compromisos] = rs.map(r => r.map(x => x.id));
+    return { inis, riesgos, decisiones, compromisos };
+  }
   async inicio(c: ConsultaInicio): Promise<Record<string, unknown> | null> {
     if ((await (await this.req()).query('SELECT TOP (1) id FROM apih.resumen_pendiente')).recordset.length) return null;
     const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
