@@ -141,6 +141,10 @@ function cifras(nombre) {
   if (!marco) DataService.usoServidor = true;
   const filtros = nombre === 'responsables' ? {} : { area: St.cfg.areaGlobal, persona: respSel() || '' }, mismo = JSON.stringify(filtros);
   if (nombre === 'capacidad') filtros.abierta = F('cap', {}).open || '';   // los proyectos de la persona desplegada
+  if (nombre === 'contadores' && filtros.persona && DataService.sinListas) {   // con persona: se envían sus iniciativas y el servidor cuenta en sus índices
+    if (ENLACES.pedirDePersona(filtros.persona)) return (CIFRAS[nombre] || {}).mismo === mismo ? CIFRAS[nombre] : { d: null, error: '' };
+    Object.assign(filtros, deLaPersona() || {});
+  }
   if (nombre === 'analisis') { const a = F('analisis', { sev: 0, gr: '' }); filtros.sev = a.sev; filtros.grupo = a.gr; }
   const clave = JSON.stringify(filtros), v = version(); let p = CIFRAS[nombre];
   if (!p || p.clave !== clave || p.v !== v) {

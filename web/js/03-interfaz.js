@@ -326,6 +326,7 @@ function faltaDePersona() {
   if (!SOLO_INI.includes(UI.view) && !['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'ficha'].includes(UI.view)) return false;
   return pedirDePersona(n);
 }
+ENLACES.pedirDePersona = pedirDePersona;
 function pedirDePersona(n) {
   if (!n || !DataService.sinListas || (St.dePersona || {})[n]) return false;
   traer('de:' + n, () => DataService.svc.iniciativasDe(n).catch(e => { console.error(e); cargarListas(); return null; }),

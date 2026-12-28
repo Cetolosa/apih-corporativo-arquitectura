@@ -16,7 +16,7 @@ import { pantallaAnalisis, hallazgosDeRiesgos, hallazgosDeHitosYDecisiones, hall
 import { pantallaHojaRuta } from '../src/commands/hojaruta.js';
 import { resumenEjecutivo } from '../src/commands/resumenEjecutivo.js';
 import { inicio } from '../src/commands/inicio.js';
-import { contadores, responsables, iniciativasDe } from '../src/commands/contadores.js';
+import { contadores, filtroGlobal, responsables, iniciativasDe } from '../src/commands/contadores.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
@@ -460,6 +460,11 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
         const [a, ref] = [await como(email, c => contadores(c, { p_filtros: f })), await como(email, c => contadores(c, { p_filtros: f }, true))];
         expect(a, `contadores ${etapa} ${email} ${JSON.stringify(f)}`).toEqual(ref);
         if (email === ADM && !(f as any).area) for (const k of ['propuestas', 'riesgos', 'hitos', 'cambios', 'decisiones']) expect(Number((ref as any)[k]), k).toBeGreaterThan(0);
+      }
+      // con persona: la base cuenta acotada a las iniciativas enviadas y da lo mismo que el cálculo sobre las listas
+      for (const email of [ADM, ED, RES, TODO]) for (const persona of ((await como(email, c => responsables(c))) as string[]).slice(0, 4)) {
+        const inis = await como(email, async c => { const g = await filtroGlobal(c, '', persona); return [...g.inis.keys()].filter(g.enFiltro).sort(); });
+        for (const f of [{ persona }, { persona, area: 'V10A' }]) expect(await como(email, c => contadores(c, { p_filtros: { ...f, inis } })), `contadores ${etapa} ${email} ${JSON.stringify(f)}`).toEqual(await como(email, c => contadores(c, { p_filtros: f }, true)));
       }
     };
     await contar('base');

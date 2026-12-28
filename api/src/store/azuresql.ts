@@ -400,20 +400,23 @@ export class AzureSqlBackend implements Backend {
     return { filas: filas.map((x: any) => ({ id: x.id, titulo: x.titulo, prop: !!x.prop })), total: Number(total) };
   }
 
-  /** contadores del menú desde las tablas indexadas; las mismas reglas que el cálculo de referencia (sin filtro por persona) */
+  /** contadores del menú desde las tablas indexadas; las mismas reglas que el cálculo de referencia */
   async contadores(c: ConsultaContadores): Promise<Contadores> {
     const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
     const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
       : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     const permiso = c.alcance.todo ? '1 = 1' : porFicha ? `h.ficha IN (SELECT N'' COLLATE Latin1_General_BIN2 UNION SELECT value ${bin} FROM OPENJSON(@proy))`
       : `(h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
-    const enArea = c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)' : '1 = 1';
+    // filtros globales de la pantalla: área y persona (sus iniciativas)
+    const enArea = [c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)' : '1 = 1',
+      ...(c.inis ? [`i.id IN (SELECT value ${bin} FROM OPENJSON(@inis))`] : [])].join(' AND ');
     // la iniciativa del registro, solo si la persona la ve: si no la ve, el registro cuenta como sin iniciativa
     const suIni = `LEFT JOIN apih.iniciativas i ON i.id = h.ini AND ${veIni}`;
     const noSB = "(i.id IS NULL OR i.estado <> N'Stand By')";
     const abierta = "i.estado NOT IN (N'Stand By', CASE WHEN i.es_prop = 1 THEN N'Aprobada' ELSE N'Finalizado' END, CASE WHEN i.es_prop = 1 THEN N'Rechazada' ELSE N'Cancelado' END, CASE WHEN i.es_prop = 1 THEN N'Retirada' ELSE N'Cancelado' END)";
     const r = (await (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('yo', sql.NVarChar(200), c.yo).input('hoy', sql.NVarChar(40), c.hoy).input('umbral', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
+      .input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? []))
       .query(`SELECT
         (SELECT COUNT_BIG(*) FROM apih.iniciativas i WHERE i.es_prop = 1 AND ${abierta} AND ${veIni} AND ${enArea}) AS propuestas,
         (SELECT COUNT_BIG(*) FROM apih.riesgos h ${suIni}
