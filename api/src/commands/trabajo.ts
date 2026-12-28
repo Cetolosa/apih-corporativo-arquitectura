@@ -22,15 +22,21 @@ export async function trabajo(ctx: Ctx): Promise<Obj> {
   const nombre = (id: string | null) => (id && ini[id] ? T(ini[id], 'titulo') ?? '—' : '—');
   const hitos = (await vis(ctx, 'APIH_Hitos')).map(r => r.j), riesgos = await vis(ctx, 'APIH_Riesgos');
 
-  /* ---- señales por iniciativa ---- */
+  /* ---- señales por iniciativa: hitos y riesgos se agrupan una vez, no se recorren por cada una ---- */
+  const porIni = <V>(filas: V[], iniDe: (v: V) => string | null) => {
+    const m = new Map<string | null, V[]>();
+    for (const v of filas) { const k = iniDe(v), g = m.get(k); if (g) g.push(v); else m.set(k, [v]); }
+    return m;
+  };
+  const hitosDe = porIni(hitos, h => T(h, 'ini')), riesgosDe = porIni(riesgos, r => T(r.j, 'ini'));
   const senales: Record<string, Obj[]> = {};
   for (const [id, j] of Object.entries(ini)) {
     const out: Obj[] = [], ci = calc.ini?.[id] ?? {};
     const dv = Number(ci.desv ?? 0);
     if (dv > 0) out.push({ bad: true, t: 'Atrasado ' + dv + ' d.', d: 'Termina el ' + fmtD(ci.forecast) + '; el plan decía ' + fmtD(T(j, 'finPlan')) + '.' });
-    const ven = hitos.filter(h => T(h, 'ini') === id && h.completado !== true && T(h, 'fecha') && T(h, 'fecha')! < hoy).sort((a, b) => (T(a, 'fecha')! < T(b, 'fecha')! ? -1 : 1));
+    const ven = (hitosDe.get(id) ?? []).filter(h => h.completado !== true && T(h, 'fecha') && T(h, 'fecha')! < hoy).sort((a, b) => (T(a, 'fecha')! < T(b, 'fecha')! ? -1 : 1));
     if (ven.length) out.push({ bad: true, t: ven.length + (ven.length === 1 ? ' hito vencido:' : ' hitos vencidos:'), d: ven.slice(0, 2).map(h => T(h, 'nombre') + ' (' + (dia(hoy) - dia(T(h, 'fecha')!)) + ' d)').join(', ') + (ven.length > 2 ? ' y ' + (ven.length - 2) + ' más.' : '.') });
-    const rk = riesgos.filter(r => T(r.j, 'ini') === id && calc.riesgos?.[r.id]?.critico === true && (T(r.j, 'mit') ?? '').trim() === '');
+    const rk = (riesgosDe.get(id) ?? []).filter(r => calc.riesgos?.[r.id]?.critico === true && (T(r.j, 'mit') ?? '').trim() === '');
     if (rk.length) out.push({ bad: true, t: rk.length + (rk.length === 1 ? ' riesgo crítico sin mitigación:' : ' riesgos críticos sin mitigación:'), d: String(T(rk[0].j, 'desc') || rk[0].id).slice(0, 60) + (rk.length > 1 ? ' y ' + (rk.length - 1) + ' más.' : '.') });
     const pres = num(j, 'presupuesto'), g = j.gastado, gas = g === null || g === undefined || g === '' ? null : Number(g);
     if (pres > 0 && gas !== null && isFinite(gas)) {
