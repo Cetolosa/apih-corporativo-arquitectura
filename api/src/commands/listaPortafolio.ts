@@ -1,13 +1,13 @@
 /* Contrato de la tabla de Iniciativas por página (docs/contrato-lectura.md). Cálculo de REFERENCIA: recorre toda la cartera.
  * Sirve para fijar la respuesta y comparar contra él la lectura con resumen guardado; no escala por sí solo. */
-import { ApihError, T, num, isArr, isObj, type Obj } from '../lib/j.js';
+import { T, num, isArr, isObj, type Obj } from '../lib/j.js';
 import { vis } from '../domain/lectura.js';
 import { palabras, terminos } from '../domain/palabras.js';
 import { calculosBase } from './calculos.js';
 import { LIMITE_DEF, LIMITE_MAX } from './listas.js';
 import { CATALOGO, MONEDAS, esPropuesta, estaHecha } from '../domain/resumen.js';
 import { sinMontos } from '../domain/registros.js';
-import { alcance } from './listas.js';
+import { alcance, inisDe, esDe } from './listas.js';
 import type { GrupoTablero, PaginaPortafolio, Tolerancia } from '../store/types.js';
 import type { Ctx } from '../domain/ctx.js';
 import { cmdLectura } from './tipos.js';
@@ -28,15 +28,6 @@ const comparar = (a: [Valor, string], b: [Valor, string], dir: number): number =
 const lee = (cursor: string): [Valor, string] | null => {
   try { const c = JSON.parse(cursor); return isArr(c) && c.length === 2 ? [c[0] as Valor, String(c[1])] : null; } catch { return null; }
 };
-
-/** Filtro por persona: la pantalla envía las iniciativas en que participa (ella las tiene a la vista) y aquí solo se acota la consulta. */
-const INIS_MAX = 5000;
-function inisDe(f: Obj): string[] | null {
-  if (!isArr(f.inis)) return null;
-  if (f.inis.length > INIS_MAX || !f.inis.every(x => typeof x === 'string' && x.length <= 100)) throw new ApihError('filtro de iniciativas no válido', '22023');
-  return f.inis as string[];
-}
-const esDe = (inis: string[] | null): ((id: string) => boolean) => { if (!inis) return () => true; const set = new Set(inis); return id => set.has(id); };
 
 /** Toda la cartera visible con sus cifras (cálculo de referencia) */
 async function filasCartera(ctx: Ctx): Promise<Fila[]> {

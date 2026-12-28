@@ -916,6 +916,7 @@ export class AzureSqlBackend implements Backend {
     if (c.area) filtros.push(`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`);
     if (c.ini) filtros.push(c.ini === '__gen' ? "h.ini = N''" : 'h.ini = @ini');
     if (c.tema) filtros.push('h.tema = @tema');
+    if (c.inis) filtros.push(`(h.ini = N'' OR h.ini IN (SELECT value ${bin} FROM OPENJSON(@inis)))`);
     // cada palabra escrita debe iniciar alguna palabra de la entrada o del título de su iniciativa
     const busca = terminos(c.q), deTitulo: string[] = [];
     for (const [k, t] of busca.entries()) {
@@ -928,7 +929,7 @@ export class AzureSqlBackend implements Backend {
     const donde = (l: string[]) => (l.length ? 'WHERE ' + l.join(' AND ') : '');
     const pedir = async (): Promise<sql.Request> => busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%').input(`i${k}`, sql.NVarChar(sql.MAX), deTitulo[k]), await this.req())
       .input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('tipos', sql.NVarChar(sql.MAX), JSON.stringify(c.tipos))
-      .input('area', sql.NVarChar(200), c.area).input('ini', sql.NVarChar(100), c.ini).input('tema', sql.NVarChar(120), c.tema)
+      .input('area', sql.NVarChar(200), c.area).input('ini', sql.NVarChar(100), c.ini).input('tema', sql.NVarChar(120), c.tema).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? []))
       .input('cur', sql.NVarChar(150), c.cursor).input('n', sql.Int, c.limite + 1);
     const cols = 'h.id, h.ini, h.tipo, h.tema, h.autor, h.ts, h.texto, h.meta, h.en_pres AS inPres, h.clave';
     const pag = c.cursor ? [...filtros, 'h.clave < @cur'] : filtros;
@@ -938,7 +939,7 @@ export class AzureSqlBackend implements Backend {
       ? `SELECT TOP (@n) x.* FROM ${fichas} CROSS APPLY (SELECT TOP (@n) ${cols} FROM ${unaFicha} ${donde(['h.ficha = p.f', ...pag])} ORDER BY h.clave DESC) x ORDER BY x.clave DESC OPTION (RECOMPILE)`
       : `SELECT TOP (@n) ${cols} FROM apih.bitacora h ${donde(pag)} ORDER BY h.clave DESC OPTION (RECOMPILE)`)).recordset;
     // totales y temas desde los conteos mantenidos cuando los filtros lo permiten
-    const resumen = !porFicha && !c.ini && !busca.length;
+    const resumen = !porFicha && !c.ini && !c.inis && !busca.length;
     const deResumen = [...alcance, tipos, ...(c.tema ? ['h.tema = @tema'] : []), ...(c.area ? [`(h.libre = 1 OR ${enAlcance(`s.value ${bin} = @area`)})`] : [])];
     const total = (await (await pedir()).query(resumen
       ? `SELECT ISNULL(SUM(h.n), 0) AS n FROM apih.v_bitacora_resumen h WITH (NOEXPAND) ${donde(deResumen)} OPTION (RECOMPILE)`

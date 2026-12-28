@@ -137,6 +137,7 @@ export interface PaginaRiesgos {
 }
 
 export interface ConsultaBitacora {
+  inis: string[] | null;
   alcance: ConsultaHitos['alcance']; veMontos: boolean; tipos: string[]; ini: string; tema: string; q: string; area: string; cursor: string; limite: number;
 }
 export interface PaginaBitacora {

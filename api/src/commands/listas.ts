@@ -1,6 +1,6 @@
 /* Lecturas por pantalla (docs/contrato-lectura.md): devuelven solo la página pedida y los totales, no la lista completa.
  * Azure SQL la resuelve con tablas indexadas (V010); el almacén en memoria calcula sobre las filas y sirve de referencia. */
-import { T, err, isObj, type Obj } from '../lib/j.js';
+import { ApihError, isArr, T, err, isObj, type Obj } from '../lib/j.js';
 import { add } from '../lib/fecha.js';
 import { Ctx, restringido, objOf, jd } from '../domain/ctx.js';
 import type { ConsultaHitos, ConsultaRiesgos, GrupoRiesgos, PaginaHitos, PaginaRiesgos } from '../store/types.js';
@@ -79,6 +79,15 @@ async function respuesta(ctx: Ctx, r: PaginaHitos, lim: number, hoy: string, q: 
 
 const totalBit = (n: number, q: string): Obj => (terminos(q).length && n > TOPE_BUSQUEDA ? { total: TOPE_BUSQUEDA, totalMinimo: true } : { total: n });
 
+/** Filtro por persona: la pantalla envía las iniciativas en que participa (ella las tiene a la vista) y aquí solo se acota la consulta. */
+const INIS_MAX = 5000;
+export function inisDe(f: Obj): string[] | null {
+  if (!isArr(f.inis)) return null;
+  if (f.inis.length > INIS_MAX || !f.inis.every(x => typeof x === 'string' && x.length <= 100)) throw new ApihError('filtro de iniciativas no válido', '22023');
+  return f.inis as string[];
+}
+export const esDe = (inis: string[] | null): ((id: string) => boolean) => { if (!inis) return () => true; const set = new Set(inis); return id => set.has(id); };
+
 /** Bitácora: de lo más nuevo a lo más antiguo, por página */
 export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
@@ -90,16 +99,16 @@ export async function listaBitacora(ctx: Ctx, a: Obj, referencia = false): Promi
   if ((await ctx.rol()) === null) return { filas: [], cursor: null, total: 0, temas: [] };
   const indexada = referencia ? undefined : ctx.uow.backend.bitacoraPagina?.bind(ctx.uow.backend);
   if (indexada) {
-    const ve = await ctx.veMontos(), r = await indexada({ ...(await alcance(ctx)), veMontos: ve, tipos, ini, tema, q, area, cursor, limite: lim });
+    const ve = await ctx.veMontos(), r = await indexada({ ...(await alcance(ctx)), veMontos: ve, tipos, ini, tema, q, area, inis: inisDe(f), cursor, limite: lim });
     const filas = r.filas.slice(0, lim);
     return { filas: filas.map(({ clave: _, texto, ini: i, ...x }) => ({ ...x, ini: i || null, texto: ve ? texto : textoSinMontos(texto) })), cursor: r.filas.length > lim ? filas[filas.length - 1].clave : null, ...totalBit(r.total, q), temas: r.temas };
   }
   const inis: Record<string, Obj> = {};
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis[r.id] = r.j;
-  const busca = terminos(q);
+  const busca = terminos(q), suya = esDe(inisDe(f));
   const universo = (await vis(ctx, 'APIH_Bitacora')).map(r => ({ id: r.id, b: r.j, ini: T(r.j, 'ini') ?? '', clave: `${T(r.j, 'ts') ?? ''}|${r.id}` }));
   const temas = [...new Set(universo.map(x => T(x.b, 'tema') ?? '').filter(Boolean))].sort();
-  const filtradas = universo.filter(x => tipos.includes(T(x.b, 'tipo') ?? '') &&
+  const filtradas = universo.filter(x => (!x.ini || suya(x.ini)) && tipos.includes(T(x.b, 'tipo') ?? '') &&
     (!area || !inis[x.ini] || (T(inis[x.ini], 'area') ?? '').split(',').map(v => v.trim()).includes(area)) &&
     (!ini || (ini === '__gen' ? !x.ini : x.ini === ini)) && (!tema || T(x.b, 'tema') === tema) &&
     (!busca.length || (hay => busca.every(t => hay.some(p => p.startsWith(t))))(palabras([T(x.b, 'texto'), T(x.b, 'autor'), T(x.b, 'tema'), inis[x.ini] ? T(inis[x.ini], 'titulo') : ''].join(' ')))))

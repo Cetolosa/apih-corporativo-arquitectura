@@ -507,11 +507,12 @@ Acts.dest = d => { F('dec', {}).estado = d.e; render(); };
 Views.bitacora = {
   render() {
     const f = F('bit', { q: '', tipos: BIT_TIPOS.filter(t => t !== 'Edición'), ini: '', tema: '', n: 60 });
-    const pag = porPagina() && !respSel() ? pagina('bitacora', 'apih_lista_bitacora', { area: St.cfg.areaGlobal, tipos: f.tipos, ini: f.ini, tema: f.tema, q: f.q }) : null;   // el servidor aún no filtra la bitácora por persona
+    const s = porPagina() && deLaPersona();
+    const pag = s ? pagina('bitacora', 'apih_lista_bitacora', { area: St.cfg.areaGlobal, tipos: f.tipos, ini: f.ini, tema: f.tema, q: f.q, ...s }) : null;
     let rows, temas, shown, total, pie = '';
     if (pag) {
       const d = pag.d || { filas: [], temas: [], total: 0 };
-      rows = shown = d.filas; temas = d.temas; total = d.total; pie = piePagina(pag);
+      rows = shown = d.filas; temas = d.temas; total = d.total; pie = conPie(pag, s) ? piePagina(pag) : '';
     } else {
       rows = St.bitacora.filter(b => !b.ini || (byId(b.ini) ? inArea(byId(b.ini)) : true)).filter(b => f.tipos.includes(b.tipo));
       if (f.ini === '__gen') rows = rows.filter(b => !b.ini); else if (f.ini) rows = rows.filter(b => b.ini === f.ini); if (f.tema) rows = rows.filter(b => b.tema === f.tema); if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(b => (b.texto + b.autor + (b.tema || '') + nameOf(b.ini)).toLowerCase().includes(q)); }
