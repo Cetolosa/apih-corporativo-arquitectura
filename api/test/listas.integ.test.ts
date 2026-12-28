@@ -758,6 +758,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       for (const email of [ADM, ED]) await medir('inicio ' + email.split('@')[0], () => leer(email, c => inicio(c, { p_filtros: {} })));
       await medir('resumen', () => leer(ADM, c => resumenEjecutivo(c, { p_filtros: {} })));
       await medir('analisis', () => leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
+      // temporal (rama de medición): cada lectura sola, y el equipo que corre
+      console.log('meta equipo: ' + (await import('node:os')).cpus().length + ' x ' + (await import('node:os')).cpus()[0]!.model);
+      for (const [n, f] of [['proyectos', hallazgosDeProyectos], ['hitos', hallazgosDeHitosYDecisiones], ['riesgos', hallazgosDeRiesgos], ['roadmap', hallazgosDeRoadmap]] as const) await medir('parte_' + n, () => leer(ADM, c => f(c, '')));
       // en paralelo (sin transacción) y en fila (con ella) deben dar lo mismo
       expect(await leer(ADM, c => pantallaAnalisis(c, { p_filtros: {} }))).toEqual(await como(ADM, c => pantallaAnalisis(c, { p_filtros: {} })));
       console.log(`meta ${VOL_INI}: ${tiempos.join(' · ')}`);
