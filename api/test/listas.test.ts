@@ -132,3 +132,17 @@ describe('filtro por persona en las vistas de cartera (iniciativas que la pantal
     await expect(leer(listaTablero, Array.from({ length: 5001 }, (_, k) => 'P' + k))).rejects.toThrow('no válido');
   });
 });
+
+describe('bitácora con filtro por persona', () => {
+  const b = new Mundo();
+  beforeAll(async () => {
+    const e = (id: string, i: string | null) => ({ lista: 'APIH_Bitacora', id, j: { ini: i, tipo: 'Comentario', autor: 'Ada', ts: '2026-10-0' + id.slice(1) + 'T10:00', texto: 'nota ' + id } });
+    await b.sembrar([ini('PRJ-001', 'TI'), ini('PRJ-002', 'Operaciones'), e('b1', 'PRJ-001'), e('b2', 'PRJ-002'), e('b3', null)]);
+  });
+  it('deja las entradas de las iniciativas enviadas y las que no tienen iniciativa', async () => {
+    const leer = (inis?: string[]) => b.como(ADMIN, ctx => listaBitacora(ctx, { p_filtros: inis ? { inis } : {} })) as Promise<any>;
+    expect((await leer()).total).toBe(3);
+    expect((await leer(['PRJ-002'])).filas.map((x: any) => x.id)).toEqual(['b3', 'b2']);
+    expect((await leer([])).filas.map((x: any) => x.id)).toEqual(['b3']);
+  });
+});

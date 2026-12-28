@@ -18,12 +18,13 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
       await g('apih_guardar_riesgo', { p_datos: { ini, desc: 'Riesgo ' + ini, prob: 3, imp: 3, dueno: rd } });
       await g('apih_guardar_decision', { p_datos: { ini, titulo: 'Decision ' + ini, tipo: 'Acelerar', solicita: yo, limite: addD(hoy(), -1) } });
       await g('apih_guardar_compromiso', { p_datos: { ini, texto: 'Comp ' + ini, resp: hr, de: yo, limite: addD(hoy(), -1) } });
+      await g('apih_comentar', { p_ini: ini, p_texto: 'Nota ' + ini });
       await g('apih_solicitar_cambio', { p_ini: ini, p_tipo: 'Alcance', p_desc: 'Cambio ' + ini, p_motivo: 'prueba' });
     }
   });
   const reposo = async () => { await p.waitForTimeout(900); await p.evaluate(async () => { await DataService.resto; }); await p.waitForFunction(() => !/Cargando|Calculando/.test(document.getElementById('main').innerText), null, { timeout: 30000 }).catch(() => { }); await p.waitForTimeout(300); };
   const recargar = async () => { await p.reload(); await p.waitForFunction(() => window.DataService && DataService.svc && DataService.svc.paginas && document.querySelector('[data-chg="respG"]'), null, { timeout: 30000 }); await p.waitForTimeout(300); };
-  const vistas = ['dashboard', 'portfolio', 'roadmap', 'gantt', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+  const vistas = ['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
   const texto = () => p.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' '));
   const liviana = {}, r = {};
   // el filtro se elige en el selector «Responsable» (vive dentro de un desplegable: se dispara su cambio)

@@ -220,7 +220,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       do { const r: any = await como(email, c => listaBitacora(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor);
       return { filas: out, total: primera.total, temas: primera.temas };
     };
-    const casos: any[] = [{}, { tipos: ['Cambio'] }, { tipos }, { ini: 'V10-2' }, { ini: '__gen' }, { tema: 'Tema 1' }, { area: 'V10A' }, { q: 'nota 1' }, { q: '8000' }, { q: 'presupuesto' }, { q: 'título v10-5' }, { q: 'ota' }, { q: 'presu 8' }, { q: 'ada TÍTULO' }, { q: '...' }];
+    const casos: any[] = [{}, { inis: ['V10-2', 'V10-4'] }, { inis: [] }, { inis: ['V10-2'], q: 'nota 1' }, { inis: ['V10-4', 'V10-5'], area: 'V10A', tema: 'Tema 1' }, { tipos: ['Cambio'] }, { tipos }, { ini: 'V10-2' }, { ini: '__gen' }, { tema: 'Tema 1' }, { area: 'V10A' }, { q: 'nota 1' }, { q: '8000' }, { q: 'presupuesto' }, { q: 'título v10-5' }, { q: 'ota' }, { q: 'presu 8' }, { q: 'ada TÍTULO' }, { q: '...' }];
     let distintas = 0;
     for (const email of [ADM, ED, RES, TODO]) for (const f of casos) {
       const [sqlr, ref] = [await todo(email, f, false), await todo(email, f, true)];
