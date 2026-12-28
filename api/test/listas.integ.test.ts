@@ -20,6 +20,7 @@ import { contadores, filtroGlobal, responsables, iniciativasDe } from '../src/co
 import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
+import { trabajo } from '../src/commands/trabajo.js';
 
 const SERVER = process.env.SQL_TEST_SERVER;
 const VOL = Number(process.env.APIH_VOLUMEN ?? 100_000);
@@ -87,6 +88,22 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     }
     expect(conFilas).toBeGreaterThan(10);
   }, 120_000);
+
+  it('«Mi trabajo» leyendo solo lo de la persona da lo mismo que leyendo todo', async () => {
+    const yo = 'v10.ed';
+    await poner('APIH_Proyectos', 'V10-T1', { titulo: 'Trabajo propio', area: 'V10A', tipo: 'Proyecto', estado: 'En curso', fase: 'Ejecución', lider: yo, finPlan: dia(-5), presupuesto: 100, gastado: 90, actualizada: dia(-40) });
+    await poner('APIH_Proyectos', 'V10-T2', { titulo: 'Trabajo ajeno', area: 'V10B', tipo: 'Proyecto', estado: 'En curso', lider: 'Omar Op' });
+    await poner('APIH_Hitos', 'v10-t1', { ini: 'V10-T1', nombre: 'Vencido', fecha: dia(-3) });
+    await poner('APIH_Riesgos', 'v10-tr', { ini: 'V10-T2', desc: 'Mío en ajena', dueno: yo, prob: 5, imp: 5, estado: 'Abierto', fRev: dia(1) });
+    await poner('APIH_Decisiones', 'v10-td', { ini: 'V10-T2', titulo: 'Pido', solicita: yo, estado: 'Pendiente', limite: dia(2) });
+    await poner('APIH_Compromisos', 'v10-tc', { ini: 'V10-T2', texto: 'Compromiso', resp: yo, estado: 'Abierto', limite: dia(-1) });
+    await poner('APIH_Comites', 'v10-tk', { nombre: 'Comité', acciones: [{ id: 'a1', ini: 'V10-T1', texto: 'Acción', resp: yo, estado: 'Abierta', limite: dia(4) }] });
+    await cargarResumenes(b, 2);
+    expect(await como(ED, c => c.uow.backend.candidatosTrabajo!(yo)), 'no quedan pendientes: se usan los índices').not.toBeNull();
+    for (const email of [ADM, ED, RES, TODO]) for (const pedidas of [[], ['V10-T1'], ['V10-T2', 'V10-2', 'NO-EXISTE']])
+      expect(await como(email, c => trabajo(c, pedidas)), `${email} ${pedidas.join()}`).toEqual(await como(email, c => trabajo(c, pedidas, true)));
+    expect((await como(ED, c => trabajo(c, [])) as any).trabajo.length).toBeGreaterThan(2);
+  });
 
   it('portafolio: el resumen guardado da lo mismo que el cálculo completo, por perfil, filtro y orden, y sigue a los cambios', async () => {
     const extra: any[] = [

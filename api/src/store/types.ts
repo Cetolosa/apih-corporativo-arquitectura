@@ -171,6 +171,8 @@ export interface Backend {
   /** iniciativas sin resumen al día (marca todas si cambiaron las fases de la metodología) */
   resumenPendiente?(n: number, fases: string): Promise<string[]>;
   /** null = quedan resúmenes pendientes: usar el cálculo completo */
+  /** códigos de las filas que «Mi trabajo» de `persona` puede mostrar (basta con no omitir ninguno); null si no puede asegurarlo */
+  candidatosTrabajo?(persona: string): Promise<{ inis: string[]; riesgos: string[]; decisiones: string[]; compromisos: string[] } | null>;
   portafolioPagina?(c: ConsultaPortafolio): Promise<PaginaPortafolio | null>;
   cronogramaPagina?(c: ConsultaCronograma): Promise<PaginaCronograma | null>;
   roadmapPagina?(c: ConsultaRoadmap): Promise<PaginaRoadmap | null>;
