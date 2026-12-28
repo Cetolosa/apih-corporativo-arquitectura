@@ -386,11 +386,13 @@ export const DataService = {
     if (this.busy || (!force && this.leyendo)) return force ? false : undefined;   // el sondeo no se cruza con una relectura en curso
     if (!force && (this.dirty || (typeof ENLACES.Modal !== 'undefined' && ENLACES.Modal.cur))) return;
     try {
-      /* V9: sondeo liviano. Si ninguna lista cambió y la última lectura completa fue hace < 10 min, no se relee nada. */
+      /* V9: sondeo liviano. Si ninguna lista cambió y la última lectura completa sigue vigente, no se relee nada. Vigente: con lectura de cambios, hasta que
+         cambia el día (lo calculado depende de él; lo escrito fuera de la API se avisa en la marca); sin ella, 10 min. */
       if (silent && !force && this.svc.stamp) {
         let st = null; try { st = await this.svc.stamp(); } catch (e) { st = null; }
-        if (st && st === this.stampV && Date.now() - (this.fullAt || 0) < 600000) { this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' }); return; }
-        if (st && st !== this.stampV && Date.now() - (this.fullAt || 0) < 600000 && await this.ponerseAlDia()) return;
+        const vigente = this.svc.cambiosDesde ? new Date(this.fullAt || 0).toDateString() === new Date().toDateString() : Date.now() - (this.fullAt || 0) < 600000;
+        if (st && st === this.stampV && vigente) { this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' }); return; }
+        if (st && st !== this.stampV && vigente && String(st).split('|')[1] === String(this.stampV).split('|')[1] && await this.ponerseAlDia()) return;
         this._nextStamp = st;
       }
       if (!force && this.leyendo) return;
@@ -407,13 +409,13 @@ export const DataService = {
       } finally { this.leyendo--; }
     } catch (e) { this.setStatus({ state: 'error', msg: 'Error al leer ' + backendName(), err: e.message }); if (!silent) (0, ENLACES.toast)(e.message, 'err'); return false; }
   },
-  /* Sondeo: si otras personas cambiaron algo, se releen solo esos registros. false = hay que releer todo (también se hace cada 10 min, por seguridad). */
+  /* Sondeo: si otras personas cambiaron algo, se releen solo esos registros. false = hay que releer todo. */
   async ponerseAlDia() {
     if (!this.svc.cambiosDesde || !this.stampV) return false;
     let r;
     try { r = await this.svc.cambiosDesde(this.stampV); } catch (e) { console.error(e); return false; }
     if (!r || !r.cambios || (r.cambios.length && !await this.releerEscritos(r.cambios))) return false;
-    this.stampV = r.actualizado + '|0'; this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' });
+    this.stampV = r.actualizado + '|' + String(this.stampV).split('|')[1]; this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' });
     return true;
   },
   /* Tras guardar un hito, riesgo, compromiso, decisión o solicitud de cambio o una iniciativa sin cambiarle el área, se releen solo los registros que el servidor dice haber escrito, no todas las listas.

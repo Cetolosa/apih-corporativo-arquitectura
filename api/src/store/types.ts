@@ -170,6 +170,8 @@ export interface Backend {
   loadAuditoria(limit: number): Promise<Audit[]>;
   /** número de la última entrada de auditoría: la marca de cambios */
   marca(): Promise<number>;
+  /** cuántas escrituras se hicieron fuera de la API; si cambia, la pantalla relee todo */
+  externos?(): Promise<number>;
   /** hasta `max` entradas posteriores a `desde`, en orden */
   auditoriaDesde(desde: number, max: number): Promise<Pick<Audit, 'accion' | 'lista' | 'id_registro' | 'area' | 'campos'>[]>;
   /** Aplica los cambios de una unidad de trabajo de forma atómica */
