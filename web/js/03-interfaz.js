@@ -245,6 +245,8 @@ document.addEventListener('keydown', e => { if ((e.key !== 'Enter' && e.key !== 
 /* Sin las listas pesadas solo se dibuja lo que ya sale del servidor por página; lo demás las pide (Cargando…) */
 const ESPERA = '<p class="mut" role="status" id="esperaListas">Cargando…</p>';
 const SIN_LISTAS = ['proyectos', 'fases', 'dashboard', 'propuestas', 'roadmap', 'portfolio', 'gantt', 'riesgos', 'hitos', 'calendario', 'bitacora', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+/* Solo usan las iniciativas y lo que el servidor ya calcula sobre ellas (puntaje, compuertas, semáforo): no piden nada más */
+const SOLO_INI = ['propuestas', 'proposito', 'miconfig', 'personas', 'presentaciones'];
 /* Con filtro por persona: las que el servidor resuelve completas. Las demás arman «lo de esa persona» con las listas. */
 const CON_PERSONA = ['proyectos', 'fases', 'dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
 const LIBRES = ['imode', 'fztab', 'fzopen', 'fzall', 'fzsel', 'go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
@@ -321,7 +323,7 @@ ENLACES.faltanHijas = ids => {
 /* Inicio y las vistas de cartera arman «lo de esa persona»: necesita saber en qué iniciativas responde algo */
 function faltaDePersona() {
   const n = respSel();
-  if (!['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'ficha'].includes(UI.view)) return false;
+  if (!SOLO_INI.includes(UI.view) && !['dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'ficha'].includes(UI.view)) return false;
   return pedirDePersona(n);
 }
 function pedirDePersona(n) {
@@ -345,6 +347,7 @@ function cuerpo(v) {
     m.dataset.cocina = '1'; return v.render();
   }
   m.dataset.cocina = '';
+  if (SOLO_INI.includes(UI.view)) return faltaDePersona() ? ESPERA : v.render();
   if (SIN_LISTAS.includes(UI.view) && (!respSel() || CON_PERSONA.includes(UI.view))) {
     if (faltaDePersona()) return ESPERA;
     DataService.usoServidor = false;
