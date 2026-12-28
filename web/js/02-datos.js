@@ -250,7 +250,7 @@ export const DataService = {
     // con lectura por página, las listas pesadas llegan después de la primera pintura; si ya se muestra la última vista, se carga todo como antes
     const aplazar = !!v.paginas && !CALC.previo && !this.listasPedidas;   // con lectura por página, las listas pesadas solo se piden cuando algo las usa (pedirListas)
     const pesada = leer => aplazar ? Promise.resolve([]) : leer();
-    const tardios = this.tardios();
+    const tardios = this.tardios(aplazar);
     const inicio = diferir === true, aparte = inicio || !!this.calcAparte, yaTardios = diferir ? null : tardios();
     const [prjs, props, riesgos, hitos, decisiones, bitacora, comites, set, compromisos, cambios, notas, docs, df, ctx, personas, calc] = await Promise.all([v.getProjects(), v.getProposals(), pesada(() => v.getRisks()), pesada(() => v.getMilestones()), pesada(() => v.getDecisions()), sinBitacora ? (previa || []).slice() : v.getAudit(), v.getCommittees(), v.getSettings(), pesada(() => v.getCommitments().catch(e => { if (e.status === 404) return []; throw e; })), pesada(() => v.getChanges().catch(e => { if (e.status === 404) return []; throw e; })), v.getNotes().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }), v.getDocs().catch(e => { if (e.status === 404 || e.status === 403) return []; throw e; }),
       pre ? pre.defaults : v.rpc('apih_defaults', {}).catch(() => ({})),   // valores por defecto de los parámetros de negocio: del servidor
@@ -445,7 +445,37 @@ export const DataService = {
     this.resto = this.programar(this.tardios(), turno, true, 0);
     return true;
   },
-  tardios() { const v = this.svc; return () => Promise.all([v.rpc('apih_cielo', {}).catch(() => undefined), v.rpc('apih_trabajo', v.paginas ? { p_filtros: { senales: [...(this.senalesDe || [])].slice(-200) } } : {}).catch(() => undefined)]); },   // undefined = falló
+  /* ---- tenedores sin las listas: se piden los propios y los que la pantalla usa (los últimos 400 vuelven con cada relectura) ---- */
+  usaCielo(id) {
+    const s = this.cieloDe || (this.cieloDe = new Set()); s.delete(id); s.add(id);
+    const P = (CALC.cielo || {}).parcial;
+    if (!P || P.ids[id] || CALC.previo || !this.svc || this.cieloEnCamino) return;
+    this.cieloEnCamino = setTimeout(async () => {
+      const C = CALC.cielo, faltan = C && C.parcial ? [...this.cieloDe].filter(x => !C.parcial.ids[x]) : [];
+      try {
+        if (!faltan.length) return;
+        const r = await this.leerCielo(this.svc, faltan);
+        if (CALC.cielo !== C) return;   // llegó una lectura completa o nueva: ya trae lo pedido
+        ['proy', 'hist', 'impecables', 'pasos'].forEach(k => Object.assign(C[k] || (C[k] = {}), r[k]));
+        Object.assign(C.parcial.ids, r.parcial.ids);
+      } catch (e) { console.error(e); return; }
+      finally { this.cieloEnCamino = 0; }
+      if (typeof ENLACES.render === 'function') (0, ENLACES.render)();
+    }, 0);
+  },
+  /* `ids` = null: cálculo completo. El servidor admite 200 iniciativas por llamada. */
+  async leerCielo(v, ids) {
+    if (!ids) return v.rpc('apih_cielo', {});
+    let C = null, k = 0;
+    do {
+      const r = await v.rpc('apih_cielo', { p_filtros: { inis: ids.slice(k, k + 200) } });
+      if (!C) C = r; else ['proy', 'hist', 'impecables', 'pasos'].forEach(q => Object.assign(C[q] || (C[q] = {}), r[q]));
+      k += 200;
+    } while (k < ids.length);
+    C.parcial = { ids: Object.fromEntries(ids.map(i => [i, true])) };
+    return C;
+  },
+  tardios(sinListas = !!(ENLACES.St && ENLACES.St.sinListas)) { const v = this.svc; return () => Promise.all([this.leerCielo(v, v.paginas && sinListas ? [...(this.cieloDe || [])].slice(-400) : null).catch(() => undefined), v.rpc('apih_trabajo', v.paginas ? { p_filtros: { senales: [...(this.senalesDe || [])].slice(-200) } } : {}).catch(() => undefined)]); },   // undefined = falló
   async aplicar(S, silent, force, t0, gen0) {
     const snap = this.snapshot(S);
     /* si el usuario editó mientras se leía, no se pisa su trabajo con la lectura (salvo force) */

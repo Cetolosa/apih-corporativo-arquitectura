@@ -331,6 +331,7 @@ function tareasPasos() { return ((CALC.cielo || {}).tareas || []).map(t => Objec
 /* Pasos sugeridos de una iniciativa. u: 0 hoy · 1 esta semana · 2 próximo. prot: tenedor o compuerta que protege.
    Qué pasos hay y su urgencia los calcula el servidor (apih_cielo().pasos); aquí solo se aplican las preferencias personales (ocultar) y las descripciones. */
 export function pasosDe(i) {
+  (0, ENLACES.faltaCielo)(i);
   if (!i || isDone(i)) return [];
   const P = ((CALC.cielo || {}).pasos || {})[i.id] || [], hs = hitosDe(i.id);
   return P.map(p => Object.assign({}, p, { ini: i, nota: p.nr ? (p.nr.h ? hitoDescDe(i, hs.find(h => h.id === p.nr.h)) : faseDescDe(i, p.nr.fase)) : '' })).filter(p => !pospOn(p.k)).sort(by(p => p.u + '|' + p.f));

@@ -41,10 +41,24 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacor
     out.textos = await p.evaluate(() => { const yo = miUsuario(); let rep = ''; const M = Modal.open; Modal.open = o => { rep = o.body; }; Acts.semrep(); Modal.open = M; return rep + hisTxt(yo, '12m'); });
     return out;
   };
+  // El servidor de pruebas calcula siempre todo: aquí se recorta como lo hace Azure SQL (lo pedido y lo propio), para probar de verdad la pantalla
+  const lideres = await p.evaluate(() => Object.fromEntries(St.ini.map(i => [i.id, i.lider])));
+  let recortadas = 0;
+  await p.route('**/comandos/apih_cielo', async route => {
+    const pide = (route.request().postDataJSON() || {}).p_filtros, res = await route.fetch(), j = await res.json();
+    const c = j && j.data !== undefined ? j.data : j;
+    if (pide && pide.inis && c && c.proy) {
+      const yo = (c.yo || {}).nombre, ids = new Set([...pide.inis, ...Object.keys(lideres).filter(i => lideres[i] === yo)]);
+      for (const k of ['proy', 'hist', 'impecables', 'pasos']) for (const id of Object.keys(c[k] || {})) if (!ids.has(id)) { delete c[k][id]; recortadas++; }
+    }
+    await route.fulfill({ response: res, json: j });
+  });
+  // la referencia es el cálculo completo, con las listas
+  const referencia = async () => { await p.evaluate(async () => { await DataService.pedirListas(); CALC.cielo = await DataService.svc.rpc('apih_cielo', {}); render(); }); };
   await p.reload(); await p.waitForTimeout(2500); pedidas.length = 0;
   await ir('cielo'); const liviana = await foto(); const sinPedir = !pedidas.length && await p.evaluate(() => DataService.sinListas);
   if (pedidas.length) errs.push('pidió ' + pedidas[0]);
-  await p.reload(); await p.waitForTimeout(2500); await p.evaluate(async () => { await DataService.pedirListas(); });
+  await p.reload(); await p.waitForTimeout(2500); await referencia();
   await ir('cielo'); const completa = await foto();
   const r = { sinListas: sinPedir, conContenido: liviana.sem.includes('Cocina propia uno') && /Hito vencido/.test(liviana.sem) && /Hito cumplido/.test(liviana.textos) };
   for (const k of Object.keys(completa)) { r[k] = liviana[k] === completa[k]; if (!r[k]) { let j = 0; while (liviana[k][j] === completa[k][j]) j++; errs.push(k + ' LIVIANA «' + liviana[k].slice(j - 60, j + 120) + '» COMPLETA «' + completa[k].slice(j - 60, j + 120) + '»'); } }
@@ -53,7 +67,7 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacor
   for (const n of [await p.evaluate(() => miUsuario()), 'Otra persona']) {
     const con = {};
     for (const modo of ['liviana', 'completa']) {
-      await p.reload(); await p.waitForTimeout(2500); if (modo === 'completa') await p.evaluate(async () => { await DataService.pedirListas(); });
+      await p.reload(); await p.waitForTimeout(2500); if (modo === 'completa') await referencia();
       await ir('cielo'); pedidas.length = 0; await elegir(n); con[modo] = await foto();
       if (modo === 'liviana') r['sinListas ' + n] = !pedidas.length && await p.evaluate(n => DataService.sinListas && respSel() === n, n);
     }
@@ -64,13 +78,29 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacor
   for (const modo of ['liviana', 'completa']) {
     await p.reload(); await p.waitForTimeout(2500);
     await p.evaluate(async () => { await Acts.vercomo({ n: 'Editor de prueba' }); }); await p.waitForTimeout(1500);
-    if (modo === 'completa') await p.evaluate(async () => { await DataService.pedirListas(); });
+    if (modo === 'completa') await referencia();
     pedidas.length = 0; await ir('cielo'); como[modo] = await foto();
     if (modo === 'liviana') { r['sinListas vercomo'] = !pedidas.length && await p.evaluate(() => DataService.sinListas && miUsuario() === 'Editor de prueba'); if (pedidas.length) errs.push('vercomo pidió ' + pedidas[0]); }
     await p.evaluate(async () => { await Acts.vercomo({ n: '' }); }); await p.waitForTimeout(800);
   }
   r.vercomoContenido = como.completa.sem.includes('Cocina del editor') && /Hito del editor/.test(como.completa.sem);
   for (const k of Object.keys(como.completa)) { const l = como.liviana[k], c = como.completa[k]; r['vercomo ' + k] = l === c; if (l !== c) { let j = 0; while (l[j] === c[j]) j++; errs.push('vercomo ' + k + ' LIVIANA «' + l.slice(j - 60, j + 120) + '» COMPLETA «' + c.slice(j - 60, j + 120) + '»'); } }
+  // ficha de un proyecto ajeno: sus pasos se piden al dibujarla
+  const otros = {};
+  for (const modo of ['liviana', 'completa']) {
+    await p.reload(); await p.waitForTimeout(2500); if (modo === 'completa') await referencia();
+    await ir('proyectos');
+    const ajeno = await p.evaluate(() => St.ini.find(i => i.titulo === 'Cocina ajena').id);
+    await p.evaluate(id => Acts.sel({ t: 'ini', id }), ajeno); await reposo();
+    await p.evaluate(id => pasosDe(byId(id)), ajeno); await reposo();   // el primer uso lo pide; llega y se redibuja
+    otros[modo] = await p.evaluate(id => ({ pasos: pasosDe(byId(id)).map(x => x.k).join('|'), panel: (document.getElementById('panel') || document.body).innerText.replace(/\s+/g, ' ') }), ajeno);
+  }
+  r.pasosAjeno = otros.liviana.pasos === otros.completa.pasos && otros.completa.pasos.length > 0;
+  r.panelAjeno = otros.liviana.panel === otros.completa.panel;
+  if (!r.pasosAjeno || !r.panelAjeno) { const l = JSON.stringify(otros.liviana), c = JSON.stringify(otros.completa); let k = 0; while (l[k] === c[k]) k++; errs.push('ficha LIVIANA ' + l.slice(k - 80, k + 120) + ' COMPLETA ' + c.slice(k - 80, k + 120)); }
+  r.recortado = recortadas > 0;
+  r.salon = /Salón de chefs \d+ de [1-9]/.test(liviana.sem);
+  if (!r.salon) errs.push('salón «' + liviana.sem.slice(liviana.sem.indexOf('Salón'), liviana.sem.indexOf('Salón') + 120) + '»');
   const ok = !errs.length && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK cocina-sin-listas' : 'FALLA cocina-sin-listas ' + Object.keys(r).filter(k => r[k] !== true).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA cocina-sin-listas ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });

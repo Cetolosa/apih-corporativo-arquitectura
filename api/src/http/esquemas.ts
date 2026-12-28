@@ -70,7 +70,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_lista_riesgos: C('p_filtros p_cursor p_limite'),
   apih_lista_ficha: C('p_filtros p_cursor p_limite'),
   apih_lista_registros: C('p_filtros p_cursor p_limite'),
-  apih_contadores: C('p_filtros'), apih_tenedores_cartera: C('p_filtros'),
+  apih_contadores: C('p_filtros'), apih_tenedores_cartera: C('p_filtros p_cursor p_limite'),
   apih_responsables: C(''),
   apih_iniciativas_de: C('p_filtros'),
   apih_inicio: C('p_filtros'),

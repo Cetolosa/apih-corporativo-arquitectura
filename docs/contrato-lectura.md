@@ -120,4 +120,6 @@ Filtros `area` y `persona`. Devuelve las cifras y listas cortas con que la panta
 
 `p_filtros: { inis: [...], persona: '' }` (hasta 200 iniciativas). Lee solo esas iniciativas y las de la persona que llama y de `persona`; `proy`, `hist`, `pasos`
 e `impecables` salen de esas, `personas` (racha y nivel) solo de quien llama y de `persona`, y el porcentaje de la cartera sale del resumen de tenedores (V031).
-Cada dato es igual al del cálculo completo. Sin `inis`, o con resúmenes pendientes, se calcula todo. La pantalla aún no envía el filtro. Sin medir con volumen.
+Cada dato es igual al del cálculo completo. Sin `inis`, o sin resúmenes al día, se calcula todo.
+La pantalla lo usa mientras no tenga las listas: pide lo propio y, al dibujarlos, los demás proyectos que muestre (los últimos 400 vuelven en cada relectura);
+«Salón de chefs» usa `apih_tenedores_cartera`. Sin medir con volumen.
