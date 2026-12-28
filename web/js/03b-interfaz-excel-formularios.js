@@ -221,15 +221,13 @@ Acts.cxapply = () => {
   if (R.errs.length) confirmBox(`El archivo tiene ${R.errs.length} filas con error que se omitirán. ¿Aplicar solo las filas válidas?`, go, 'Aplicar válidas'); else go();
 };
 
-Acts.pxlsx = () => {
-  const f = F('portfolio', {}), rows = (0, ENLACES.portfolioRows)(), cols = (0, ENLACES.pcols)();
+Acts.pxlsx = () => (0, ENLACES.paraExportar)((rows, cols, val) => {
   const strip = v => typeof v === 'string' ? v.replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim() : v;
-  downloadBlob('APIH_portfolio_' + hoy() + '.xlsx', xlsxBlob([{ name: 'Portfolio', rows: [cols.map(c => c.h), ...rows.map(r => cols.map(c => strip(c.f(r))))] }])); toast(rows.length + ' filas exportadas a Excel');
-};
-Acts.pjson = () => {
-  const f = F('portfolio', {}), rows = (0, ENLACES.portfolioRows)(), cols = (0, ENLACES.pcols)();
-  download('APIH_portfolio_' + hoy() + '.json', JSON.stringify(rows.map(r => Object.fromEntries(cols.map(c => [c.h, c.f(r)]))), null, 1), 'application/json'); toast(rows.length + ' filas exportadas a JSON');
-};
+  downloadBlob('APIH_portfolio_' + hoy() + '.xlsx', xlsxBlob([{ name: 'Portfolio', rows: [cols.map(c => c.h), ...rows.map(r => cols.map(c => strip(val(c, r))))] }])); toast(rows.length + ' filas exportadas a Excel');
+});
+Acts.pjson = () => (0, ENLACES.paraExportar)((rows, cols, val) => {
+  download('APIH_portfolio_' + hoy() + '.json', JSON.stringify(rows.map(r => Object.fromEntries(cols.map(c => [c.h, val(c, r)]))), null, 1), 'application/json'); toast(rows.length + ' filas exportadas a JSON');
+});
 
 /* ============================================================
    APIH · Acciones: formularios y CRUD con bitácora automática

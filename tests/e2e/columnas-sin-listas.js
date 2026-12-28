@@ -14,6 +14,7 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
     await g('apih_guardar_iniciativa', { p_tipo: 'Proyecto', p_datos: { ...base, titulo: 'Columnas proyecto' } });
     await g('apih_guardar_iniciativa', { p_tipo: 'Propuesta', p_datos: { ...base, titulo: 'Columnas propuesta', score: { valor: 4, estrategia: 3, esfuerzo: 2, riesgo: 2 } } });
   });
+  await p.evaluate(async () => { const i = St.ini.find(x => x.titulo === 'Columnas proyecto'); for (const [n, d] of [['Hito exportado uno', 10], ['Hito exportado dos', 20]]) await cmdServidor('apih_guardar_hito', { p_id: null, p_datos: { ini: i.id, nombre: n, fase: i.fase, fecha: addD(hoy(), d) } }); });
   const t = {}, r = {};
   for (const completo of [false, true]) {
     await p.goto(URL); await p.reload(); await p.waitForFunction(() => window.DataService && DataService.svc && DataService.svc.paginas, null, { timeout: 30000 }); await p.waitForTimeout(800);
@@ -33,6 +34,17 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
     for (const g of ['area', 'fase', 'rag', 'lider', 'prioridad', 'categoria', 'estado']) { await agrupar(g); t[completo] += ' || ' + await tabla(); }
     await p.click('#main tr.grp'); await reposo(); t[completo] += ' || ' + await tabla();   // plegar un grupo
     await p.click('#main tr.grp'); await reposo(); await agrupar('');
+    // exportar: CSV, JSON y Excel con los hitos, en el orden de la tabla y también tras ordenar por hitos
+    await p.evaluate(() => ['hitosn', 'hito', 'afase', 'desv', 'score'].forEach(k => { const c = document.querySelector('[data-chg="pcol"][data-k="' + k + '"]'); if (c && !c.checked) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); } })); await reposo();
+    for (const orden of ['', 'hitosn']) {
+      if (orden) { await p.click('#main th [data-k="' + orden + '"], #main th[data-k="' + orden + '"]'); await reposo(); }
+      for (const a of ['pcsv', 'pjson', 'pxlsx']) {
+        const [d] = await Promise.all([p.waitForEvent('download', { timeout: 30000 }), p.evaluate(a => document.querySelector('#main [data-act="' + a + '"]').click(), a)]);
+        const bytes = require('fs').readFileSync(await d.path());
+        t[completo] += ' || ' + a + ' ' + (a === 'pxlsx' ? bytes.length : bytes.toString('utf8'));
+        r[a] = bytes.length > 50;
+      }
+    }
     if (!completo) r.sinListas = !pedidas.length && await p.evaluate(() => DataService.sinListas);
   }
   // más de una página: 100 filas, las cabeceras cuentan todas y «Cargar más» trae el resto

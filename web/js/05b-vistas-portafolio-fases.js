@@ -49,12 +49,33 @@ export function portfolioRows() {
 /* Lectura por página: el servidor filtra, ordena, agrupa, pagina y totaliza. Lo que aún no sabe calcular (
    filtro por persona con las listas ya cargadas) usa la carga completa. */
 const ORDEN_SRV = ['id', 'titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto', 'score', 'dfase'];
-function portfolioPagina(f) {
+/* lo que se pide al servidor para la tabla; null si ese orden o filtro solo lo sabe calcular el navegador */
+function portfolioFiltros(f) {
   const s = (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
   if (!s || f.area || ENLACES.PRES_MIO || !ORDEN_SRV.includes(f.sort)) return null;
-  return (0, ENLACES.pagina)('portfolio', 'apih_lista_portafolio', {
-    area: St.cfg.areaGlobal, tipo: { Proyecto: 'prj', Propuesta: 'prop' }[f.tipo] || '', q: f.q.trim(), fase: f.fase, estado: f.estado, rag: f.rag, tini: f.tini, prio: f.prio, resp: f.resp,
-    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1, ...(f.group ? { group: f.group } : {}), ...s });
+  return { area: St.cfg.areaGlobal, tipo: { Proyecto: 'prj', Propuesta: 'prop' }[f.tipo] || '', q: (f.q || '').trim(), fase: f.fase, estado: f.estado, rag: f.rag, tini: f.tini, prio: f.prio, resp: f.resp,
+    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1, ...s };
+}
+function portfolioPagina(f) {
+  const q = portfolioFiltros(f);
+  return q && (0, ENLACES.pagina)('portfolio', 'apih_lista_portafolio', { ...q, ...(f.group ? { group: f.group } : {}) });
+}
+/* Exportar: sin las listas, el servidor da las filas en orden (todas sus páginas) y las tres columnas de hitos; el resto sale de las iniciativas ya cargadas */
+const DE_HITOS = {
+  afase: x => x.afase, hitosn: x => x.hitos.listos + '/' + x.hitos.total,
+  hito: x => (x.hitos.proximo ? x.hitos.proximo.nombre + ' (' + x.hitos.proximo.fecha + ')' : '')
+};
+export async function paraExportar(fn) {
+  const f = F('portfolio', {}); f.tipo = tipoPF();
+  const q = (0, ENLACES.sinListas)() && portfolioFiltros(f), cols = pcols();
+  if (!q) return (0, ENLACES.conListas)(() => fn(portfolioRows(), cols, (c, r) => c.f(r)));
+  const filas = [], srv = new Map();
+  try {
+    let cursor = null;
+    do { const r = await (0, ENLACES.leerFilas)('apih_lista_portafolio', q, cursor, 200); filas.push(...r.filas); cursor = r.cursor; } while (cursor);
+  } catch (e) { toast(e.detalle || e.message, 'err'); return; }
+  filas.forEach(x => srv.set(x.id, x));
+  fn(filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)), cols, (c, r) => (DE_HITOS[c.k] && srv.has(r.id) && (c.t !== 'j' || !esProp(r)) ? DE_HITOS[c.k](srv.get(r.id)) : c.f(r)));
 }
 Views.portfolio = {
   render() {
@@ -112,7 +133,7 @@ Views.portfolio = {
   }
 };
 Chg.pcol = el => { const f = F('portfolio', {}); f.cols = PCOLS.map(c => c.k).filter(k => k === el.dataset.k ? el.checked : f.cols.includes(k)); render(); UI.pop = null; const p = $('#pop-cols'); if (p) { p.classList.add('open'); UI.pop = 'pop-cols'; } };
-Acts.pcsv = () => { const f = F('portfolio', {}); const rows = portfolioRows(); const cols = pcols(); download('APIH_portfolio_' + hoy() + '.csv', toCSV(rows, cols.map(c => ({ h: c.h, f: c.f }))), 'text/csv'); toast(rows.length + ' filas exportadas'); };
+Acts.pcsv = () => paraExportar((rows, cols, val) => { download('APIH_portfolio_' + hoy() + '.csv', toCSV(rows, cols.map(c => ({ h: c.h, f: r => val(c, r) }))), 'text/csv'); toast(rows.length + ' filas exportadas'); });
 /* Tablero por fase con lectura por página: el servidor entrega por columna el total, el avance y las primeras tarjetas. */
 function tableroPagina(f) {
   const s = (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();

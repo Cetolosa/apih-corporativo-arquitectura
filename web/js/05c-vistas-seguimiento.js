@@ -2,11 +2,11 @@
 import { ENLACES } from './00-registro.js';
 import { $, BIT_C, BIT_TIPOS, DECS, DEC_C, DEC_ICON, DEC_TIPOS, DIAS, FASES, FASES_ACT, FASES_PIPE, HITOS, MES3, MESES, RAG_C, RIESGOS, RISK_CATS, RISK_ESTADOS, St, addD, avatar, by, byId, desv, diffD, esProp, esSB, esc, expo, fmtD, fmtDL, forecast, hitoCats, hitoEstado, hitosDe, hoy, icon, inArea, isLive, nameOf, nivelRiesgo, pD, pct, personProjects, planSeg, planTipo, porTipo, rel, respItem, respSel, riesgoAbierto, scope, scopeAll, scopeP, sum, toISO, uid, uniq } from './01-nucleo.js';
 import { DataService } from './02-datos.js';
-import { Acts, Chg, F, Modal, UI, Views, btn, confirmBox, copyText, download, empty, go, hbars, iniLink, openForm, pageHead, refresh, render, selOpts, selectEntity, syncPop, toCSV, toast } from './03-interfaz.js';
+import { Acts, Chg, F, Modal, UI, Views, btn, confirmBox, conListas, copyText, download, empty, go, hbars, iniLink, openForm, pageHead, refresh, render, selOpts, selectEntity, syncPop, toCSV, toast } from './03-interfaz.js';
 import { decForm, iniOpts, iniOptsF, people } from './03b-interfaz-excel-formularios.js';
 import { avanceCalc, avanceEf, avanceManualDe } from './01-nucleo.js';
 import { DESC_MAX, cutDesc, fasesFechasDe, fasesVentana, hitosFuera, rangoTx, subfasesDe, ventanaDe } from './05-vistas.js';
-import { faseTag, pcols, portfolioRows } from './05b-vistas-portafolio-fases.js';
+import { faseTag, pcols, portfolioRows, paraExportar } from './05b-vistas-portafolio-fases.js';
 
 
 /* ======================= GANTT ======================= */
@@ -173,7 +173,8 @@ ENLACES.contador = k => {
   const p = cifras('contadores');
   return p.error ? null : (p.d && p.d[k]) || 0;
 };
-const leerPagina = (p, cursor) => DataService.svc.rpc(p.cmd, { p_filtros: p.filtros, p_cursor: cursor, p_limite: 100 });
+export const leerFilas = (cmd, filtros, cursor, limite = 100) => DataService.svc.rpc(cmd, { p_filtros: filtros, p_cursor: cursor, p_limite: limite });
+const leerPagina = (p, cursor) => leerFilas(p.cmd, p.filtros, cursor);
 const repintar = p => { if (PAG[p.vista] === p && UI.view === p.vista.split(':')[0]) render(); };   // «vista:sección» cuando una pantalla pide varias listas
 export function pagina(vista, cmd, filtros) {
   DataService.usoServidor = true;
@@ -554,6 +555,10 @@ Object.defineProperties(ENLACES, {
   pagina: { get: () => pagina, enumerable: true, configurable: true },
   piePagina: { get: () => piePagina, enumerable: true, configurable: true },
   porPagina: { get: () => porPagina, enumerable: true, configurable: true },
+  leerFilas: { get: () => leerFilas, enumerable: true, configurable: true },
+  paraExportar: { get: () => paraExportar, enumerable: true, configurable: true },
+  conListas: { get: () => conListas, enumerable: true, configurable: true },
+  sinListas: { get: () => () => DataService.sinListas, enumerable: true, configurable: true },
   DESC_MAX: { get: () => DESC_MAX, enumerable: true, configurable: true },
   avanceCalc: { get: () => avanceCalc, enumerable: true, configurable: true },
   avanceEf: { get: () => avanceEf, enumerable: true, configurable: true },
