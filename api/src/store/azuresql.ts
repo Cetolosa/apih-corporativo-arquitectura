@@ -56,8 +56,8 @@ function limite(req: sql.Request, tabla: string, t: Tolerancia, org: string): { 
   };
 }
 
-/** condición del filtro por persona sobre el código de una iniciativa (parámetro @inis); sin filtro, siempre cierta */
-const dePersona = (id: string, inis?: string[] | null): string => (inis ? `${id} IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@inis))` : '1 = 1');
+/** filtro por persona sobre el código de una iniciativa (parámetro @inis); sin filtro no agrega nada: la consulta queda igual que sin persona */
+const yPersona = (id: string, inis?: string[] | null): string => (inis ? ` AND ${id} IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@inis))` : '');
 
 export class AzureSqlBackend implements Backend {
   private pool: sql.ConnectionPool;
@@ -587,8 +587,8 @@ export class AzureSqlBackend implements Backend {
     const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
       : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     const ver = c.alcance.todo ? '' : `JOIN apih.iniciativas i ON i.id = r.id AND ${veIni}`;
-    const enArea = (c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)' : '1 = 1') + ' AND ' + dePersona('r.id', c.inis);
-    const suFila = c.persona ? 'AND b.lider = @persona COLLATE Latin1_General_BIN2' : '';
+    const enArea = (c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)' : '1 = 1') + yPersona('r.id', c.inis);
+    const suFila = c.persona ? ' WHERE b.lider = @persona COLLATE Latin1_General_BIN2' : '';
     const fc = 'CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < @hoy) THEN CAST(@hoy AS date) ELSE r.fc END';
     const fin = `CASE WHEN r.fin_plan IS NULL THEN ${fc} WHEN ${fc} IS NULL OR r.fin_plan > ${fc} THEN r.fin_plan ELSE ${fc} END`;
     const carga = "r.es_prop = 0 AND r.lista = N'APIH_Proyectos' AND r.lider <> N'' AND r.estado NOT IN (N'', N'Finalizado', N'Cancelado', N'Stand By')";
@@ -604,7 +604,7 @@ export class AzureSqlBackend implements Backend {
     const punto = `CASE WHEN r.pun_base IS NULL THEN 0 ELSE FLOOR((r.pun_base + ${retorno} + CASE WHEN r.lider = N'' THEN 0 ELSE
       CASE WHEN 1 - ISNULL(l.n, 0) / @cap < 0 THEN 0 ELSE 1 - ISNULL(l.n, 0) / @cap END * 50 END) / 5.0 + 0.5) END`;
     const rs = (await req.query(`
-      SELECT b.lider AS n, COUNT_BIG(*) AS np, ${meses} FROM (${base}) b WHERE 1 = 1 ${suFila} GROUP BY b.lider HAVING SUM(b.en) > 0 OPTION (RECOMPILE);
+      SELECT b.lider AS n, COUNT_BIG(*) AS np, ${meses} FROM (${base}) b${suFila} GROUP BY b.lider HAVING SUM(b.en) > 0 OPTION (RECOMPILE);
 
       SELECT TOP (@tope) b.id, CONVERT(char(10), b.s, 23) AS s, CONVERT(char(10), b.e, 23) AS e, ISNULL(x.titulo, N'') AS titulo, b.fase, b.rag
       FROM (${base} AND r.lider = @abierta) b JOIN apih.iniciativas x ON x.id = b.id
@@ -627,7 +627,7 @@ export class AzureSqlBackend implements Backend {
     const bin = 'COLLATE Latin1_General_BIN2', porFicha = !!c.alcance.proyectos;
     const veIni = c.alcance.todo ? '1 = 1' : porFicha ? `(i.con_ficha = 0 OR i.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
       : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
-    const enArea = (c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)' : '1 = 1') + ' AND ' + dePersona('r.id', c.inis);
+    const enArea = (c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)' : '1 = 1') + yPersona('r.id', c.inis);
     const filas = (await (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('at', sql.NVarChar(sql.MAX), JSON.stringify(c.atenciones)).input('tope', sql.Int, c.tope)
       .input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? [])).query(`
@@ -645,7 +645,7 @@ export class AzureSqlBackend implements Backend {
       : `(y.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = y.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     const veDec = todo ? '' : porFicha ? `AND h.ficha IN (SELECT N'' ${bin} UNION SELECT value ${bin} FROM OPENJSON(@proy))`
       : `AND (h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
-    const enArea = (id: string) => (c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${id} AND g.area = @area)` : '1 = 1') + ' AND ' + dePersona(id, c.inis);
+    const enArea = (id: string) => (c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${id} AND g.area = @area)` : '1 = 1') + yPersona(id, c.inis);
     const vence = "TRY_CONVERT(date, NULLIF(LEFT(h.fecha, 10), N''), 23)";   // sin fecha no vence (SQL convierte el texto vacío en 1900)
     const pedir = async (): Promise<sql.Request> => (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.VarChar(10), c.hoy).input('esc', sql.Int, c.escala).input('tope', sql.Int, c.tope).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? []));
@@ -681,7 +681,7 @@ export class AzureSqlBackend implements Backend {
       : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     const veRiesgo = todo ? '' : porFicha ? `AND h.ficha IN (SELECT N'' ${bin} UNION SELECT value ${bin} FROM OPENJSON(@proy))`
       : `AND (h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
-    const enArea = (c.area ? 'AND EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)' : '') + ' AND ' + dePersona('i.id', c.inis);
+    const enArea = (c.area ? 'AND EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)' : '') + yPersona('i.id', c.inis);
     // límites propios de quien lidera
     const req = await this.req();
     const lt = limite(req, 'tol', c.tolerancia, '@org'), ls = limite(req, 'sin', c.sinUpdate, '@sorg');
@@ -735,7 +735,7 @@ export class AzureSqlBackend implements Backend {
       : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     const veRiesgo = todo ? '' : porFicha ? `AND h.ficha IN (SELECT N'' ${bin} UNION SELECT value ${bin} FROM OPENJSON(@proy))`
       : `AND (h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
-    const enArea = (id: string) => (c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${id} AND g.area = @area)` : '1 = 1') + ' AND ' + dePersona(id, c.inis);
+    const enArea = (id: string) => (c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${id} AND g.area = @area)` : '1 = 1') + yPersona(id, c.inis);
     const req = await this.req();
     const lt = limite(req, 'tol', c.tolerancia, '@org'), la = limite(req, 'amb', c.amb, '@aorg'), lr = limite(req, 'roj', c.rojo, '@rorg');
     const tres = "(N'Planificación', N'Ejecución', N'Transición')";
@@ -830,7 +830,8 @@ export class AzureSqlBackend implements Backend {
     const veIni = todo ? '1 = 1' : porFicha ? `(y.con_ficha = 0 OR y.id IN (SELECT value ${bin} FROM OPENJSON(@proy)))`
       : `(y.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = y.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     // un riesgo sin iniciativa visible no se acota por área ni por persona
-    const enArea = `AND (i.id IS NULL OR (${c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)' : '1 = 1'} AND ${dePersona('i.id', c.inis)}))`;
+    const acota = (c.area ? 'EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = i.id AND g.area = @area)' : '1 = 1') + yPersona('i.id', c.inis);
+    const enArea = c.area || c.inis ? `AND (i.id IS NULL OR (${acota}))` : '';
     const pedir = async (): Promise<sql.Request> => (await this.req()).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('org', sql.Int, c.umbral).input('tope', sql.Int, c.tope).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? []));
     const um: { ini: string; u: number }[] = c.propios.length ? (await (await this.req()).input('l', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
