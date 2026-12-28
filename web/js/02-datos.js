@@ -1,6 +1,6 @@
 import { ENLACES } from './00-registro.js';
 import { BACKEND, AuthService, Sesion, PantallaAcceso, usarDatos } from './01t-transporte.js';
-import { APIH_CONFIG, BIT_TIPOS, DEC_TIPOS, ESTADOS_PRJ, ESTADOS_PROP, CALC, FL, PERM, RAGS, RISK_ESTADOS, St, _nrm, defaultCfg, diffD, esAdminReal, esProp, hitoEstado, hoy, roi, seedState } from './01-nucleo.js';
+import { APIH_CONFIG, BIT_TIPOS, DEC_TIPOS, ESTADOS_PRJ, ESTADOS_PROP, CALC, FL, PERM, RAGS, RISK_ESTADOS, St, _nrm, defaultCfg, diffD, esAdminReal, esProp, hitoEstado, hoy, ppInval, roi, seedState } from './01-nucleo.js';
 /* =====================================================================
    CAPA DE DATOS · DataService (común a todos los ambientes). Lo propio de cada ambiente —servidor, acceso y
    transporte— vive en 01t-transporte.js
@@ -329,6 +329,15 @@ export const DataService = {
       return true;
     }
     return false;
+  },
+  /* Exportar un archivo: las listas que usa se traen solo para armarlo y se sueltan; la pantalla (y sus relecturas) siguen sin ellas */
+  async prestadas(nombres, fn) {
+    const v = this.svc, sin404 = e => { if (e.status === 404) return []; throw e; };
+    const leer = { riesgos: () => v.getRisks(), hitos: () => v.getMilestones(), decisiones: () => v.getDecisions(), compromisos: () => v.getCommitments().catch(sin404), cambios: () => v.getChanges().catch(sin404) };
+    const l = await Promise.all(nombres.map(n => leer[n]()));
+    const base = ENLACES.St, con = Object.assign({}, base, (0, ENLACES.sanSt)(Object.fromEntries(nombres.map((n, k) => [n, l[k]]))));
+    delete con.sinListas; ENLACES._alertCache = null; ppInval(); ENLACES.St = con;
+    try { fn(); } finally { ENLACES.St = base; ENLACES._alertCache = null; ppInval(); }
   },
   /* firma por registro = JSON del registro (sirve para saber si algo cambió en el servidor) */
   snapshot(S) {

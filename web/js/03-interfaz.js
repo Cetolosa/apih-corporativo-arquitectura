@@ -270,9 +270,16 @@ function trasListas(fn) {
   DataService.pedirListas().then(() => { enEspera = false; fn(); render(); }, e => { enEspera = false; sinDatos(e); });
 }
 export const conListas = fn => (DataService.sinListas ? trasListas(fn) : fn());   // para lo que no entra por un clic (arrastrar)
+/* Exportaciones: cada una con las listas que arma su archivo, sin dejarlas cargadas */
+const TODAS = ['riesgos', 'hitos', 'decisiones', 'compromisos', 'cambios'];
+const EXPORTA = { riskcsv: ['riesgos'], hitocsv: ['hitos'], roadcsv: TODAS, capcsv: TODAS, perscsv: TODAS };
 /* La acción corre cuando está lo que necesita: nada, su registro (se pide por código) o las listas */
 function conLoSuyo(a, d, fn) {
   if (!DataService.sinListas || LIBRES.includes(a) || libre(a, d) || (UI.view === 'cielo' && St.cocina && DE_COCINA.includes(a))) return fn();
+  if (EXPORTA[a]) {
+    toast('Cargando…'); if (enEspera) return; enEspera = true;
+    return DataService.prestadas(EXPORTA[a], fn).then(() => { enEspera = false; }, e => { enEspera = false; sinDatos(e); });
+  }
   const ini = deIni(a, d);
   if (ini && byId(ini)) return conFicha(ini, fn);
   const u = deUno(a, d);
