@@ -162,5 +162,6 @@ describe('calendario con filtro por persona', () => {
     const r = await leer({ persona: 'Quena', inis: ['PRJ-001', 'PRJ-002'] });
     expect(r.filas.map((x: any) => x.id)).toEqual(['h1', 'h3', 'd1']);
     expect([r.total, r.filtrados, r.universo]).toEqual([3, 3, 4]);
+    expect((await leer({ persona: 'Quena', inis: [] })).filas.map((x: any) => x.id)).toEqual(['h1', 'h3']);
   });
 });

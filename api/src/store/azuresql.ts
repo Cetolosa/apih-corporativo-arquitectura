@@ -334,7 +334,7 @@ export class AzureSqlBackend implements Backend {
       : `(h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
     const valida = (x: string) => `TRY_CONVERT(date, LEFT(${x}, 10), 23) IS NOT NULL`;
     const txt = (x: string) => `CAST(${x} AS nvarchar(100)) ${bin}`;
-    // con persona, `p` marca lo suyo; hitos y entregas ajenos no entran ni en el universo
+    // con persona, `p` marca lo suyo; los hitos ajenos y las entregas de otras iniciativas no entran ni en el universo
     const soloSi = (x: string) => (c.persona ? ` AND ${x}` : '');
     const esSuyo = (quien: string) => (c.persona ? `CASE WHEN ${quien} <> N'' THEN CASE WHEN ${quien} = @persona ${bin} THEN 1 ELSE 0 END WHEN h.ini IN (SELECT value ${bin} FROM OPENJSON(@inis)) THEN 1 ELSE 0 END` : '1');
     const fuentes = (rango: boolean): string => {
@@ -345,8 +345,8 @@ export class AzureSqlBackend implements Backend {
       if (c.tipos.includes('Entrega')) {
         const fin = 'CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date)) THEN CAST(@hoy AS date) ELSE r.fc END';
         const porFecha = rango ? ` AND ((r.fc >= CAST(@desde AS date) AND r.fc <= CAST(@hasta AS date)) OR (@hoy BETWEEN @desde AND @hasta AND r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date))))` : '';
-        partes.push(`SELECT CONVERT(nvarchar(10), ${fin}, 23) ${bin}, 1, ${txt('r.id')}, ${txt('r.id')}, ${txt('r.id')}, ${txt("N''")}, 0, ${txt('r.lista')}, 1
-        FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id WHERE r.hecho = 0 AND r.fase_n BETWEEN 4 AND 7${porFecha} AND (${fin}) IS NOT NULL${rango ? ` AND (${fin}) BETWEEN CAST(@desde AS date) AND CAST(@hasta AS date)` : ''} AND ${veIni}${soloSi(`r.lider ${bin} = @persona`)}`);
+        partes.push(`SELECT CONVERT(nvarchar(10), ${fin}, 23) ${bin}, 1, ${txt('r.id')}, ${txt('r.id')}, ${txt('r.id')}, ${txt("N''")}, 0, ${txt('r.lista')}, ${c.persona ? `CASE WHEN r.lider ${bin} = @persona THEN 1 ELSE 0 END` : '1'}
+        FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id WHERE r.hecho = 0 AND r.fase_n BETWEEN 4 AND 7${porFecha} AND (${fin}) IS NOT NULL${rango ? ` AND (${fin}) BETWEEN CAST(@desde AS date) AND CAST(@hasta AS date)` : ''} AND ${veIni}${soloSi(`r.id IN (SELECT value ${bin} FROM OPENJSON(@inis))`)}`);
       }
       if (c.tipos.includes('Vencimiento')) {
         const clave = rango ? " AND h.clave >= CONCAT(N'0|', @desde) AND h.clave < CONCAT(N'0|', @tope)" : " AND h.clave < N'1|'";
