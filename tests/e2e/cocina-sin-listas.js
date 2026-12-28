@@ -40,6 +40,17 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacor
   await ir('cielo'); const completa = await foto();
   const r = { sinListas: sinPedir, conContenido: liviana.sem.includes('Cocina propia uno') && /Hito vencido/.test(liviana.sem) && /Hito cumplido/.test(liviana.textos) };
   for (const k of Object.keys(completa)) { r[k] = liviana[k] === completa[k]; if (!r[k]) { let j = 0; while (liviana[k][j] === completa[k][j]) j++; errs.push(k + ' LIVIANA «' + liviana[k].slice(j - 60, j + 120) + '» COMPLETA «' + completa[k].slice(j - 60, j + 120) + '»'); } }
+  // con el filtro «Responsable» (la propia persona y otra) también se ve igual sin las listas
+  const elegir = async n => { await p.evaluate(n => { const s = document.querySelector('[data-chg="respG"]'); s.value = n; s.dispatchEvent(new Event('change', { bubbles: true })); }, n); await reposo(); };
+  for (const n of [await p.evaluate(() => miUsuario()), 'Otra persona']) {
+    const con = {};
+    for (const modo of ['liviana', 'completa']) {
+      await p.reload(); await p.waitForTimeout(2500); if (modo === 'completa') await p.evaluate(async () => { await DataService.pedirListas(); });
+      await ir('cielo'); pedidas.length = 0; await elegir(n); con[modo] = await foto();
+      if (modo === 'liviana') r['sinListas ' + n] = !pedidas.length && await p.evaluate(n => DataService.sinListas && respSel() === n, n);
+    }
+    for (const k of Object.keys(con.completa)) { const l = con.liviana[k], c = con.completa[k]; r[n + ' ' + k] = l === c; if (l !== c) { let j = 0; while (l[j] === c[j]) j++; errs.push(n + ' ' + k + ' LIVIANA «' + l.slice(j - 60, j + 120) + '» COMPLETA «' + c.slice(j - 60, j + 120) + '»'); } }
+  }
   const ok = !errs.length && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK cocina-sin-listas' : 'FALLA cocina-sin-listas ' + Object.keys(r).filter(k => r[k] !== true).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA cocina-sin-listas ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });

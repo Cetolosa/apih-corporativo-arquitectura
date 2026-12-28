@@ -343,8 +343,8 @@ function cuerpo(v) {
     m.dataset.ficha = id || ''; return v.render();
   }
   m.dataset.ficha = '';
-  if (UI.view === 'cielo' && !respSel() && !FL.verComo) {
-    if (faltaCocina()) return m.dataset.cocina ? m.innerHTML : ESPERA;
+  if (UI.view === 'cielo' && !FL.verComo) {   // con persona filtrada, además, en qué iniciativas participa
+    if (pedirDePersona(respSel()) || faltaCocina()) return m.dataset.cocina ? m.innerHTML : ESPERA;
     m.dataset.cocina = '1'; return v.render();
   }
   m.dataset.cocina = '';
