@@ -29,7 +29,7 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
   r.seMantienen = await p.evaluate(() => !DataService.sinListas && St.hitos.length > 0);
   // y una pantalla que las necesita, desde cero
   await p.reload(); await p.waitForTimeout(2000); pedidas.length = 0;
-  await p.evaluate(() => { go('admin'); });
+  await p.evaluate(() => { go('admin'); Acts.atab({ k: 'cal' }); });   // Calidad de datos sí las usa
   r.vista = await p.waitForFunction(() => !DataService.sinListas && !document.querySelector('#esperaListas'), null, { timeout: 10000 }).then(() => true, () => false) && pedidas.length === 5;
   const ok = !errs.length && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK listas-al-usar' : 'FALLA listas-al-usar ' + Object.keys(r).filter(k => r[k] !== true).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
