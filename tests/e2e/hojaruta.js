@@ -51,7 +51,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   r.sello = /Información actualizada y descargada \d{2}-\d{2}-\d{4}/.test(await p.textContent('#modal'));
   await p.click('#modal [data-act="mclose"]'); await p.waitForTimeout(400);
   const orden = () => p.$$eval('#main .hr-item', x => x.map(e => e.dataset.id).join());
-  r.atraso = await p.$eval(`#main .hr-item[data-id="${ids[1]}"]`, e => /Sin actualizar · 12 d/.test(e.textContent)) && await p.$eval(`#main .hr-item[data-id="${ids[0]}"]`, e => !/Sin actualizar/.test(e.textContent));
+  r.atraso = await p.$eval(`#main .hr-item[data-id="${ids[1]}"]`, e => /Sin actualizar · 12 d/.test(e.textContent)) && await p.$eval(`#main .hr-item[data-id="${ids[0]}"]`, e => !/Sin actualizar/.test(e.textContent) && /Actualizado hace 1 d/.test(e.textContent));
   r.topes = await p.$eval('#main .hr-fila:first-child [data-s="-1"]', e => e.disabled) && await orden() === ids.join();
   await p.click(`#main [data-act="hrmover"][data-s="-1"][data-id="${ids[1]}"]`); await p.waitForTimeout(2000);
   r.subio = await orden() === [ids[1], ids[0]].join();
