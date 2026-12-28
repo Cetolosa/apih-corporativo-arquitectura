@@ -108,7 +108,7 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
   it('portafolio: el resumen guardado da lo mismo que el cálculo completo, por perfil, filtro y orden, y sigue a los cambios', async () => {
     const extra: any[] = [
       { inicioPlan: '2026-01-05', finPlan: dia(-30), avance: 40, fase: 'Ejecución', rag: 'Rojo', prioridad: 'Alta', presupuesto: 100, gastado: 10, beneficio: 30, moneda: 'USD', sponsor: 'Sonia Sponsor', tipoIni: 'Mejora' },
-      { inicioPlan: '2026-03-01', finPlan: dia(90), finEst: dia(120), fase: 'Planificación', rag: 'Verde', prioridad: 'Baja', presupuesto: 500, proveedor: 'Acme', desc: 'integración de menús', avanceManual: 70 },
+      { inicioPlan: '2026-03-01', finPlan: dia(90), finEst: dia(120), fase: 'Planificación', rag: 'Verde', prioridad: 'Baja', presupuesto: 500, proveedor: 'Acme', categoria: 'Menús', desc: 'integración de menús', avanceManual: 70 },
       { estado: 'Finalizado', fase: 'Cierre', finPlan: dia(-100), finReal: dia(-80), rag: 'Ámbar', presupuesto: 50 },
     ];
     for (const [k, e] of extra.entries()) await poner('APIH_Proyectos', `V10-P${k + 1}`, { titulo: `Cartera ${3 - k}`, area: k === 1 ? 'V10B' : 'V10A', tipo: 'Proyecto', estado: 'En curso', lider: k ? 'Omar Op' : 'Ada Admin', ...e });
@@ -120,13 +120,14 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     const todo = async (email: string, f: any, referencia: boolean) => {
       const out: any[] = []; let cursor: string | null = null, primera: any = null, vueltas = 0;
       do { const r: any = await como(email, c => listaPortafolio(c, { p_filtros: f, p_limite: 3, p_cursor: cursor }, referencia)); primera ??= r; out.push(...r.filas); cursor = r.cursor; } while (cursor && ++vueltas < 100);
-      return { filas: out, total: primera.total, universo: primera.universo, totales: primera.totales };
+      return { filas: out, total: primera.total, universo: primera.universo, totales: primera.totales, grupos: primera.grupos?.map((g: any) => ({ ...g, avance: Math.round(g.avance * 1000) / 1000 })) };
     };
-    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, cap: 5, hoy: dia(0), cursor: null, limite: 1, tolerancia: { org: 7, lideres: {} } }));
+    const indexada = () => como(ADM, c => c.uow.backend.portafolioPagina!({ alcance: { todo: true, proyectos: null, areas: [] }, veMontos: true, area: '', tipo: '', q: '', fase: '', estado: '', rag: '', tini: '', prio: '', resp: '', hideDone: false, orden: 'id', dir: 1, grupo: '', cap: 5, hoy: dia(0), cursor: null, limite: 1, tolerancia: { org: 7, lideres: {} } }));
     expect(await indexada(), 'no quedan pendientes: se usa el resumen').not.toBeNull();
     const SUYAS = ['V10-P1', 'V10-P3', 'V10-Q1', 'NO-EXISTE'];
     const filtros: any[] = [{}, { inis: SUYAS }, { inis: [] }, { inis: SUYAS, tipo: 'prj', q: 'cartera' }, { tipo: 'prj' }, { tipo: 'prop' }, { q: 'cartera' }, { q: 'acme' }, { q: 'menús integr' }, { q: 'v10-p1' }, { fase: 'Ejecución' }, { estado: 'En curso' }, { rag: 'Rojo' }, { tini: 'Mejora' }, { prio: 'Alta' }, { resp: 'Omar Op' }, { hideDone: true }, { area: 'V10A' },
-      ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto', 'dfase', 'score'].flatMap(orden => [{ orden }, { orden, dir: -1 }])];
+      ...['titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto', 'dfase', 'score'].flatMap(orden => [{ orden }, { orden, dir: -1 }]),
+      ...['area', 'fase', 'rag', 'lider', 'prioridad', 'categoria', 'estado'].flatMap(group => [{ group }, { group, orden: 'presupuesto', dir: -1 }]), { group: 'area', inis: SUYAS }, { group: 'lider', inis: [] }];
     const comparar = async (emails: string[], fs: any[]) => { for (const email of emails) for (const f of fs) expect(await todo(email, f, false), `${email} ${JSON.stringify(f)}`).toEqual(await todo(email, f, true)); };
     await comparar([ADM], filtros);
     const cronos: any[] = [{}, { inis: SUYAS }, { inis: SUYAS, group: 'area' }, { inis: [] }, { group: 'area' }, { group: 'fase' }, { fases: 'act', group: 'area' }, { fases: 'pipe' }, { fases: 'live', group: 'fase' }, { tipo: 'prj' }, { q: 'cartera' }, { area: 'V10A' }];

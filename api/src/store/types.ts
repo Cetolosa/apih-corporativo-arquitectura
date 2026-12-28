@@ -63,23 +63,29 @@ export interface Resumen {
   fc: string | null; sube: boolean; fin_plan: string | null; inicio: string; fin: string; presupuesto: number; gastado: number; moneda: string; texto: string;
   beneficio: number; cuenta_atraso: boolean; area: string; cap_ini: string | null; pun_base: number | null; prioritaria: boolean; atencion: string;
   base_pres: number; base_ini: string | null; base_fin: string | null; act: string | null; est_rev: string | null;
-  deps: string; fin_real: string | null; desde: string | null; sin_sponsor: boolean; sin_bc: boolean;
+  deps: string; categoria: string; avance_reg: number; fin_real: string | null; desde: string | null; sin_sponsor: boolean; sin_bc: boolean;
 }
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
   inis: string[] | null;
+  /** columna por la que se agrupa (o ninguna) */
+  grupo: '' | 'area' | 'fase' | 'rag' | 'lider' | 'prioridad' | 'categoria' | 'estado';
   /** capacidad por líder, para ordenar por puntaje */
   cap: number;
   alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; tipo: string; q: string; fase: string; estado: string; rag: string; tini: string; prio: string; resp: string; hideDone: boolean;
-  orden: string; dir: 1 | -1; hoy: string; cursor: [string | number, string] | null; limite: number;
+  orden: string; dir: 1 | -1; hoy: string; cursor: [string | number, string, string?] | null; limite: number;
   tolerancia: Tolerancia;
 }
 /** Días de desviación tolerados: el de la organización y, por nombre de líder en minúsculas, el propio */
 export interface Tolerancia { org: number; lideres: Record<string, number> }
 export interface PaginaPortafolio {
-  filas: { id: string; datos: string; avance: number; afase: number; desv: number; listos: number; total_hitos: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null; v: string | number }[];
+  filas: { id: string; datos: string; avance: number; afase: number; desv: number; listos: number; total_hitos: number; prox_id: string | null; prox_nombre: string | null; prox_fecha: string | null; v: string | number; grupo?: string }[];
+  grupos?: GrupoPortafolio[];
   total: number; universo: { proyectos: number; propuestas: number; responsables: string[] }; totales: TotalesPortafolio;
 }
+
+/** Cabecera de un grupo de la tabla: cuántas, presupuesto por moneda y avance registrado promedio */
+export interface GrupoPortafolio { g: string; n: number; presupuesto: Record<string, number>; avance: number }
 
 /** Pie de la tabla: montos por moneda, avance promedio de proyectos y cuántos están atrasados */
 export interface TotalesPortafolio { presupuesto: Record<string, number>; gastado: Record<string, number>; beneficio: Record<string, number>; avance: number; atrasados: number }

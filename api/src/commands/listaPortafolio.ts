@@ -28,9 +28,15 @@ const ORDEN: Record<string, (x: Fila, cat: (k: string, v: string | null) => numb
 };
 const comparar = (a: [Valor, string], b: [Valor, string], dir: number): number =>
   (a[0] < b[0] ? -dir : a[0] > b[0] ? dir : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
-const lee = (cursor: string): [Valor, string] | null => {
-  try { const c = JSON.parse(cursor); return isArr(c) && c.length === 2 ? [c[0] as Valor, String(c[1])] : null; } catch { return null; }
+const lee = (cursor: string, agrupada: boolean): [Valor, string, string?] | null => {
+  try {
+    const c = JSON.parse(cursor);
+    return isArr(c) && c.length === (agrupada ? 3 : 2) ? [c[0] as Valor, String(c[1]), ...(agrupada ? [String(c[2])] : [])] as [Valor, string, string?] : null;
+  } catch { return null; }
 };
+/** Columnas por las que la tabla se agrupa y el largo con que se guardan en el resumen */
+const GRUPOS = { area: 400, fase: 100, rag: 40, lider: 200, prioridad: 40, categoria: 100, estado: 40 } as const;
+const grupoDe = (j: Obj, g: keyof typeof GRUPOS | ''): string => (g ? (T(j, g) ?? '').slice(0, GRUPOS[g]) : '');
 
 /** Toda la cartera visible con sus cifras (cálculo de referencia) */
 async function filasCartera(ctx: Ctx): Promise<Fila[]> {
@@ -60,11 +66,12 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
   const nada: Obj = { filas: [], cursor: null, total: 0, universo: { proyectos: 0, propuestas: 0, responsables: [] }, totales: { presupuesto: {}, gastado: {}, beneficio: {}, avance: 0, atrasados: 0 } };
   if ((await ctx.rol()) === null) return nada;
   const clave = Object.hasOwn(ORDEN, s('orden')) ? s('orden') : 'id', dir = Number(f.dir) === -1 ? -1 : 1;
-  const cur = typeof a.p_cursor === 'string' && a.p_cursor ? lee(a.p_cursor) : null;
+  const grupo = Object.hasOwn(GRUPOS, s('group')) ? s('group') as keyof typeof GRUPOS : '';
+  const cur = typeof a.p_cursor === 'string' && a.p_cursor ? lee(a.p_cursor, !!grupo) : null;
   const indexada = referencia ? undefined : ctx.uow.backend.portafolioPagina?.bind(ctx.uow.backend);
   if (indexada) {
     const r = await indexada({ ...(await alcance(ctx)), veMontos: await ctx.veMontos(), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
-      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), cap: Math.max(1, Math.round(await ctx.cfgNum('capacidadMax'))), orden: clave, dir, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
+      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), cap: Math.max(1, Math.round(await ctx.cfgNum('capacidadMax'))), orden: clave, dir, grupo, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
     if (r) return respuesta(ctx, r, limite);
   }
   const todas = await filasCartera(ctx);
@@ -79,8 +86,11 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
     (!busca.length || (hay => busca.every(t => hay.some(p => p.startsWith(t))))(palabras([x.id, ...['titulo', 'lider', 'sponsor', 'proveedor', 'desc'].map(k => T(x.registro, k) ?? '')].join(' ')))));
   const cat = (k: string, v: string | null) => CATALOGO[k as keyof typeof CATALOGO].indexOf(v ?? '');
   const par = (x: Fila): [Valor, string] => [ORDEN[clave](x, cat), x.id];
-  const ordenadas = filtradas.map(x => ({ x, p: par(x) })).sort((a, b) => comparar(a.p, b.p, dir));
-  const resto = cur ? ordenadas.filter(o => comparar(o.p, cur, dir) > 0) : ordenadas;
+  // agrupada: primero el grupo, siempre ascendente, y dentro el orden pedido
+  type Clave = [Valor, string, string?];
+  const antes = (a: Clave, b: Clave): number => ((a[2] ?? '') < (b[2] ?? '') ? -1 : (a[2] ?? '') > (b[2] ?? '') ? 1 : comparar([a[0], a[1]], [b[0], b[1]], dir));
+  const ordenadas = filtradas.map(x => ({ x, p: (grupo ? [...par(x), grupoDe(x.registro, grupo)] : par(x)) as Clave })).sort((a, b) => antes(a.p, b.p));
+  const resto = cur ? ordenadas.filter(o => antes(o.p, cur) > 0) : ordenadas;
   const vistas = resto.slice(0, limite);
   const suma = (lista: Fila[], campo: string) => lista.reduce<Record<string, number>>((m, x) => {
     const v = num(x.registro, campo), mon = MONEDAS.includes(T(x.registro, 'moneda') ?? '') ? T(x.registro, 'moneda')! : 'CLP';
@@ -88,7 +98,8 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
     return m;
   }, {});
   return {
-    filas: vistas.map(({ x }) => ({ id: x.id, registro: x.registro, calc: x.calc, hitos: x.hitos, afase: x.afase })),
+    filas: vistas.map(({ x }) => ({ id: x.id, registro: x.registro, calc: x.calc, hitos: x.hitos, afase: x.afase, ...(grupo ? { grupo: grupoDe(x.registro, grupo) } : {}) })),
+    ...(grupo ? { grupos: cabeceras(filtradas, grupo, suma) } : {}),
     cursor: resto.length > vistas.length ? JSON.stringify(vistas[vistas.length - 1].p) : null,
     total: filtradas.length,
     universo: { proyectos: universo.filter(x => !x.prop).length, propuestas: universo.filter(x => x.prop).length,
@@ -98,6 +109,12 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
       avance: promedio(filtradas.filter(x => !x.prop).map(x => x.calc.avance)), atrasados: filtradas.filter(x => !x.prop && x.atrasado).length,
     },
   };
+}
+
+function cabeceras(filas: Fila[], grupo: keyof typeof GRUPOS, suma: (l: Fila[], campo: string) => Record<string, number>): Obj[] {
+  const m = new Map<string, Fila[]>();
+  for (const x of filas) { const k = grupoDe(x.registro, grupo), l = m.get(k); if (l) l.push(x); else m.set(k, [x]); }
+  return [...m.keys()].sort().map(g => ({ g, n: m.get(g)!.length, presupuesto: suma(m.get(g)!, 'presupuesto'), avance: m.get(g)!.reduce((t, x) => t + num(x.registro, 'avance'), 0) / m.get(g)!.length }));
 }
 
 const promedio = (v: number[]): number => (v.length ? Math.round(v.reduce((s, x) => s + x, 0) / v.length * 100) / 100 : 0);
@@ -120,11 +137,11 @@ async function respuesta(ctx: Ctx, r: PaginaPortafolio, limite: number): Promise
   return {
     filas: vistas.map(x => {
       let registro: Obj = {}; try { registro = JSON.parse(x.datos.slice(3)); } catch { /* fila ilegible */ }
-      return { id: x.id, registro: ve ? registro : sinMontos('APIH_Proyectos', registro, claves), calc: { avance: x.avance, desv: x.desv }, afase: x.afase,
+      return { id: x.id, registro: ve ? registro : sinMontos('APIH_Proyectos', registro, claves), calc: { avance: x.avance, desv: x.desv }, afase: x.afase, ...(r.grupos ? { grupo: x.grupo ?? '' } : {}),
         hitos: { listos: x.listos, total: x.total_hitos, proximo: x.prox_id === null ? null : { id: x.prox_id, nombre: x.prox_nombre, fecha: x.prox_fecha } } };
     }),
-    cursor: r.filas.length > limite ? JSON.stringify([u.v, u.id]) : null,
-    total: r.total, universo: r.universo, totales: r.totales,
+    cursor: r.filas.length > limite ? JSON.stringify(r.grupos ? [u.v, u.id, u.grupo ?? ''] : [u.v, u.id]) : null,
+    total: r.total, universo: r.universo, totales: r.totales, ...(r.grupos ? { grupos: r.grupos } : {}),
   };
 }
 
