@@ -756,15 +756,19 @@ export class AzureSqlBackend implements Backend {
       ${lt.preparar}
       ${la.preparar}
       ${lr.preparar}
+DECLARE @m TABLE (n nvarchar(40), ms int); DECLARE @t0 datetime2 = SYSDATETIME();
       -- lo visible, con el fin proyectado a hoy
       SELECT r.id, r.lista, r.es_prop, r.estado, r.fase, r.rag, r.prioridad, r.lider, r.fin_plan, r.deps, r.desde, r.est_rev, r.sin_sponsor, r.sin_bc, r.presupuesto, r.beneficio, r.pun_base, r.cuenta_atraso,
         CASE WHEN r.inicio LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]%' THEN LEFT(r.inicio, 10) END AS ip,
         CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date)) THEN CAST(@hoy AS date) ELSE r.fc END AS fc
       INTO #b FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id AND ${veIni} OPTION (RECOMPILE);
+INSERT @m VALUES (N'visible', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       SELECT b.lider, COUNT_BIG(*) AS n INTO #carga FROM #b b WHERE ${activa} AND b.fase IN ${tres} AND b.lider <> N'' GROUP BY b.lider;
+INSERT @m VALUES (N'carga', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       CREATE TABLE #p (bloque int NOT NULL, clave nvarchar(200) COLLATE Latin1_General_BIN2 NOT NULL, sub int NOT NULL, sev int NOT NULL, dep nvarchar(100) COLLATE Latin1_General_BIN2 NULL, rc int NOT NULL, pt int NOT NULL);
 
       SELECT b.id, CONVERT(int, d.[key]) AS sub, d.value ${bin} AS dep INTO #d FROM #b b CROSS APPLY OPENJSON(b.deps) d WHERE ${activa} AND b.deps <> N'' AND ${enArea('b.id')};
+INSERT @m VALUES (N'deps_json', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       IF @deps = 1
       BEGIN
         SELECT h.ini, COUNT_BIG(*) AS rc INTO #rc FROM apih.riesgos h
@@ -780,32 +784,41 @@ export class AzureSqlBackend implements Backend {
               WHERE p.estado NOT IN (CASE WHEN p.es_prop = 1 THEN N'Aprobada' ELSE N'Finalizado' END, CASE WHEN p.es_prop = 1 THEN N'Rechazada' ELSE N'Cancelado' END, N'Retirada', N'Stand By')) v
         WHERE v.rojo + v.atrasada + v.rc > 0;
       END
+INSERT @m VALUES (N'dependencias', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       IF @road = 1
       BEGIN
         INSERT INTO #p WITH (TABLOCK) SELECT 1, g.lider, 0, 2, NULL, 0, 0 FROM #carga g WHERE g.n > @cap
           AND EXISTS (SELECT 1 FROM #b b WHERE b.lider = g.lider AND ${activa} AND b.fase IN ${tres} AND ${enArea('b.id')});
+INSERT @m VALUES (N'sobrecarga', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
         INSERT INTO #p WITH (TABLOCK) SELECT 2, b.id, d.sub, 2, d.dep, 0, 0 FROM #d d JOIN #b b ON b.id = d.id JOIN #b p ON p.id = d.dep
           WHERE p.estado NOT IN (N'Finalizado', N'Cancelado', N'Aprobada', N'Rechazada', N'Retirada', N'Stand By') AND p.fase <> N'' AND p.fase <> N'Cierre'
             AND b.ip < CONVERT(char(10), p.fc, 23) AND b.estado = N'En curso' AND (b.fase = N'Planificación' OR b.ip > @hoy);
         INSERT INTO #p WITH (TABLOCK) SELECT 2, b.id, 999999, 1, NULL, 0, 0 FROM #b b WHERE ${activa} AND b.fase IN ${tres} AND b.fin_plan IS NOT NULL AND b.fc IS NOT NULL AND ${enArea('b.id')}
           AND DATEPART(year, b.fc) * 4 + DATEPART(quarter, b.fc) > DATEPART(year, b.fin_plan) * 4 + DATEPART(quarter, b.fin_plan);
+INSERT @m VALUES (N'secuencia_desfase', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
         INSERT INTO #p WITH (TABLOCK) SELECT 3, t.id, 0, 1, NULL, 0, t.pt FROM (
           SELECT TOP (3) r.id, ${punto} AS pt FROM #b r
           LEFT JOIN (SELECT y.lider, COUNT_BIG(*) AS n FROM #b y WHERE y.es_prop = 0 AND y.lider <> N'' AND y.estado NOT IN (N'Finalizado', N'Cancelado', N'Stand By') GROUP BY y.lider) l ON l.lider = r.lider
           WHERE r.es_prop = 1 AND r.estado = N'Vigente' AND (r.fase = N'Aprobación' OR (r.fase = N'Evaluación' AND ${punto} >= 70)) ORDER BY pt DESC, r.id) t WHERE ${enArea('t.id')};
+INSERT @m VALUES (N'candidatas', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
         SELECT b.id, b.estado, b.fase, b.est_rev, b.sin_sponsor, b.sin_bc, b.presupuesto, b.beneficio, ISNULL(DATEDIFF(day, b.desde, @hoy), 0) AS dias,
           ${la.de('b.lider')} AS amb, ${lr.de('b.lider')} AS roj
           INTO #q FROM #b b WHERE b.es_prop = 1 AND b.estado NOT IN (N'Aprobada', N'Rechazada', N'Retirada', N'Stand By') AND ${enArea('b.id')};
+INSERT @m VALUES (N'q', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
         INSERT INTO #p WITH (TABLOCK) SELECT 4, q.id, 0, CASE WHEN q.dias > q.roj THEN 2 ELSE 1 END, NULL, 0, 0 FROM #q q WHERE q.estado = N'Vigente' AND q.dias > q.amb;
         INSERT INTO #p WITH (TABLOCK) SELECT 4, q.id, 1, 1, NULL, 0, 0 FROM #q q WHERE q.estado = N'En espera' AND q.est_rev < CAST(@hoy AS date);
         INSERT INTO #p WITH (TABLOCK) SELECT 4, q.id, 2, 1, NULL, 0, 0 FROM #q q WHERE q.estado = N'Vigente'
           AND (q.sin_sponsor = 1 OR (q.fase IN (N'Caso de Negocio', N'Aprobación') AND (q.sin_bc = 1 OR @montos = 0 OR NOT (q.presupuesto > 0) OR NOT (q.beneficio > 0))));
+INSERT @m VALUES (N'propuestas', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
         INSERT INTO #p WITH (TABLOCK) SELECT 5, b.id, 0, 1, NULL, 0, 0 FROM #b b JOIN #carga g ON g.lider = b.lider
           WHERE ${activa} AND b.prioridad = N'Baja' AND b.fase = N'Planificación' AND g.n > @cap AND ${enArea('b.id')};
       END
 
+INSERT @m VALUES (N'pausar', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       SELECT sev, CASE WHEN bloque = 0 THEN 1 ELSE 0 END AS dependencia, COUNT_BIG(*) AS n FROM #p GROUP BY sev, CASE WHEN bloque = 0 THEN 1 ELSE 0 END;
+INSERT @m VALUES (N'contar', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       SELECT * INTO #t FROM (SELECT p.*, ROW_NUMBER() OVER (PARTITION BY p.sev, CASE WHEN p.bloque = 0 THEN 1 ELSE 0 END ORDER BY p.bloque, p.pt DESC, p.clave, p.sub) AS k FROM #p p) x WHERE x.k <= @tope;
+INSERT @m VALUES (N'elegir', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       SELECT t.bloque, t.clave, t.sub, t.sev, g.datos, t.dep, y.titulo AS depTitulo, t.rc, t.pt, CONVERT(char(10), CASE WHEN t.dep IS NULL THEN b.fc ELSE p.fc END, 23) AS fc,
         CONVERT(char(10), b.fin_plan, 23) AS finPlan, b.ip AS inicio, CAST(CASE WHEN p.rag = N'Rojo' THEN 1 ELSE 0 END AS bit) AS rojo,
         CAST(CASE WHEN p.cuenta_atraso = 1 AND p.fc > p.fin_plan AND DATEDIFF(day, p.fin_plan, p.fc) > ${lt.de('p.lider')} THEN 1 ELSE 0 END AS bit) AS atrasada,
@@ -815,8 +828,12 @@ export class AzureSqlBackend implements Backend {
         LEFT JOIN #carga cg ON cg.lider = b.lider
         LEFT JOIN apih.registros g ON g.lista = b.lista COLLATE DATABASE_DEFAULT AND g.id = b.id COLLATE DATABASE_DEFAULT
       ORDER BY t.bloque, t.pt DESC, t.clave, t.sub OPTION (RECOMPILE);
+INSERT @m VALUES (N'filas', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       SELECT z.lider, z.id, z.titulo FROM (SELECT b.lider, b.id, y.titulo, ROW_NUMBER() OVER (PARTITION BY b.lider ORDER BY b.id) AS k FROM #t t JOIN #b b ON t.bloque = 1 AND b.lider = t.clave JOIN apih.iniciativas y ON y.id = b.id
-        WHERE ${activa} AND b.fase IN ${tres}) z WHERE z.k <= 10 ORDER BY z.lider, z.id OPTION (RECOMPILE);`)).recordsets as any[];
+        WHERE ${activa} AND b.fase IN ${tres}) z WHERE z.k <= 10 ORDER BY z.lider, z.id OPTION (RECOMPILE);
+INSERT @m VALUES (N'titulos', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
+SELECT n, ms FROM @m;`)).recordsets as any[];
+    console.log('meta roadmap pasos: ' + rs[rs.length - 1]!.map((x: any) => x.n + '=' + x.ms).join(' '));
     const porSev: Record<string, number> = {}, porSevDep: Record<string, number> = {};
     for (const x of rs[0]) { porSev[String(x.sev)] = (porSev[String(x.sev)] ?? 0) + Number(x.n); if (x.dependencia) porSevDep[String(x.sev)] = Number(x.n); }
     const lideres = new Map<string, { inis: string[]; titulos: (string | null)[] }>();
