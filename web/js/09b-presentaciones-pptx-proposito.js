@@ -267,7 +267,8 @@ export const GUIA = {
     ['Marca las prioritarias', 'Administra agrega las iniciativas y les pone su nivel de atención (también desde la ficha).'],
     ['Copia las instrucciones', '«Copiar instrucciones» trae los datos de cada iniciativa y el formato de respuesta; pégalas en tu herramienta de redacción.'],
     ['Pega el resultado', '«Pegar resultado» muestra qué se cargará. Lo que ya editaste no se pisa.'],
-    ['Ajusta y revisa', 'Corrige la columna «Va a la lámina», guarda y abre «Ver lámina» para descargarla en PowerPoint.']] },
+    ['Ajusta y revisa', 'Corrige la columna «Va a la lámina», guarda y abre «Ver lámina» para descargarla en PowerPoint.'],
+    ['Ordena y controla', 'Con ▲▼ Administra fija el orden de la lista y de la lámina. «Sin actualizar» marca las iniciativas con más de 7 días sin actualización.']] },
   portfolio: { t: 'Portfolio', p: [
     ['Filtra', 'Usa búsqueda y selectores sobre la tabla (área, fase, estado, RAG).'],
     ['Ordena', 'Clic en el encabezado de una columna para ordenar.'],
