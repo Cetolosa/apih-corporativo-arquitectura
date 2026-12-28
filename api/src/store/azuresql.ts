@@ -762,6 +762,7 @@ DECLARE @m TABLE (n nvarchar(40), ms int); DECLARE @t0 datetime2 = SYSDATETIME()
         CASE WHEN r.inicio LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]%' THEN LEFT(r.inicio, 10) END AS ip,
         CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date)) THEN CAST(@hoy AS date) ELSE r.fc END AS fc
       INTO #b FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id AND ${veIni} OPTION (RECOMPILE);
+CREATE CLUSTERED COLUMNSTORE INDEX cs ON #b;
 INSERT @m VALUES (N'visible', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
       SELECT b.lider, COUNT_BIG(*) AS n INTO #carga FROM #b b WHERE ${activa} AND b.fase IN ${tres} AND b.lider <> N'' GROUP BY b.lider;
 INSERT @m VALUES (N'carga', DATEDIFF(millisecond, @t0, SYSDATETIME())); SET @t0 = SYSDATETIME();
