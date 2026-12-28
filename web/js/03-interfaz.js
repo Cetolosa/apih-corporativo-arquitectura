@@ -250,7 +250,7 @@ const SOLO_INI = ['propuestas', 'proposito', 'miconfig', 'personas', 'presentaci
 /* Con filtro por persona: las que el servidor resuelve completas. Las demás arman «lo de esa persona» con las listas. */
 const CON_PERSONA = ['proyectos', 'fases', 'dashboard', 'portfolio', 'roadmap', 'gantt', 'bitacora', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
 const LIBRES = ['imode', 'fztab', 'fzopen', 'fzall', 'fzsel', 'go', 'sel', 'gsel', 'ficha', 'ptab', 'ftab', 'panel', 'panelx', 'unsel', 'alertgo', 'flback', 'fltab', 'pop', 'theme', 'rail', 'side', 'gstog', 'navg', 'mclose', 'spretry', 'bnoff', 'bnoff2', 'login', 'pagmas', 'kmas', 'hsmas', 'psort', 'cnav', 'cmnav', 'gzoom',
-  'acuv', 'chge', 'anaf', 'anagr', 'anatone', 'execcopy', 'cifrasotra', 'pagotra', 'caph', 'capopen', 'cday', 'csel', 'dtipo', 'dest', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
+  'acuv', 'chge', 'anaf', 'anagr', 'anatone', 'execcopy', 'cifrasotra', 'pagotra', 'caph', 'capopen', 'cday', 'csel', 'atab', 'dtipo', 'dest', 'pfadv', 'sxtoggle', 'hsfil', 'hrsel'];   // navegar, cambiar de pestaña y paginar no las necesita (si la pantalla resultante las necesita, las pide al dibujarse)
 /* Crear o editar un registro solo necesita ese registro (las iniciativas y los comités ya están; el resto lo valida el servidor) */
 const tengo = (t, id) => St[SUELTOS[t][1]].some(r => r.id === id);
 const DE_UNO = { hitotoggle: 'hito', resolvedec: 'dec', acuedit: 'acu', acutoggle: 'acu', chgedit: 'chg', chgdec: 'chg' };
@@ -347,6 +347,7 @@ function cuerpo(v) {
     m.dataset.cocina = '1'; return v.render();
   }
   m.dataset.cocina = '';
+  if (UI.view === 'admin' && !['cal', 'dat'].includes(F('adm', { tab: 'param' }).tab)) return v.render();   // solo «Calidad de datos» y «Datos» cuentan hitos y riesgos
   if (SOLO_INI.includes(UI.view)) return faltaDePersona() ? ESPERA : v.render();
   if (SIN_LISTAS.includes(UI.view) && (!respSel() || CON_PERSONA.includes(UI.view))) {
     if (faltaDePersona()) return ESPERA;
