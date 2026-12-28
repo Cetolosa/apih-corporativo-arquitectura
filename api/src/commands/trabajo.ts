@@ -109,7 +109,8 @@ async function lectorDe(ctx: Ctx, me: string, pedidas: string[]): Promise<typeof
     return out;
   };
   const porId = <V extends { id: string }>(v: V[]): V[] => [...new Map(v.map(r => [r.id, r])).values()].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-  const hijas = async (l: string, inis: string[]) => (await Promise.all(inis.map(i => ctx.uow.rowsDe1(l, i)))).flat();
+  // una consulta a la vez: van dentro de la transacción de la solicitud
+  const hijas = async (l: string, inis: string[]): Promise<Row[]> => { const out: Row[] = []; for (const i of inis) out.push(...await ctx.uow.rowsDe1(l, i)); return out; };
   listas.APIH_Riesgos = await cargar('APIH_Riesgos', porId([...await ctx.uow.porIds('APIH_Riesgos', c.riesgos), ...await hijas('APIH_Riesgos', pedidas)]));
   listas.APIH_Decisiones = await cargar('APIH_Decisiones', porId(await ctx.uow.porIds('APIH_Decisiones', c.decisiones)));
   listas.APIH_Compromisos = await cargar('APIH_Compromisos', porId(await ctx.uow.porIds('APIH_Compromisos', c.compromisos)));
