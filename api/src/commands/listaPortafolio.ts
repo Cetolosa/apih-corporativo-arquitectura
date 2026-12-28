@@ -7,12 +7,14 @@ import { calculosBase } from './calculos.js';
 import { LIMITE_DEF, LIMITE_MAX } from './listas.js';
 import { CATALOGO, MONEDAS, esPropuesta, estaHecha } from '../domain/resumen.js';
 import { sinMontos } from '../domain/registros.js';
+import { puntajes } from './hallazgos.js';
+import { dia, fechaDe } from '../lib/fecha.js';
 import { alcance, inisDe, esDe } from './listas.js';
 import type { GrupoTablero, PaginaPortafolio, Tolerancia } from '../store/types.js';
 import type { Ctx } from '../domain/ctx.js';
 import { cmdLectura } from './tipos.js';
 
-type Fila = { id: string; registro: Obj; calc: { avance: number; desv: number }; atrasado: boolean; hitos: { listos: number; total: number; proximo: Obj | null }; prop: boolean; afase: number; fin: string };
+type Fila = { id: string; puntaje: number; dias: number; registro: Obj; calc: { avance: number; desv: number }; atrasado: boolean; hitos: { listos: number; total: number; proximo: Obj | null }; prop: boolean; afase: number; fin: string };
 type Valor = string | number;
 /** Órdenes de la tabla. Los de catálogo (fase, estado, RAG, prioridad) usan el orden del catálogo, no el alfabético. */
 const ORDEN: Record<string, (x: Fila, cat: (k: string, v: string | null) => number) => Valor> = {
@@ -22,6 +24,7 @@ const ORDEN: Record<string, (x: Fila, cat: (k: string, v: string | null) => numb
   avance: x => Number(x.calc.avance) || 0, afase: x => x.afase, desv: x => Number(x.calc.desv) || 0,
   hitosn: x => (x.hitos.total ? x.hitos.listos / x.hitos.total : -1), inicioPlan: x => T(x.registro, 'inicioPlan') ?? '', finPlan: x => T(x.registro, 'finPlan') ?? '',
   presupuesto: x => num(x.registro, 'presupuesto'),
+  score: x => x.puntaje, dfase: x => x.dias,
 };
 const comparar = (a: [Valor, string], b: [Valor, string], dir: number): number =>
   (a[0] < b[0] ? -dir : a[0] > b[0] ? dir : a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);
@@ -31,15 +34,19 @@ const lee = (cursor: string): [Valor, string] | null => {
 
 /** Toda la cartera visible con sus cifras (cálculo de referencia) */
 async function filasCartera(ctx: Ctx): Promise<Fila[]> {
-  const calc = (await calculosBase(ctx)).ini as Record<string, Obj>;
+  const base = await calculosBase(ctx), calc = base.ini as Record<string, Obj>, hoy = await ctx.hoy();
+  const capmax = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
   const hitos: Record<string, Obj[]> = {};
   for (const r of await vis(ctx, 'APIH_Hitos')) (hitos[T(r.j, 'ini') ?? ''] ??= []).push({ ...r.j, id: r.id });
-  const todas: Fila[] = (await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')).map(r => {
+  const inis = await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas'), M: Record<string, Obj> = {};
+  for (const r of inis) M[r.id] = { ...r.j, _prop: esPropuesta(r.lista, r.j) };
+  const pun = puntajes(base, M, inis.map(r => r.id), capmax);
+  const todas: Fila[] = inis.map(r => {
     const hs = hitos[r.id] ?? [], c = calc[r.id] ?? {};
     const pendientes = hs.filter(h => T(h, 'completado') !== 'true' && T(h, 'fecha')).sort((x, y) => (String(x.fecha) < String(y.fecha) ? -1 : String(x.fecha) > String(y.fecha) ? 1 : String(x.id) < String(y.id) ? -1 : 1));
     const actual = (isArr(c.ventanas) ? (c.ventanas as Obj[]) : []).find(v => v.fase === T(r.j, 'fase'));
     const p = pendientes[0];
-    return { id: r.id, registro: r.j, calc: { avance: Number(c.avance) || 0, desv: Number(c.desv) || 0 }, fin: String(c.forecast || T(r.j, 'finEst') || T(r.j, 'finPlan') || '').slice(0, 10), atrasado: c.atrasado === true, prop: esPropuesta(r.lista, r.j),
+    return { id: r.id, puntaje: Number(pun[r.id]) || 0, dias: dia(hoy) - dia(fechaDe(r.j, 'faseDesde') ?? fechaDe(r.j, 'actualizada') ?? fechaDe(r.j, 'creada') ?? hoy) || 0, registro: r.j, calc: { avance: Number(c.avance) || 0, desv: Number(c.desv) || 0 }, fin: String(c.forecast || T(r.j, 'finEst') || T(r.j, 'finPlan') || '').slice(0, 10), atrasado: c.atrasado === true, prop: esPropuesta(r.lista, r.j),
       afase: actual?.unidades ? Number(actual.avance) : Math.round(Number(c.avance) || 0),
       hitos: { listos: hs.filter(h => T(h, 'completado') === 'true').length, total: hs.length, proximo: p ? { id: p.id, nombre: p.nombre ?? '', fecha: p.fecha } : null } };
   });
@@ -57,7 +64,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
   const indexada = referencia ? undefined : ctx.uow.backend.portafolioPagina?.bind(ctx.uow.backend);
   if (indexada) {
     const r = await indexada({ ...(await alcance(ctx)), veMontos: await ctx.veMontos(), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
-      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), orden: clave, dir, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
+      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), cap: Math.max(1, Math.round(await ctx.cfgNum('capacidadMax'))), orden: clave, dir, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
     if (r) return respuesta(ctx, r, limite);
   }
   const todas = await filasCartera(ctx);
