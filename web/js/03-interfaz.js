@@ -332,9 +332,9 @@ function cuerpo(v) {
   m.dataset.cocina = '';
   if (SIN_LISTAS.includes(UI.view) && (!respSel() || CON_PERSONA.includes(UI.view))) {
     if (faltaDePersona()) return ESPERA;
-    DataService.usoServidor = DataService.pideEntera = false;
+    DataService.usoServidor = false;
     const h = v.render();
-    if (!DataService.pideEntera && (DataService.usoServidor || CALC.pendCalc)) return h;   // con los cálculos en camino solo hay esqueleto: aún no se sabe qué necesita
+    if (DataService.usoServidor || CALC.pendCalc) return h;   // con los cálculos en camino solo hay esqueleto: aún no se sabe qué necesita
   }
   cargarListas();
   return ESPERA;

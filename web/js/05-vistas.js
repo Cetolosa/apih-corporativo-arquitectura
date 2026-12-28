@@ -185,7 +185,7 @@ Views.roadmap = {
     const W = [0, 1, 2, 3].map(k => { const n = f.y0 * 4 + (f.q0 - 1) + k; return { y: Math.floor(n / 4), q: n % 4 + 1, n }; });
     const qs = w => `${w.y}-${pad((w.q - 1) * 3 + 1)}-01`;
     const s = (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
-    const p = s && f.lane !== 'categoria' && !ENLACES.PRES_MIO ? (0, ENLACES.enteraSiPersona)((0, ENLACES.pagina)('roadmap', 'apih_lista_roadmap', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), hideDone: f.hideDone, lane: f.lane, desde: qs(W[0]), ...s }), s) : null;
+    const p = s && f.lane !== 'categoria' && !ENLACES.PRES_MIO ? (0, ENLACES.pagina)('roadmap', 'apih_lista_roadmap', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), hideDone: f.hideDone, lane: f.lane, desde: qs(W[0]), ...s }) : null;
     const d = p && p.d;
     let rows = p ? (d ? d.filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)) : []) : scopeAll().filter(i => porTipo(i) && i.estado !== 'Cancelado');
     if (!p && f.hideDone) rows = rows.filter(isLive);
