@@ -1,4 +1,4 @@
-// Portafolio: mostrar y ordenar por puntaje y días en fase, y cambiar la densidad, no carga las listas y se ve igual que con ellas.
+// Portafolio: puntaje y días en fase, densidad y «Agrupar» no cargan las listas y se ven igual que con ellas; agrupada y con más de 100, «Cargar más».
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
 const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
@@ -28,8 +28,26 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
       if (!th) { errs.push('sin encabezado ' + k); break; }
       await th.click(); await reposo(); t[completo] += ' || ' + await p.evaluate(() => [...document.querySelectorAll('#main tbody tr[data-id]')].map(x => x.dataset.id).join(','));
     }
+    const agrupar = async g => { await p.evaluate(g => { const s = document.querySelector('#main [data-chg="flt"][data-f="group"]'); s.value = g; s.dispatchEvent(new Event('change', { bubbles: true })); }, g); await reposo(); };
+    const tabla = () => p.evaluate(() => [...document.querySelectorAll('#main tbody tr')].map(x => x.dataset.id || x.innerText.replace(/\s+/g, ' ')).join(','));
+    for (const g of ['area', 'fase', 'rag', 'lider', 'prioridad', 'categoria', 'estado']) { await agrupar(g); t[completo] += ' || ' + await tabla(); }
+    await p.click('#main tr.grp'); await reposo(); t[completo] += ' || ' + await tabla();   // plegar un grupo
+    await p.click('#main tr.grp'); await reposo(); await agrupar('');
     if (!completo) r.sinListas = !pedidas.length && await p.evaluate(() => DataService.sinListas);
   }
+  // más de una página: 100 filas, las cabeceras cuentan todas y «Cargar más» trae el resto
+  await p.evaluate(async () => { for (let i = 0; i < 110; i++) await cmdServidor('apih_guardar_iniciativa', { p_tipo: 'Proyecto', p_datos: { titulo: 'Volumen ' + i, area: i % 2 ? 'BISE' : 'TI', motivoAlta: 'prueba', lider: miUsuario(), presupuesto: 1000 } }); });
+  await p.goto(URL); await p.reload(); await p.waitForFunction(() => window.DataService && DataService.svc && DataService.svc.paginas, null, { timeout: 30000 }); await p.waitForTimeout(800);
+  pedidas.length = 0; await p.evaluate(() => go('portfolio')); await reposo();
+  await p.evaluate(() => { const s = document.querySelector('#main [data-chg="flt"][data-f="group"]'); s.value = 'area'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await reposo();
+  const cuentas = () => p.evaluate(() => ({ filas: document.querySelectorAll('#main tbody tr[data-id]').length, enCabeceras: [...document.querySelectorAll('#main tr.grp small')].reduce((s, x) => s + parseInt(x.innerText, 10), 0), grupos: document.querySelectorAll('#main tr.grp').length, total: parseInt((document.querySelector('#main tfoot').innerText.match(/Total \((\d+)\)/) || [])[1], 10) }));
+  const antes = await cuentas();
+  await p.click('#main [data-act="pagmas"]'); await reposo();
+  const despues = await cuentas();
+  r.primera = antes.filas === 100 && antes.total > 100 && antes.enCabeceras <= antes.total;
+  r.cargarMas = despues.filas === despues.total && despues.enCabeceras === despues.total && despues.grupos >= antes.grupos;
+  r.sinListasVolumen = !pedidas.length;
+  if (!r.primera || !r.cargarMas) errs.push(JSON.stringify([antes, despues]));
   r.columnas = /Puntaje/i.test(t.false) && /Días en fase/i.test(t.false) && t.false.includes('Columnas propuesta');
   r.igual = t.false === t.true;
   if (!r.igual) { let j = 0; while (t.false[j] === t.true[j]) j++; errs.push('«' + t.false.slice(j - 60, j + 120) + '» «' + t.true.slice(j - 60, j + 120) + '»'); }

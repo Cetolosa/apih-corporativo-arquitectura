@@ -46,15 +46,15 @@ export function portfolioRows() {
   const c = PCOLS.find(x => x.k === f.sort) || PCOLS[0]; rows = rows.slice().sort(by(c.s, f.dir || 1));
   return rows;
 }
-/* Lectura por página: el servidor filtra, ordena, pagina y totaliza. Lo que aún no sabe calcular (agrupar,
+/* Lectura por página: el servidor filtra, ordena, agrupa, pagina y totaliza. Lo que aún no sabe calcular (
    filtro por persona con las listas ya cargadas) usa la carga completa. */
 const ORDEN_SRV = ['id', 'titulo', 'lider', 'fase', 'estado', 'rag', 'prioridad', 'avance', 'afase', 'desv', 'hitosn', 'inicioPlan', 'finPlan', 'presupuesto', 'score', 'dfase'];
 function portfolioPagina(f) {
   const s = (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
-  if (!s || f.group || f.area || ENLACES.PRES_MIO || !ORDEN_SRV.includes(f.sort)) return null;
+  if (!s || f.area || ENLACES.PRES_MIO || !ORDEN_SRV.includes(f.sort)) return null;
   return (0, ENLACES.pagina)('portfolio', 'apih_lista_portafolio', {
     area: St.cfg.areaGlobal, tipo: { Proyecto: 'prj', Propuesta: 'prop' }[f.tipo] || '', q: f.q.trim(), fase: f.fase, estado: f.estado, rag: f.rag, tini: f.tini, prio: f.prio, resp: f.resp,
-    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1, ...s });
+    hideDone: !!f.hideDone, orden: f.sort, dir: f.dir || 1, ...(f.group ? { group: f.group } : {}), ...s });
 }
 Views.portfolio = {
   render() {
@@ -63,12 +63,23 @@ Views.portfolio = {
     const rows = !p ? portfolioRows() : d ? d.filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)) : [], cols = pcols().filter(c => !(['tini', 'sponsor'].includes(c.k) && rows.length && rows.every(i => !c.f(i)))), all = scopeTT(f.tipo), nPrj = scopeTT('Proyecto').length, nProp = scopeTT('Propuesta').length;
     const grp = f.group; let body = '';
     const rowH = i => `<tr data-act="sel" data-t="ini" data-id="${i.id}" class="${UI.sel && UI.sel.id === i.id ? 'sel' : ''}">${cols.map(c => `<td class="${c.num ? 'n' : ''} c-${c.k}">${PCELL(c, i)}</td>`).join('')}</tr>`;
+    const cab = (g, n, pres, av) => `<tr class="grp" data-act="pgrp" data-g="${esc(g)}"><td colspan="${cols.length}"><span class="gcar ${f.col[g] ? '' : 'o'}">${icon('chev', 12)}</span><b>${esc(g || '—')}</b><small>${n} registros · ${fmtTot(pres)} · avance prom. ${pct(av)}</small></td></tr>`;
     if (!grp) body = rows.map(rowH).join('');
-    else {
+    else if (d && d.grupos) {   // el servidor manda las filas ordenadas por grupo y las cifras de cada uno sobre todas sus filas
+      const de = new Map(), grupoDe = new Map(d.filas.map(x => [x.id, x.grupo]));
+      rows.forEach(i => { const g = grupoDe.get(i.id); (de.get(g) || de.set(g, []).get(g)).push(i); });
+      let vistos = 0;
+      for (const x of d.grupos) {   // hasta el grupo donde va la última fila traída
+        if (vistos >= rows.length) break;
+        const gr = de.get(x.g) || []; vistos += gr.length;
+        body += cab(x.g, x.n, x.presupuesto, x.avance);
+        if (!f.col[x.g]) body += gr.map(rowH).join('');
+      }
+    } else {
       const gs = uniq(rows.map(i => grp === 'area' ? i.area : i[grp])).sort(); gs.forEach(g => {
-        const gr = rows.filter(i => (grp === 'area' ? i.area : i[grp]) === g), cl = f.col[g];
-        body += `<tr class="grp" data-act="pgrp" data-g="${esc(g)}"><td colspan="${cols.length}"><span class="gcar ${cl ? '' : 'o'}">${icon('chev', 12)}</span><b>${esc(g || '—')}</b><small>${gr.length} registros · ${fmtTot(sumM(gr, i => i.presupuesto))} · avance prom. ${pct(avg(gr, i => i.avance))}</small></td></tr>`;
-        if (!cl) body += gr.map(rowH).join('');
+        const gr = rows.filter(i => (grp === 'area' ? i.area : i[grp]) === g);
+        body += cab(g, gr.length, sumM(gr, i => i.presupuesto), avg(gr, i => i.avance));
+        if (!f.col[g]) body += gr.map(rowH).join('');
       });
     }
     const resp = d ? d.universo.responsables : uniq(all.map(i => i.lider)).sort(); const nAdv = ['fase', 'estado', 'rag', 'prio', 'resp', 'tini'].filter(k => f[k]).length + (f.hideDone ? 1 : 0);

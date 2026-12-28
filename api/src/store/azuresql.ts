@@ -29,7 +29,7 @@ const COLS_RESUMEN: Record<keyof Resumen, string> = {
   fase_n: 'int', estado_n: 'int', rag_n: 'int', prio_n: 'int', es_prop: 'bit', hecho: 'bit', avance: 'float', afase: 'float', listos: 'int', total_hitos: 'int', hitos_r: 'float',
   prox_id: 'nvarchar(100)', prox_nombre: 'nvarchar(400)', prox_fecha: 'nvarchar(40)', fc: 'date', sube: 'bit', fin_plan: 'date', inicio: 'nvarchar(40)', fin: 'nvarchar(40)',
   presupuesto: 'float', gastado: 'float', moneda: 'nvarchar(3)', texto: 'nvarchar(max)', beneficio: 'float', cuenta_atraso: 'bit', area: 'nvarchar(400)', cap_ini: 'date', pun_base: 'float', prioritaria: 'bit', atencion: 'nvarchar(200)',
-  base_pres: 'float', base_ini: 'date', base_fin: 'date', act: 'date', est_rev: 'date', deps: 'nvarchar(max)', fin_real: 'date', desde: 'date', sin_sponsor: 'bit', sin_bc: 'bit',
+  base_pres: 'float', base_ini: 'date', base_fin: 'date', act: 'date', est_rev: 'date', deps: 'nvarchar(max)', fin_real: 'date', desde: 'date', sin_sponsor: 'bit', sin_bc: 'bit', categoria: 'nvarchar(100)', avance_reg: 'float',
 };
 
 /** Todos los resúmenes del guardado en una sola ida: escritos de a uno, cada pedido ocupa dos paquetes y la red suma unos 40 ms por fila. */
@@ -171,6 +171,8 @@ export class AzureSqlBackend implements Backend {
         + CASE WHEN @montos = 1 AND r.presupuesto > 0 THEN CASE WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 < 0 THEN 0 WHEN (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 > 1 THEN 1 ELSE (r.beneficio - r.presupuesto) / r.presupuesto * 100 / 200 END * 75 ELSE 0 END
         + CASE WHEN r.lider = N'' THEN 0 ELSE CASE WHEN 1 - ISNULL(l.n, 0) / @cap < 0 THEN 0 ELSE 1 - ISNULL(l.n, 0) / @cap END * 50 END) / 5.0 + 0.5) END` };
     const col = COL[c.orden] ?? 'r.id', sentido = c.dir === -1 ? 'DESC' : 'ASC', mas = c.dir === -1 ? '<' : '>';
+    // agrupada: primero el grupo (ascendente, por código de carácter como la pantalla) y dentro el orden pedido
+    const g = c.grupo ? `r.${c.grupo} COLLATE Latin1_General_BIN2` : '';
     const universo = ['1 = 1'];
     const conIni = !c.alcance.todo;
     if (!c.alcance.todo) universo.push(c.alcance.proyectos
@@ -195,18 +197,27 @@ export class AzureSqlBackend implements Backend {
         .input('area', sql.NVarChar(200), c.area).input('f_fase', sql.NVarChar(100), c.fase).input('f_estado', sql.NVarChar(40), c.estado).input('f_rag', sql.NVarChar(40), c.rag)
         .input('f_tini', sql.NVarChar(200), c.tini).input('f_prioridad', sql.NVarChar(40), c.prio).input('f_lider', sql.NVarChar(200), c.resp).input('n', sql.Int, c.limite + 1)
         .input('cap', sql.Float, c.cap).input('montos', sql.Bit, c.veMontos);
-      if (c.cursor) q.input('cv', typeof c.cursor[0] === 'number' ? sql.Float : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(100), c.cursor[1]);
+      if (c.cursor) q.input('cv', typeof c.cursor[0] === 'number' ? sql.Float : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(100), c.cursor[1]).input('cg', sql.NVarChar(400), c.cursor[2] ?? '');
       return q;
     };
     // sin permiso de montos el presupuesto es una constante, que SQL Server no admite en ORDER BY: ahí queda el orden por id
     const porId = c.orden === 'id' ? `${col} ${sentido}` : c.orden === 'presupuesto' && !c.veMontos ? 'r.id' : `${col} ${sentido}, r.id`;
     // en secuencia: dentro de una transacción todo comparte una sola conexión
     const despues = !c.cursor ? [] : [c.orden === 'id' ? `r.id ${mas} @ci` : `(${col} ${mas} @cv OR (${col} = @cv AND r.id > @ci))`];
+    const tras = g && despues.length ? [`(${g} > @cg OR (${g} = @cg AND ${despues[0]}))`] : despues;
     const filas = (await (await pedir()).query(`SELECT e.*, x.datos FROM (
-        SELECT TOP (@n) r.id, r.lista, r.avance, r.afase, ${desv} AS desv, r.listos, r.total_hitos, r.prox_id, r.prox_nombre, r.prox_fecha, ${col} AS v ${desdeFilas}${[...tabla, ...despues].join(' AND ')}
-        ORDER BY ${porId}) e
+        SELECT TOP (@n) r.id, r.lista, r.avance, r.afase, ${desv} AS desv, r.listos, r.total_hitos, r.prox_id, r.prox_nombre, r.prox_fecha, ${col} AS v, ${g || "N''"} AS grupo ${desdeFilas}${[...tabla, ...tras].join(' AND ')}
+        ORDER BY ${g ? g + ', ' : ''}${porId}) e
       JOIN apih.registros x ON x.lista = e.lista COLLATE DATABASE_DEFAULT AND x.id = e.id COLLATE DATABASE_DEFAULT
-      ORDER BY e.v ${sentido}, e.id OPTION (RECOMPILE)`)).recordset;
+      ORDER BY ${g ? 'e.grupo COLLATE Latin1_General_BIN2, ' : ''}e.v ${sentido}, e.id OPTION (RECOMPILE)`)).recordset;
+    // cabeceras: sobre todas las filas filtradas, no solo las de la página
+    const porGrupo = !g ? [] : (await (await pedir()).query(`SELECT ${g} AS g, r.moneda, COUNT_BIG(*) AS n, SUM(r.presupuesto) AS p, SUM(r.avance_reg) AS av ${desde}${tabla.join(' AND ')} GROUP BY ${g}, r.moneda OPTION (RECOMPILE)`)).recordset;
+    const grupos = new Map<string, { g: string; n: number; presupuesto: Record<string, number>; suma: number }>();
+    for (const x of porGrupo) {
+      const a = grupos.get(x.g) ?? { g: x.g as string, n: 0, presupuesto: {} as Record<string, number>, suma: 0 };
+      a.n += Number(x.n); a.suma += Number(x.av); if (c.veMontos && x.p) a.presupuesto[x.moneda] = Number(x.p);
+      grupos.set(x.g, a);
+    }
     const tipos = (await (await pedir()).query(`SELECT r.es_prop AS p, COUNT_BIG(*) AS n ${desde}${universo.join(' AND ')} GROUP BY r.es_prop OPTION (RECOMPILE)`)).recordset;
     const responsables = (await (await pedir()).query(`SELECT DISTINCT r.lider AS l ${desde}${[...universo, "r.lider <> N''"].join(' AND ')} ORDER BY r.lider OPTION (RECOMPILE)`)).recordset.map((x: any) => x.l as string);
     const sumas = (await (await pedir()).query(`SELECT r.moneda, COUNT_BIG(*) AS n, SUM(r.presupuesto) AS p, SUM(CASE WHEN r.es_prop = 0 THEN r.gastado ELSE 0 END) AS g,
@@ -219,6 +230,7 @@ export class AzureSqlBackend implements Backend {
     const deTipo = (p: boolean): number => Number(tipos.find((x: any) => !!x.p === p)?.n ?? 0);
     return {
       filas, total: sumas.reduce((s: number, x: any) => s + Number(x.n), 0),
+      ...(g ? { grupos: [...grupos.values()].sort((a, b) => (a.g < b.g ? -1 : 1)).map(({ suma, ...a }) => ({ ...a, avance: suma / a.n })) } : {}),
       universo: { proyectos: deTipo(false), propuestas: deTipo(true), responsables }, totales: {
         presupuesto: por('p'), gastado: por('g'), beneficio: por('b'),
         avance: n('np') ? Math.round(n('av') / n('np') * 100) / 100 : 0, atrasados: Number(atrasados),
