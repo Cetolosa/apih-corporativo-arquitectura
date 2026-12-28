@@ -132,10 +132,16 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await comparar('tras guardar');
     await como(null, c => borrarFila(c, 'APIH_Proyectos', 'V31-3'), true);
     await comparar('tras borrar un proyecto');
-    await poner('APIH_Config', 'cfg', { ...(await como(null, c => c.cfg(), true)), umbralCritico: 26 });
+    const cfg = await como(null, c => c.cfg(), true);
+    await poner('APIH_Config', 'cfg', { ...cfg, umbralCritico: 26 });
     expect(await guardado(), 'un cambio de configuración lo invalida').toBeNull();
     await cargarTenedores(b, 50);
     await comparar('tras recalcular');
+    // las demás pruebas comparten la base: se deja como estaba
+    await poner('APIH_Config', 'cfg', cfg);
+    for (const [lista, id] of [['APIH_Hitos', 'v31-h1'], ['APIH_Compromisos', 'v31-c1'], ['APIH_Riesgos', 'v31-r1'], ['APIH_Bitacora', 'v31-b1'], ['APIH_Bitacora', 'v31-b2'], ['APIH_Proyectos', 'V31-1'], ['APIH_Proyectos', 'V31-2']] as const)
+      await como(null, c => borrarFila(c, lista, id), true);
+    await cargarResumenes(b, 50);
   }, 600000);
 
   it('portafolio: el resumen guardado da lo mismo que el cálculo completo, por perfil, filtro y orden, y sigue a los cambios', async () => {
