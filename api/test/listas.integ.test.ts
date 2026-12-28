@@ -21,6 +21,8 @@ import { listaTramites } from '../src/commands/listasTramites.js';
 import { COMANDOS } from '../src/commands/index.js';
 import { perfil } from './helpers.js';
 import { trabajo } from '../src/commands/trabajo.js';
+import { carteraTenedores } from '../src/commands/tenedores.js';
+import { cargarTenedores } from '../src/tools/tenedores.js';
 
 const SERVER = process.env.SQL_TEST_SERVER;
 const VOL = Number(process.env.APIH_VOLUMEN ?? 100_000);
@@ -104,6 +106,37 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       expect(await como(email, c => trabajo(c, pedidas)), `${email} ${pedidas.join()}`).toEqual(await como(email, c => trabajo(c, pedidas, true)));
     expect((await como(ED, c => trabajo(c, [])) as any).trabajo.length).toBeGreaterThan(2);
   });
+
+  it('tenedores: el resumen por proyecto da la misma cartera que el cálculo completo, sigue a los guardados y no vale si está atrasado', async () => {
+    const proy = (id: string, area: string, extra = {}) => poner('APIH_Proyectos', id, { titulo: 'Tenedor ' + id, area, tipo: 'Proyecto', estado: 'En curso', fase: 'Ejecución', lider: 'Ada Admin', creada: dia(-200), inicioPlan: dia(-90), finPlan: dia(30), avance: 40, actualizada: dia(-1), hist: [[dia(-20), 20], [dia(-6), 40]], ...extra });
+    await proy('V31-1', 'V10A'); await proy('V31-2', 'V10B', { finPlan: dia(-20), actualizada: dia(-40), hist: [] }); await proy('V31-3', 'V10A,V10B', { fase: 'Cierre' });
+    await poner('APIH_Hitos', 'v31-h1', { ini: 'V31-1', nombre: 'vencido', fecha: dia(-12) });
+    await poner('APIH_Compromisos', 'v31-c1', { ini: 'V31-2', texto: 'c', estado: 'Abierto', limite: dia(-9), creada: dia(-60) });
+    await poner('APIH_Riesgos', 'v31-r1', { ini: 'V31-1', desc: 'r', estado: 'Abierto', prob: 5, imp: 5, fRev: dia(-2) });
+    await poner('APIH_Bitacora', 'v31-b1', { ini: 'V31-1', tipo: 'Actualización', ts: dia(0) + 'T10:00:00', texto: 'avance' });
+    const hoy = await como(ADM, c => c.hoy()), alc = { todo: true, proyectos: null, areas: [] };
+    const guardado = () => como(ADM, c => c.uow.backend.tenedoresCartera!({ alcance: alc, area: '', hoy }));
+    expect(await guardado(), 'antes de la tarea diaria no vale').toBeNull();
+    const comparar = async (momento: string) => {
+      expect(await guardado(), 'se usa el resumen: ' + momento).not.toBeNull();
+      for (const email of [ADM, ED, RES, TODO]) for (const area of ['Todas', 'V10A', 'V10B', 'NO-EXISTE']) {
+        const a = { p_filtros: { area } };
+        expect(await como(email, c => carteraTenedores(c, a)), `${momento} ${email} ${area}`).toEqual(await como(email, c => carteraTenedores(c, a, true)));
+      }
+    };
+    expect(await cargarTenedores(b, 3)).toBeGreaterThan(2);
+    await comparar('tras la tarea');
+    await poner('APIH_Hitos', 'v31-h1', { ini: 'V31-1', nombre: 'vencido', fecha: dia(-12), completado: true, fechaReal: dia(-12) });
+    await poner('APIH_Bitacora', 'v31-b2', { ini: 'V31-2', tipo: 'Actualización', ts: dia(0) + 'T11:00:00', texto: 'Sin novedades' });
+    await cargarResumenes(b, 2);
+    await comparar('tras guardar');
+    await como(null, c => borrarFila(c, 'APIH_Proyectos', 'V31-3'), true);
+    await comparar('tras borrar un proyecto');
+    await poner('APIH_Config', 'cfg', { ...(await como(null, c => c.cfg(), true)), umbralCritico: 26 });
+    expect(await guardado(), 'un cambio de configuración lo invalida').toBeNull();
+    await cargarTenedores(b, 50);
+    await comparar('tras recalcular');
+  }, 600000);
 
   it('portafolio: el resumen guardado da lo mismo que el cálculo completo, por perfil, filtro y orden, y sigue a los cambios', async () => {
     const extra: any[] = [

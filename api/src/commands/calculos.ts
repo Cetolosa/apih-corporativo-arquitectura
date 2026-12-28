@@ -58,6 +58,24 @@ export function puntaje(j: Obj, roi: number | null, nLider: number, cap: number)
   return rnd((valor * 30 + estr * 25 + roiS * 15 + (6 - esf) * 15 + lidS * 10 + (6 - rie) * 5) / 5);
 }
 
+/** Fin proyectado y días de desviación contra el plan */
+export function proyeccion(j: Obj, hs: Obj[], hoy: string, fases: string[], esProp = false): { fc: string | null; ds: number } {
+  const estado = T(j, 'estado'), finPlan = fechaDe(j, 'finPlan'), fase = T(j, 'fase');
+  const vivo = !en(estado, esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado']) && (estado ?? '') !== 'Stand By';
+  const enFases = fase !== null && fases.includes(fase);
+  let fc: string | null;
+  if (estado === 'Finalizado') fc = fechaDe(j, 'finReal') ?? fechaDe(j, 'finEst') ?? finPlan;
+  else {
+    fc = vacio(j, 'finEst') ? null : fechaDe(j, 'finEst');
+    fc = fc ?? finPlan;
+    let ti: string | null = null;
+    for (const h of hs) if (T(h, 'completado') !== 'true') { const f = fechaDe(h, 'fecha'); if (f !== null && (ti === null || f > ti)) ti = f; }
+    if (ti !== null && enFases && (fc === null || ti > fc)) fc = ti;
+    if (vivo && enFases && num(j, 'avance') < 100 && (fc === null || fc < hoy)) fc = hoy;
+  }
+  return { fc, ds: finPlan !== null && fc !== null ? Math.max(0, dia(fc) - dia(finPlan)) : 0 };
+}
+
 /** apih_calculos_base */
 export async function calculosBase(ctx: Ctx, leer: typeof vis = vis): Promise<Obj> {
   const hoy = await ctx.hoy();
@@ -78,17 +96,7 @@ export async function calculosBase(ctx: Ctx, leer: typeof vis = vis): Promise<Ob
     const tol = await ctx.umbral(j, 'tolDesv'), umb = await ctx.umbral(j, 'umbralCritico');
     const finPlan = fechaDe(j, 'finPlan'), fase = T(j, 'fase');
     const enFases = fase !== null && fases.includes(fase);
-    let fc: string | null;
-    if (estado === 'Finalizado') fc = fechaDe(j, 'finReal') ?? fechaDe(j, 'finEst') ?? finPlan;
-    else {
-      fc = vacio(j, 'finEst') ? null : fechaDe(j, 'finEst');
-      fc = fc ?? finPlan;
-      let ti: string | null = null;
-      for (const h of hs) if (T(h, 'completado') !== 'true') { const f = fechaDe(h, 'fecha'); if (f !== null && (ti === null || f > ti)) ti = f; }
-      if (ti !== null && enFases && (fc === null || ti > fc)) fc = ti;
-      if (vivo && enFases && num(j, 'avance') < 100 && (fc === null || fc < hoy)) fc = hoy;
-    }
-    const ds = finPlan !== null && fc !== null ? Math.max(0, dia(fc) - dia(finPlan)) : 0;
+    const { fc, ds } = proyeccion(j, hs, hoy, fases, esProp);
     const esp = esperado(j, hoy);
     const dsu = vacio(j, 'actualizada') ? 999 : (dif(hoy, fechaDe(j, 'actualizada')) ?? 0);
     const hv = hs.filter(h => T(h, 'completado') !== 'true' && (fechaDe(h, 'fecha') ?? '9999') < hoy && fechaDe(h, 'fecha') !== null).length;

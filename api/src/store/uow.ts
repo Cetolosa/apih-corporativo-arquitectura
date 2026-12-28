@@ -29,6 +29,7 @@ export class UnitOfWork {
   private undo: (() => void)[] = [];
   /** datos derivados que se recalculan en la misma transacción del guardado (lo registra domain/resumen.ts) */
   static derivar: ((backend: Backend) => Promise<unknown>) | null = null;
+  static derivarTenedores: ((backend: Backend) => Promise<unknown>) | null = null;
   constructor(readonly backend: Backend, readonly clock: Clock) {}
 
   ts(): string { return marcaTiempo(this.clock); }
@@ -203,6 +204,8 @@ export class UnitOfWork {
     await this.backend.commit(c);
     const deriva = c.some(x => { const l = x.t === 'put' ? x.row.lista : x.t === 'del' ? x.lista : ''; return l === 'APIH_Proyectos' || l === 'APIH_Propuestas' || l === 'APIH_Hitos' || l === 'APIH_Config'; });
     if (deriva) await UnitOfWork.derivar?.(this.backend);
+    const tenedor = ['APIH_Proyectos', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Compromisos', 'APIH_Cambios', 'APIH_Bitacora'];
+    if (c.some(x => tenedor.includes(x.t === 'put' ? x.row.lista : x.t === 'del' ? x.lista : ''))) await UnitOfWork.derivarTenedores?.(this.backend);
   }
   get pendientes(): number { return this.cambios.length; }
   /** Registros escritos y aún sin confirmar, para que la pantalla relea solo esos. null = hay demasiados o cambió algo que no es un registro. */
