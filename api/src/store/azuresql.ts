@@ -170,6 +170,7 @@ export class AzureSqlBackend implements Backend {
       ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
       : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
     if (c.area) universo.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)');
+    if (c.inis) universo.push('r.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@inis))');
     const tabla = [...universo];
     if (c.tipo) tabla.push(`r.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
     for (const [v, k] of [[c.fase, 'fase'], [c.estado, 'estado'], [c.rag, 'rag'], [c.tini, 'tini'], [c.prio, 'prioridad'], [c.resp, 'lider']]) if (v) tabla.push(`r.${k} = @f_${k}`);
@@ -179,7 +180,7 @@ export class AzureSqlBackend implements Backend {
     const desde = `FROM apih.iniciativa_resumen r ${conIni ? 'JOIN apih.iniciativas i ON i.id = r.id ' : ''}WHERE `;
     const pedir = async (): Promise<sql.Request> => {
       const q = busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
-        .input('hoy', sql.Date, c.hoy).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+        .input('hoy', sql.Date, c.hoy).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? [])).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
         .input('area', sql.NVarChar(200), c.area).input('f_fase', sql.NVarChar(100), c.fase).input('f_estado', sql.NVarChar(40), c.estado).input('f_rag', sql.NVarChar(40), c.rag)
         .input('f_tini', sql.NVarChar(200), c.tini).input('f_prioridad', sql.NVarChar(40), c.prio).input('f_lider', sql.NVarChar(200), c.resp).input('n', sql.Int, c.limite + 1);
       if (c.cursor) q.input('cv', typeof c.cursor[0] === 'number' ? sql.Float : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(100), c.cursor[1]);
@@ -220,6 +221,7 @@ export class AzureSqlBackend implements Backend {
     if (!c.alcance.todo) w.push(c.alcance.proyectos
       ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
       : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    if (c.inis) w.push('r.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@inis))');
     if (c.area) w.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)');
     if (c.tipo) w.push(`r.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
     if (c.resp) w.push('r.lider = @lider');
@@ -227,7 +229,7 @@ export class AzureSqlBackend implements Backend {
     for (const k of busca.keys()) w.push(`r.id IN (SELECT w.id FROM apih.resumen_palabras w WHERE w.palabra LIKE @q${k})`);
     const desde = `FROM apih.iniciativa_resumen r ${c.alcance.todo ? '' : 'JOIN apih.iniciativas i ON i.id = r.id '}WHERE ${w.join(' AND ')}`;
     const pedir = async (): Promise<sql.Request> => busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
-      .input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+      .input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? [])).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
       .input('area', sql.NVarChar(200), c.area).input('lider', sql.NVarChar(200), c.resp);
     const grupos = (await (await pedir()).query(`SELECT r.fase_n, COUNT_BIG(*) AS total, SUM(CASE WHEN r.es_prop = 1 THEN 1 ELSE 0 END) AS propuestas, AVG(r.afase) AS afase ${desde} GROUP BY r.fase_n OPTION (RECOMPILE)`)).recordset
       .map((x: any) => ({ fase_n: Number(x.fase_n), total: Number(x.total), propuestas: Number(x.propuestas), afase: Number(x.afase) }));
@@ -245,6 +247,7 @@ export class AzureSqlBackend implements Backend {
     if (!c.alcance.todo) w.push(c.alcance.proyectos
       ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
       : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    if (c.inis) w.push('r.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@inis))');
     if (c.area) w.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)');
     if (c.tipo) w.push(`r.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
     // fase_n 0–3: propuestas (pipeline); 4–6: en ejecución
@@ -256,7 +259,7 @@ export class AzureSqlBackend implements Backend {
     const desde = `FROM apih.iniciativa_resumen r ${c.alcance.todo ? '' : 'JOIN apih.iniciativas i ON i.id = r.id '}WHERE ${w.join(' AND ')}`;
     const pedir = async (): Promise<sql.Request> => {
       const q = busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
-        .input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+        .input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? [])).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
         .input('area', sql.NVarChar(200), c.area).input('n', sql.Int, c.limite + 1);
       if (c.cursor) q.input('cg', typeof c.cursor[0] === 'number' ? sql.Int : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(40), c.cursor[1]).input('cid', sql.NVarChar(100), c.cursor[2]);
       return q;
@@ -279,6 +282,7 @@ export class AzureSqlBackend implements Backend {
     if (!c.alcance.todo) w.push(c.alcance.proyectos
       ? '(i.con_ficha = 0 OR i.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@proy)))'
       : "(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@areas)))))");
+    if (c.inis) w.push('r.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@inis))');
     if (c.area) w.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)');
     if (c.tipo) w.push(`r.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
     if (c.hideDone) w.push('r.hecho = 0');
@@ -290,7 +294,7 @@ export class AzureSqlBackend implements Backend {
     const base = `SELECT r.id, r.lista, ${carril} AS carril, ${fin} AS fin, r.presupuesto, r.moneda FROM apih.iniciativa_resumen r ${c.alcance.todo ? '' : 'JOIN apih.iniciativas i ON i.id = r.id '}WHERE ${w.join(' AND ')}`;
     const pedir = async (): Promise<sql.Request> => {
       const q = busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
-        .input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
+        .input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? [])).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
         .input('area', sql.NVarChar(200), c.area).input('hoy', sql.NVarChar(10), c.hoy).input('n', sql.Int, c.limite + 1);
       c.cortes.forEach((v, k) => q.input(`c${k}`, sql.NVarChar(10), v));
       if (c.cursor) q.input('cl', sql.NVarChar(400), c.cursor[0]).input('cf', sql.NVarChar(10), c.cursor[1]).input('cid', sql.NVarChar(100), c.cursor[2]);

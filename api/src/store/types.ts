@@ -67,6 +67,7 @@ export interface Resumen {
 }
 /** Página de la tabla de Iniciativas; filas trae hasta limite + 1 */
 export interface ConsultaPortafolio {
+  inis: string[] | null;
   alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; tipo: string; q: string; fase: string; estado: string; rag: string; tini: string; prio: string; resp: string; hideDone: boolean;
   orden: string; dir: 1 | -1; hoy: string; cursor: [string | number, string] | null; limite: number;
   tolerancia: Tolerancia;
@@ -82,16 +83,16 @@ export interface PaginaPortafolio {
 export interface TotalesPortafolio { presupuesto: Record<string, number>; gastado: Record<string, number>; beneficio: Record<string, number>; avance: number; atrasados: number }
 
 /** Tablero por fase: `limites` son las tarjetas pedidas por fase, en el orden del catálogo */
-export interface ConsultaTablero { alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; resp: string; hideDone: boolean; limites: number[] }
+export interface ConsultaTablero { inis: string[] | null; alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; resp: string; hideDone: boolean; limites: number[] }
 export interface GrupoTablero { fase_n: number; total: number; propuestas: number; afase: number }
 export interface PaginaTablero { grupos: GrupoTablero[]; filas: { id: string; datos: string }[] }
 
 /** Cronograma (Gantt y Fases): iniciativas con fechas, por grupo e inicio; filas trae hasta limite + 1 */
-export interface ConsultaCronograma { alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; fases: string; grupo: string; cursor: [string | number, string, string] | null; limite: number }
+export interface ConsultaCronograma { inis: string[] | null; alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; fases: string; grupo: string; cursor: [string | number, string, string] | null; limite: number }
 export interface PaginaCronograma { filas: { id: string; datos: string; grupo: string | number; inicio: string }[]; total: number }
 
 /** Roadmap: entregas (fin proyectado) dentro de cuatro trimestres, por carril; cortes = inicio de cada trimestre y del siguiente a la ventana */
-export interface ConsultaRoadmap { alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; hideDone: boolean; carril: string; cortes: string[]; hoy: string; veMontos: boolean; cursor: [string, string, string] | null; limite: number }
+export interface ConsultaRoadmap { inis: string[] | null; alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; hideDone: boolean; carril: string; cortes: string[]; hoy: string; veMontos: boolean; cursor: [string, string, string] | null; limite: number }
 export interface Carril { carril: string; n: number; presupuesto: Record<string, number> }
 export interface PaginaRoadmap { filas: { id: string; datos: string; carril: string; fin: string }[]; total: number; carriles: Carril[]; entregas: number[]; antes: number; despues: number }
 

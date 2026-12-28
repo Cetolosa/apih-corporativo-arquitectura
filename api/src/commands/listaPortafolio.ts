@@ -1,6 +1,6 @@
 /* Contrato de la tabla de Iniciativas por página (docs/contrato-lectura.md). Cálculo de REFERENCIA: recorre toda la cartera.
  * Sirve para fijar la respuesta y comparar contra él la lectura con resumen guardado; no escala por sí solo. */
-import { T, num, isArr, isObj, type Obj } from '../lib/j.js';
+import { ApihError, T, num, isArr, isObj, type Obj } from '../lib/j.js';
 import { vis } from '../domain/lectura.js';
 import { palabras, terminos } from '../domain/palabras.js';
 import { calculosBase } from './calculos.js';
@@ -28,6 +28,15 @@ const comparar = (a: [Valor, string], b: [Valor, string], dir: number): number =
 const lee = (cursor: string): [Valor, string] | null => {
   try { const c = JSON.parse(cursor); return isArr(c) && c.length === 2 ? [c[0] as Valor, String(c[1])] : null; } catch { return null; }
 };
+
+/** Filtro por persona: la pantalla envía las iniciativas en que participa (ella las tiene a la vista) y aquí solo se acota la consulta. */
+const INIS_MAX = 5000;
+function inisDe(f: Obj): string[] | null {
+  if (!isArr(f.inis)) return null;
+  if (f.inis.length > INIS_MAX || !f.inis.every(x => typeof x === 'string' && x.length <= 100)) throw new ApihError('filtro de iniciativas no válido', '22023');
+  return f.inis as string[];
+}
+const esDe = (inis: string[] | null): ((id: string) => boolean) => { if (!inis) return () => true; const set = new Set(inis); return id => set.has(id); };
 
 /** Toda la cartera visible con sus cifras (cálculo de referencia) */
 async function filasCartera(ctx: Ctx): Promise<Fila[]> {
@@ -57,12 +66,13 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
   const indexada = referencia ? undefined : ctx.uow.backend.portafolioPagina?.bind(ctx.uow.backend);
   if (indexada) {
     const r = await indexada({ ...(await alcance(ctx)), veMontos: await ctx.veMontos(), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
-      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, orden: clave, dir, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
+      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), orden: clave, dir, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
     if (r) return respuesta(ctx, r, limite);
   }
   const todas = await filasCartera(ctx);
   // universo de la pantalla: filtro global de área; el selector de tipo solo acota la tabla
-  const universo = todas.filter(x => !(s('area') && s('area') !== 'Todas' && !(T(x.registro, 'area') ?? '').split(',').map(v => v.trim()).includes(s('area'))));
+  const suya = esDe(inisDe(f));
+  const universo = todas.filter(x => suya(x.id) && !(s('area') && s('area') !== 'Todas' && !(T(x.registro, 'area') ?? '').split(',').map(v => v.trim()).includes(s('area'))));
   const busca = terminos(s('q')), tipo = s('tipo');
   const hecho = (x: Fila) => estaHecha(x.prop, T(x.registro, 'estado') ?? '');
   const igual: [string, string][] = [['fase', 'fase'], ['estado', 'estado'], ['rag', 'rag'], ['tini', 'tipoIni'], ['prio', 'prioridad'], ['resp', 'lider']];
@@ -132,7 +142,7 @@ export async function listaTablero(ctx: Ctx, a: Obj, referencia = false): Promis
   const area = s('area') === 'Todas' ? '' : s('area'), tipo = s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '';
   const indexada = referencia ? undefined : ctx.uow.backend.tableroPagina?.bind(ctx.uow.backend);
   if (indexada) {
-    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), resp: s('resp'), hideDone: f.hideDone === true, limites });
+    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), limites });
     if (r) {
       const ve = await ctx.veMontos(), claves = (await ctx.uow.meta()).claves_monto;
       return armarTablero(r.grupos, r.filas.map(x => {
@@ -141,8 +151,8 @@ export async function listaTablero(ctx: Ctx, a: Obj, referencia = false): Promis
       }));
     }
   }
-  const busca = terminos(s('q'));
-  const filtradas = (await filasCartera(ctx)).filter(x => {
+  const busca = terminos(s('q')), suya = esDe(inisDe(f));
+  const filtradas = (await filasCartera(ctx)).filter(x => suya(x.id)).filter(x => {
     const t = (k: string) => T(x.registro, k) ?? '';
     return t('estado') !== 'Stand By' && !(area && !t('area').split(',').map(v => v.trim()).includes(area)) && !(tipo === 'prj' && x.prop) && !(tipo === 'prop' && !x.prop) &&
       !(s('resp') && t('lider') !== s('resp')) && !(f.hideDone === true && estaHecha(x.prop, t('estado'))) &&
@@ -179,7 +189,7 @@ export async function listaCronograma(ctx: Ctx, a: Obj, referencia = false): Pro
   try { const c = JSON.parse(typeof a.p_cursor === 'string' && a.p_cursor ? a.p_cursor : 'null'); if (isArr(c) && c.length === 3) cur = [c[0] as string | number, String(c[1]), String(c[2])]; } catch { cur = null; }
   const indexada = referencia ? undefined : ctx.uow.backend.cronogramaPagina?.bind(ctx.uow.backend);
   if (indexada) {
-    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), fases: s('fases'), grupo, cursor: cur, limite });
+    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), fases: s('fases'), grupo, inis: inisDe(f), cursor: cur, limite });
     if (r) {
       const ve = await ctx.veMontos(), claves = (await ctx.uow.meta()).claves_monto, vistas = r.filas.slice(0, limite), u = vistas[vistas.length - 1];
       return {
@@ -191,8 +201,8 @@ export async function listaCronograma(ctx: Ctx, a: Obj, referencia = false): Pro
       };
     }
   }
-  const busca = terminos(s('q')), fases = s('fases');
-  const marcadas = (await filasCartera(ctx)).filter(x => {
+  const busca = terminos(s('q')), fases = s('fases'), suya = esDe(inisDe(f));
+  const marcadas = (await filasCartera(ctx)).filter(x => suya(x.id)).filter(x => {
     const t = (k: string) => T(x.registro, k) ?? '', n = CATALOGO.fase.indexOf(t('fase')), hecho = estaHecha(x.prop, t('estado'));
     return t('estado') !== 'Stand By' && t('estado') !== 'Cancelado' && t('inicioPlan') !== '' && t('finPlan') !== '' &&
       !(area && !t('area').split(',').map(v => v.trim()).includes(area)) && !(tipo === 'prj' && x.prop) && !(tipo === 'prop' && !x.prop) &&
@@ -223,7 +233,7 @@ export async function listaRoadmap(ctx: Ctx, a: Obj, referencia = false): Promis
   try { const c = JSON.parse(typeof a.p_cursor === 'string' && a.p_cursor ? a.p_cursor : 'null'); if (isArr(c) && c.length === 3) cur = [String(c[0]), String(c[1]), String(c[2])]; } catch { cur = null; }
   const ve = await ctx.veMontos(), indexada = referencia ? undefined : ctx.uow.backend.roadmapPagina?.bind(ctx.uow.backend);
   if (indexada) {
-    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), hideDone, carril, cortes, hoy: await ctx.hoy(), veMontos: ve, cursor: cur, limite });
+    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), hideDone, inis: inisDe(f), carril, cortes, hoy: await ctx.hoy(), veMontos: ve, cursor: cur, limite });
     if (r) {
       const claves = (await ctx.uow.meta()).claves_monto, vistas = r.filas.slice(0, limite), u = vistas[vistas.length - 1];
       return {
@@ -236,8 +246,8 @@ export async function listaRoadmap(ctx: Ctx, a: Obj, referencia = false): Promis
       };
     }
   }
-  const busca = terminos(s('q'));
-  const todas = (await filasCartera(ctx)).filter(x => {
+  const busca = terminos(s('q')), suya = esDe(inisDe(f));
+  const todas = (await filasCartera(ctx)).filter(x => suya(x.id)).filter(x => {
     const t = (k: string) => T(x.registro, k) ?? '';
     return t('estado') !== 'Stand By' && t('estado') !== 'Cancelado' && !(area && !t('area').split(',').map(v => v.trim()).includes(area)) &&
       !(tipo === 'prj' && x.prop) && !(tipo === 'prop' && !x.prop) && !(hideDone && estaHecha(x.prop, t('estado'))) &&

@@ -184,7 +184,8 @@ Views.roadmap = {
     const t0 = pD(hoy()), f = F('road', { y0: t0.getFullYear(), q0: quarter(hoy()), lane: 'area', q: '', hideDone: false });
     const W = [0, 1, 2, 3].map(k => { const n = f.y0 * 4 + (f.q0 - 1) + k; return { y: Math.floor(n / 4), q: n % 4 + 1, n }; });
     const qs = w => `${w.y}-${pad((w.q - 1) * 3 + 1)}-01`;
-    const p = (0, ENLACES.porPagina)() && f.lane !== 'categoria' && !respSel() && !ENLACES.PRES_MIO ? (0, ENLACES.pagina)('roadmap', 'apih_lista_roadmap', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), hideDone: f.hideDone, lane: f.lane, desde: qs(W[0]) }) : null;
+    const s = (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
+    const p = s && f.lane !== 'categoria' && !ENLACES.PRES_MIO ? (0, ENLACES.enteraSiPersona)((0, ENLACES.pagina)('roadmap', 'apih_lista_roadmap', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), hideDone: f.hideDone, lane: f.lane, desde: qs(W[0]), ...s }), s) : null;
     const d = p && p.d;
     let rows = p ? (d ? d.filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)) : []) : scopeAll().filter(i => porTipo(i) && i.estado !== 'Cancelado');
     if (!p && f.hideDone) rows = rows.filter(isLive);
@@ -209,7 +210,7 @@ Views.roadmap = {
       <label class="tb-l">Carriles<select data-chg="flt" data-v="road" data-f="lane">${selOpts([{ v: 'area', t: 'Por área' }, { v: 'categoria', t: 'Por categoría' }, { v: 'lider', t: 'Por responsable' }, { v: 'fase', t: 'Por fase' }, { v: '', t: 'Sin carriles' }], f.lane)}</select></label>
       <label class="chk tb-c"><input type="checkbox" ${f.hideDone ? 'checked' : ''} data-chg="flt" data-v="road" data-f="hideDone" data-bool="1"> <span>Ocultar cerrados</span></label>
       <span class="mut" style="margin-left:auto;font-size:12px">${before ? before + ' entregadas antes · ' : ''}${after ? after + ' después de la ventana' : ''}</span></div>
-    <div class="road" data-keep="rd"><div class="r-head"><div class="r-lh">Carril</div>${W.map(w => `<div class="${w.n === curN ? 'cur' : ''}"><b>Q${w.q} ${w.y}</b><small>${MES3[(w.q - 1) * 3]}–${MES3[w.q * 3 - 1]} · ${d ? d.entregas[w.n - W[0].n] : rows.filter(i => endN(i) === w.n).length} entregas</small></div>`).join('')}</div>${grid}</div>${p ? (0, ENLACES.piePagina)(p) : ''}`;
+    <div class="road" data-keep="rd"><div class="r-head"><div class="r-lh">Carril</div>${W.map(w => `<div class="${w.n === curN ? 'cur' : ''}"><b>Q${w.q} ${w.y}</b><small>${MES3[(w.q - 1) * 3]}–${MES3[w.q * 3 - 1]} · ${d ? d.entregas[w.n - W[0].n] : rows.filter(i => endN(i) === w.n).length} entregas</small></div>`).join('')}</div>${grid}</div>${(0, ENLACES.conPie)(p, s) ? (0, ENLACES.piePagina)(p) : ''}`;
   }
 };
 Acts.rshift = d => { const f = F('road', {}); if (+d.d === 0) { f.y0 = +hoy().slice(0, 4); f.q0 = quarter(hoy()); } else { const n = f.y0 * 4 + (f.q0 - 1) + +d.d; f.y0 = Math.floor(n / 4); f.q0 = n % 4 + 1; } render(); };

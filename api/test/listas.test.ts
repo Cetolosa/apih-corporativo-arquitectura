@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { Mundo, ADMIN, RESTR } from './helpers.js';
 import { listaHitos, listaBitacora, listaRiesgos } from '../src/commands/listas.js';
 import { listaTramites } from '../src/commands/listasTramites.js';
+import { listaPortafolio, listaTablero, listaCronograma, listaRoadmap } from '../src/commands/listaPortafolio.js';
 
 const m = new Mundo();   // hoy = 2026-10-28
 const ini = (id: string, area: string, extra = {}) => ({ lista: 'APIH_Proyectos', id, j: { titulo: 'T ' + id, area, tipo: 'Proyecto', estado: 'En curso', lider: 'Ada Admin', ...extra } });
@@ -105,5 +106,29 @@ describe('decisiones, cambios y compromisos', () => {
     const r = await leer('acu', ADMIN, { p_filtros: { vista: 'todos' } });
     expect(r.filas.map((x: any) => [x.id, x.src])).toEqual([['a1', 'acu'], ['x1', 'com']]);
     expect(r.totales).toEqual({ abiertos: 2, vencidos: 1, semana: 1, cumplidos: 0 });
+  });
+});
+
+describe('filtro por persona en las vistas de cartera (iniciativas que la pantalla envía)', () => {
+  const b = new Mundo();
+  beforeAll(async () => {
+    const con = { fase: 'Ejecución', inicioPlan: '2026-01-01', finPlan: '2026-12-01' };
+    await b.sembrar([ini('PRJ-001', 'TI', con), ini('PRJ-002', 'Operaciones', con), ini('PRJ-004', 'TI', con)]);
+  });
+  const leer = (cmd: typeof listaPortafolio, inis?: unknown, extra = {}) =>
+    b.como(ADMIN, ctx => cmd(ctx, { p_filtros: { ...(inis === undefined ? {} : { inis }), ...extra } })) as Promise<any>;
+  it('acota filas y totales en iniciativas, tablero, cronograma y roadmap', async () => {
+    for (const [cmd, extra] of [[listaPortafolio, {}], [listaTablero, {}], [listaCronograma, {}], [listaRoadmap, { desde: '2026-01-01' }]] as const) {
+      expect((await leer(cmd, undefined, extra)).total).toBe(3);
+      const r = await leer(cmd, ['PRJ-002', 'PRJ-004', 'NO-EXISTE'], extra);
+      expect(r.filas.map((x: any) => x.id).sort()).toEqual(['PRJ-002', 'PRJ-004']);
+      expect(r.total).toBe(2);
+      expect((await leer(cmd, [], extra)).total).toBe(0);
+    }
+    expect((await leer(listaPortafolio, ['PRJ-002'])).universo.proyectos).toBe(1);
+  });
+  it('rechaza un filtro mal formado o demasiado grande', async () => {
+    await expect(leer(listaPortafolio, [1])).rejects.toThrow('no válido');
+    await expect(leer(listaTablero, Array.from({ length: 5001 }, (_, k) => 'P' + k))).rejects.toThrow('no válido');
   });
 });

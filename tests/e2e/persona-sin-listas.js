@@ -22,19 +22,20 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
     }
   });
   const reposo = async () => { await p.waitForTimeout(900); await p.evaluate(async () => { await DataService.resto; }); await p.waitForFunction(() => !/Cargando|Calculando/.test(document.getElementById('main').innerText), null, { timeout: 30000 }).catch(() => { }); await p.waitForTimeout(300); };
-  const vistas = ['dashboard', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
+  const recargar = async () => { await p.reload(); await p.waitForFunction(() => window.DataService && DataService.svc && DataService.svc.paginas && document.querySelector('[data-chg="respG"]'), null, { timeout: 30000 }); await p.waitForTimeout(300); };
+  const vistas = ['dashboard', 'portfolio', 'roadmap', 'gantt', 'hitos', 'riesgos', 'compromisos', 'cambios', 'analisis', 'capacidad', 'hojaruta'];
   const texto = () => p.evaluate(() => document.getElementById('main').innerText.replace(/\s+/g, ' '));
   const liviana = {}, r = {};
   // el filtro se elige en el selector «Responsable» (vive dentro de un desplegable: se dispara su cambio)
   const elegir = async () => { await p.evaluate(() => { const s = document.querySelector('[data-chg="respG"]'); s.value = 'Quena Persona'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await reposo(); };
   for (const v of vistas) {
-    await p.reload(); await p.waitForTimeout(2000); pedidas.length = 0;
+    await recargar(); pedidas.length = 0;
     await p.evaluate(v => go(v), v); await reposo(); await elegir();
     liviana[v] = await texto(); r[v] = !pedidas.length && await p.evaluate(() => DataService.sinListas);
     if (pedidas.length) errs.push(v + ' pidió ' + pedidas[0]);
   }
   for (const v of vistas) {
-    await p.reload(); await p.waitForTimeout(2000); await p.evaluate(() => DataService.pedirListas());
+    await recargar(); await p.evaluate(() => DataService.pedirListas());
     await p.evaluate(v => go(v), v); await reposo(); await elegir();
     const c = await texto(), l = liviana[v];
     if (l !== c) { let j = 0; while (l[j] === c[j]) j++; r[v] = false; errs.push(v + ' LIVIANA «' + l.slice(j - 40, j + 80) + '» COMPLETA «' + c.slice(j - 40, j + 80) + '»'); }
@@ -42,6 +43,13 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
   // el hito que responde Quena está; el de la iniciativa sin ella, no
   const [suyo, ajeno] = await p.evaluate(() => ['Hito de Quena', 'Sin Quena'].map(t => 'Hito ' + St.ini.find(i => i.titulo === t).id));
   r.filtrado = liviana.hitos.includes(suyo) && !liviana.hitos.includes(ajeno);
+  // si lo de la persona no cabe en una página (aquí, forzada a 2 filas), se carga completo y se ve lo mismo
+  for (const v of ['portfolio', 'roadmap', 'gantt']) {
+    await recargar();
+    await p.evaluate(() => { const rpc = DataService.svc.rpc.bind(DataService.svc); DataService.svc.rpc = (c, a) => rpc(c, /^apih_lista_(portafolio|roadmap|cronograma)$/.test(c) ? { ...a, p_limite: 2 } : a); });
+    await p.evaluate(v => go(v), v); await reposo(); await elegir(); await reposo();
+    r['partida_' + v] = await p.evaluate(() => !DataService.sinListas) && await texto() === liviana[v].replace(/ $/, '');
+  }
   const ok = !errs.length && Object.values(r).every(v => v === true);
   console.log(ok ? 'OK persona-sin-listas' : 'FALLA persona-sin-listas ' + Object.keys(r).filter(k => r[k] !== true).join(',') + ' ' + errs.join('|')); await b.close(); process.exit(ok ? 0 : 1);
 })().catch(e => { console.log('FALLA persona-sin-listas ' + e.message.replace(/\n/g, ' | ').slice(0, 600)); process.exit(1); });
