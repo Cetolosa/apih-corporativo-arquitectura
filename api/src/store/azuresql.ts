@@ -459,7 +459,9 @@ export class AzureSqlBackend implements Backend {
       : `(i.comun = 1 OR EXISTS (SELECT 1 FROM apih.iniciativa_areas a WHERE a.ini = i.id AND (a.area = N'Transversal' OR a.area IN (SELECT value ${bin} FROM OPENJSON(@areas)))))`;
     const permiso = c.alcance.todo ? '1 = 1' : porFicha ? `h.ficha IN (SELECT N'' COLLATE Latin1_General_BIN2 UNION SELECT value ${bin} FROM OPENJSON(@proy))`
       : `(h.comun = 1 OR EXISTS (SELECT 1 FROM STRING_SPLIT(h.alcance, N',') s WHERE s.value ${bin} = N'Transversal' OR s.value ${bin} IN (SELECT value ${bin} FROM OPENJSON(@areas))))`;
-    const enArea = (x: string) => c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${x}.id AND g.area = @area)` : '1 = 1';
+    // filtros globales de la pantalla sobre una iniciativa: área y persona (sus iniciativas)
+    const enArea = (x: string) => [c.area ? `EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = ${x}.id AND g.area = @area)` : '1 = 1',
+      ...(c.inis ? [`${x}.id IN (SELECT value ${bin} FROM OPENJSON(@inis))`] : [])].join(' AND ');
     const fc = 'CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < @hoy) THEN CAST(@hoy AS date) ELSE r.fc END';
     const desv = `ISNULL(CASE WHEN DATEDIFF(day, r.fin_plan, ${fc}) > 0 THEN DATEDIFF(day, r.fin_plan, ${fc}) END, 0)`;
     const FASES = "(N'Planificación', N'Ejecución', N'Transición')";
@@ -473,7 +475,7 @@ export class AzureSqlBackend implements Backend {
     const lt = limite(req, 'tol', c.tolerancia, '@org');
     req.input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas)).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? []))
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.NVarChar(10), c.hoy).input('umbral', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
-      .input('org', sql.Float, c.tolerancia.org);
+      .input('org', sql.Float, c.tolerancia.org).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? []));
     const R = c.resumen;
     if (R) req.input('cierre', sql.Int, R.cierreDias).input('hdias', sql.Int, R.hitosDias).input('pdias', sql.Int, R.proximosDias);
     const dia = (x: string) => `TRY_CONVERT(date, NULLIF(LEFT(${x}, 10), N''), 23)`;

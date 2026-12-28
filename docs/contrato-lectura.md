@@ -31,7 +31,7 @@ Filtros: globales `area`, `persona`; de la tabla `q`, `ini` (`__gen` = sin inici
 
 **Filtro por persona en Iniciativas, Gantt, Roadmap y Bitácora** (`p_filtros.inis`, opcional): iniciativas en que participa la persona, enviadas por la pantalla (máx. 5.000); acota filas y totales. Sin las listas la pantalla usa esta lectura; si el resultado no cabe en una página, ofrece «Cargar más» (aprobado 27-12-2026).
 
-**Contadores del menú con filtro por persona:** la pantalla envía las mismas `p_filtros.inis` y la base cuenta en sus índices; sin ellas (o sobre 5.000) se usa el cálculo sobre las listas.
+**Contadores, Inicio y resumen ejecutivo con filtro por persona:** la pantalla envía las mismas `p_filtros.inis` y la base resuelve con sus índices; sin ellas (o sobre 5.000) se usa el cálculo sobre las listas.
 
 ## `apih_lista_portafolio` (tabla de Iniciativas)
 Filtros: global `area`; de la tabla `tipo` (`prj`, `prop`), `q` (inicio de palabra en código, nombre, líder, sponsor, proveedor y descripción), `fase`, `estado`, `rag`, `tini`, `prio`, `resp`, `hideDone`; `orden` (`id`, `titulo`, `lider`, `fase`, `estado`, `rag`, `prioridad`, `avance`, `afase`, `desv`, `hitosn`, `inicioPlan`, `finPlan`, `presupuesto`) y `dir` (1 o -1). Devuelve por fila el `registro`, sus cálculos (`calc`, como en `apih_calculos`), `afase` e `hitos` (listos, total, próximo); además `total`, `totales` (presupuesto, gastado y beneficio por moneda; `avance` promedio de proyectos; `atrasados` según la tolerancia de quien lidera) y `universo` (proyectos, propuestas, responsables).

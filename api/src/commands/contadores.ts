@@ -8,7 +8,9 @@ import { alcance, esDe, inisDe, umbrales } from './listas.js';
 import { cmdLectura } from './tipos.js';
 
 /** Iniciativas visibles y los filtros globales de la pantalla (área y persona) */
-export async function filtroGlobal(ctx: Ctx, area: string, persona: string) {
+/** `acotar`: las iniciativas que envió la pantalla para la persona (p_filtros.inis); el cálculo sobre las listas las cruza con las que arma aquí */
+export async function filtroGlobal(ctx: Ctx, area: string, persona: string, acotar: string[] | null = null) {
+  const enviada = esDe(acotar);
   const inis = new Map<string, { j: Obj; prop: boolean }>();
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) inis.set(r.id, { j: r.j, prop: r.lista === 'APIH_Propuestas' || T(r.j, 'tipo') === 'Propuesta' });
   const hitos = await vis(ctx, 'APIH_Hitos'), riesgos = await vis(ctx, 'APIH_Riesgos'), decisiones = await vis(ctx, 'APIH_Decisiones'), comites = await vis(ctx, 'APIH_Comites');
@@ -25,7 +27,7 @@ export async function filtroGlobal(ctx: Ctx, area: string, persona: string) {
     for (const r of decisiones) if (!sb(T(r.j, 'ini') ?? '')) sumar(T(r.j, 'solicita'), T(r.j, 'ini') ?? '');
     for (const x of actas) sumar(T(x, 'resp'), T(x, 'ini') ?? '');
   }
-  const enFiltro = (id: string): boolean => (!area || (T(inis.get(id)!.j, 'area') ?? '').split(',').map(x => x.trim()).includes(area)) && (!suyas || suyas.has(id));
+  const enFiltro = (id: string): boolean => (!area || (T(inis.get(id)!.j, 'area') ?? '').split(',').map(x => x.trim()).includes(area)) && (!suyas || suyas.has(id)) && enviada(id);
   return { inis, hitos, riesgos, decisiones, actas, sb, viva, enFiltro };
 }
 
@@ -40,8 +42,7 @@ export async function contadores(ctx: Ctx, a: Obj, referencia = false): Promise<
   const suyas = persona ? inisDe(f) : null;
   const indexada = referencia || (persona && !suyas) ? undefined : ctx.uow.backend.contadores?.bind(ctx.uow.backend);
   if (indexada) return { ...(await indexada({ ...(await alcance(ctx)), area, yo, hoy, ...(await umbrales(ctx)), inis: suyas })) };
-  const g = await filtroGlobal(ctx, area, persona), { inis, hitos, riesgos, decisiones, actas, sb, viva } = g, enviada = esDe(suyas);
-  const enFiltro = (id: string): boolean => g.enFiltro(id) && enviada(id);
+  const { inis, hitos, riesgos, decisiones, actas, sb, viva, enFiltro } = await filtroGlobal(ctx, area, persona, suyas);
   const { umbral, propios } = await umbrales(ctx), deLider = new Map(propios.map(p => [p.lider, p.u]));
   const critico = (r: Obj, ini: string): boolean => (T(r, 'estado') ?? '') !== 'Cerrado'
     && (Number(T(r, 'prob')) || 0) * (Number(T(r, 'imp')) || 0) >= (deLider.get((T(inis.get(ini)?.j ?? {}, 'lider') ?? '').trim().toLowerCase()) ?? umbral);
