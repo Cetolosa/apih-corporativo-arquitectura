@@ -65,8 +65,17 @@ describe('tenedores de la cartera', () => {
     const de = (l: string, k: string, yo: string) => listas[l]!.filter(r => r.j[k] === yo).map(r => r.id);
     m.backend.candidatosCielo = async (yo, personas, inis) => ({ inis: [...new Set([...listas.APIH_Proyectos!.filter(r => personas.includes(r.j.lider)).map(r => r.id), ...inis])],
       cambios: de('APIH_Cambios', 'solicita', yo), compromisos: de('APIH_Compromisos', 'resp', yo), bitacora: de('APIH_Bitacora', 'autor', yo) });
+    const pctDe = new Map<string, { on: number; off: number }>();
+    for (const email of [ADMIN, ED_TI, RESTR]) {
+      const c: any = await m.como(email, x => cielo(x)), t = { on: 0, off: 0 };
+      for (const p of Object.values<any>(c.proy)) for (const s of Object.values(p.st)) { if (s === 'on') t.on++; if (s === 'off') t.off++; }
+      pctDe.set(email, t);
+    }
+    let quien = ADMIN;
+    m.backend.tenedoresCartera = async () => ({ n: 0, on: 0, off: 0, llenas: 0, serie: [], ayuda: { ids: [], total: 0 }, total: pctDe.get(quien)! });
     let parciales = 0;
     for (const email of [ADMIN, ED_TI, RESTR]) for (const pide of [{ inis: ['PRJ-001'], persona: '' }, { inis: ['PRJ-009', 'NO-EXISTE'], persona: 'Ana Otra' }, { inis: [], persona: '' }]) {
+      quien = email;
       const ref: any = await m.como(email, c => cielo(c)), a: any = await m.como(email, c => cielo(c, pide)), caso = `${email} ${JSON.stringify(pide)}`;
       for (const k of ['W', 'tareas', 'yo'] as const) expect(a[k], `${k} ${caso}`).toEqual(ref[k]);
       for (const k of ['proy', 'hist', 'impecables', 'pasos', 'personas'] as const) for (const id of Object.keys(a[k])) expect(a[k][id], `${k} ${id} ${caso}`).toEqual(ref[k][id]);
@@ -75,6 +84,9 @@ describe('tenedores de la cartera', () => {
       if (Object.keys(a.proy).length < Object.keys(ref.proy).length) parciales++;
     }
     expect(parciales, 'de verdad lee solo una parte').toBeGreaterThan(0);
+    delete m.backend.tenedoresCartera;
+    const a: any = await m.como(ADMIN, c => cielo(c, { inis: ['PRJ-001'], persona: '' }));
+    expect(Object.keys(a.proy), 'sin resumen al día calcula todo, una sola vez').toEqual(Object.keys(((await m.como(ADMIN, c => cielo(c))) as any).proy));
     delete m.backend.candidatosCielo;
   });
 });

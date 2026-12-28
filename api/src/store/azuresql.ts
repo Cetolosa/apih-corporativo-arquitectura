@@ -137,6 +137,15 @@ export class AzureSqlBackend implements Backend {
       FROM ${tabla} h JOIN apih.registros r ON r.lista = @l AND r.id = h.id COLLATE DATABASE_DEFAULT WHERE h.ini = @i`);
     return r.recordset.map(this.fila);
   }
+  async hijasVarias(lista: string, inis: string[]): Promise<Row[] | null> {
+    const tramite = ['APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos'].includes(lista);
+    const tabla = tramite ? 'apih.tramites' : lista === 'APIH_Hitos' ? 'apih.hitos' : lista === 'APIH_Riesgos' ? 'apih.riesgos' : lista === 'APIH_Bitacora' ? 'apih.bitacora' : null;
+    if (!tabla) return null;
+    const r = await (await this.req()).input('ids', sql.NVarChar(sql.MAX), JSON.stringify(inis)).input('l', sql.NVarChar(40), lista).query(`SELECT ${AzureSqlBackend.COLS.split(', ').map(c => 'r.' + c).join(', ')}
+      FROM ${tabla} h JOIN apih.registros r ON r.lista = @l AND r.id = h.${tramite ? 'reg' : 'id'} COLLATE DATABASE_DEFAULT
+      WHERE h.ini IN (SELECT CONVERT(nvarchar(100), value) COLLATE Latin1_General_BIN2 FROM OPENJSON(@ids))${tramite ? ' AND h.origen = @l' : ''}`);
+    return r.recordset.map(this.fila);
+  }
   async maxNum(lista: string, pre: string): Promise<number | null> {
     if (['APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos'].includes(lista)) {
       const t = await (await this.req()).input('p', sql.NVarChar(100), pre).input('l', sql.NVarChar(40), lista).query('SELECT MAX(consec) AS num FROM apih.tramites WHERE origen = @l AND pre = @p');

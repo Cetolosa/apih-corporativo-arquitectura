@@ -82,4 +82,10 @@ export async function carteraTenedores(ctx: Ctx, a: Obj, referencia = false): Pr
   return { n: ids.length, on: suma(ids, 'on'), off: suma(ids, 'off'), llenas: ids.filter(id => c.proy[id].lleno === true).length, serie, ayuda: { ids: faltan.slice(0, 4), total: faltan.length }, pct: pct(suma(todos, 'on'), suma(todos, 'off')) };
 }
 
+/** Porcentaje de tenedores encendidos de todo lo visible, desde el resumen guardado; null si no hay resumen al día */
+export async function pctCartera(ctx: Ctx): Promise<number | null> {
+  const r = await ctx.uow.backend.tenedoresCartera?.({ ...(await alcance(ctx)), area: '', hoy: await ctx.hoy() });
+  return r ? pct(r.total.on, r.total.off) : null;
+}
+
 export const tenedoresCmd = { apih_tenedores_cartera: cmdLectura((ctx, a) => carteraTenedores(ctx, a)) };

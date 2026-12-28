@@ -68,6 +68,17 @@ export class UnitOfWork {
     const m = await this.lista(l);
     return [...m.values()].sort(porId);
   }
+  /** Trae de una vez lo que cuelga de varias iniciativas, para que `rowsDe1` no consulte una por una */
+  async precargarHijas(l: string, inis: string[]): Promise<void> {
+    if (this.listas.has(l) || this.todoCargado || !this.backend.hijasVarias) return;
+    const faltan = [...new Set(inis)].filter(i => !this.deBase.has(l + '|' + i));
+    if (!faltan.length) return;
+    const filas = await this.backend.hijasVarias(l, faltan);
+    if (!filas) return;
+    const de = new Map<unknown, Row[]>(faltan.map(i => [i, []]));
+    for (const r of filas) { try { de.get(JSON.parse(r.datos.slice(3))?.ini)?.push(r); } catch { /* sin iniciativa legible: rowsDe1 tampoco la contaría */ } }
+    for (const i of faltan) this.deBase.set(l + '|' + i, de.get(i)!);
+  }
   /** Filas de una lista que cuelgan de una iniciativa, por índice si el almacén lo tiene */
   async rowsDe1(l: string, ini: string): Promise<Row[]> {
     const deIni = (r: Row): boolean => { try { return JSON.parse(r.datos.slice(3))?.ini === ini; } catch { return false; } };
