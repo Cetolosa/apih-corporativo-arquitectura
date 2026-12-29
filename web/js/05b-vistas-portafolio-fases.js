@@ -156,7 +156,9 @@ Views.proyectos = {
       ${planBars(i)}
       <div class="ic-f"><span class="pp">${avatar(i.lider, 20)}<small>${esc(i.lider.split(' ')[0])}</small></span>${prioPill(i.prioridad)}${desv(i) > (0, ENLACES.cfgI)(i,'tolDesv') ? `<span class="pill bad">+${desv(i)} d</span>` : ''}${starsCnt(i) ? `<span class="xtra">${starsCnt(i)}</span>` : ''}</div>
       ${f.mode === 'cards' ? `<div class="ic-x"><span>${icon('flag', 13)} ${hd}/${hs.length} hitos</span><span>${icon('shield', 13)} ${riesgosDe(i.id).filter(riesgoAbierto).length}</span><span>${icon('money', 13)} ${fmtMon(i.presupuesto, monOf(i))}</span><span>${icon('cal', 13)} ${fmtD(forecast(i))}</span></div>${nh ? `<small class="mut">Próx. hito: ${esc(nh.nombre)} · ${fmtD(nh.fecha)}</small>` : ''}` : ''}</article>`; };
-    const body = d && (0, ENLACES.faltanHijas)(d.filas.map(x => x.id)) ? '<p class="mut">Cargando…</p>' : f.mode === 'board'
+    // Tarjetas sin las listas: hasta 200 iniciativas se piden los hitos y riesgos solo de esas; con más, las listas como antes
+    const sueltas = d ? d.filas : !p && f.mode === 'cards' && rows.length <= 200 ? rows : null;
+    const body = sueltas && (0, ENLACES.faltanHijas)(sueltas.map(x => x.id)) ? '<p class="mut">Cargando…</p>' : f.mode === 'board'
       ? `<div class="kanban k4c" data-keep="kb" style="grid-template-columns:repeat(${KF.length},minmax(272px,1fr));overflow-x:auto">${KF.map(fs => { const it = rows.filter(i => i.fase === fs), col = d && d.columnas[fs], n = col ? col.total : it.length; return `<div class="kcol" data-fase="${fs}"><div class="k-h"><i style="background:${FASE_COLOR[fs]}"></i><b>${fs}</b><em>${n}</em>${n ? `<small class="mut" style="margin-left:auto" title="Promedio de avance de la fase activa">fase ${col ? col.afase : Math.round(it.reduce((s, x) => s + avFase(x).v, 0) / it.length)}%</small>` : ''}</div><div class="k-b">${it.map(card).join('')}${col && col.total > it.length && it.length < 500 ? `<button class="btn" data-act="kmas" data-fase="${fs}">Ver más (${col.total - it.length})</button>` : ''}</div></div>`; }).join('')}</div>`
       : `<div class="cards">${rows.sort(by(i => -critScore(i))).map(card).join('') || empty('Sin proyectos')}</div>`;
     const cuenta = d ? { total: d.total, todo: true, propuestas: d.propuestas, proyectos: d.total - d.propuestas } : null;
@@ -243,13 +245,14 @@ Views.fases = {
   render() {
     const f = F('fases', { tab: 'gantt', q: '', open: {}, riesgos: true, id: '', fk: null });
     const pool = scopeAll().filter(i => porTipo(i) && i.estado !== 'Cancelado' && i.inicioPlan && i.finPlan);
+    if (!pool.length) (0, ENLACES.faltanHijas)([]);   // sin iniciativas que mostrar no hace falta traer nada
     if (!pool.length) return pageHead('Fases', 'Fases, hitos y riesgos de cada iniciativa') + empty('Sin iniciativas con fechas para mostrar', 'gantt');
     if (!f.id || !pool.some(i => i.id === f.id)) f.id = (UI.sel && UI.sel.t === 'ini' && pool.some(i => i.id === UI.sel.id)) ? UI.sel.id : (pool.find(isLive) || pool[0]).id;
     const tabs = `<div class="fz-tabs" role="tablist">${FZ_TABS.map(([k, t]) => `<button role="tab" aria-selected="${f.tab === k}" class="${f.tab === k ? 'on' : ''}" data-act="fztab" data-k="${k}">${t}</button>`).join('')}</div>`;
     const selIni = `<label class="tb-l">Iniciativa<select data-chg="flt" data-v="fases" data-f="id">${selOpts(pool.slice().sort(by('id')).map(i => ({ v: i.id, t: i.id + ' · ' + i.titulo })), f.id)}</select></label>`;
     const s = f.tab === 'gantt' && (0, ENLACES.porPagina)() && (0, ENLACES.deLaPersona)();
     const p = s && !ENLACES.PRES_MIO ? (0, ENLACES.pagina)('fases', 'apih_lista_cronograma', { area: St.cfg.areaGlobal, tipo: { prj: 'prj', prop: 'prop' }[planTipo()] || '', q: f.q.trim(), fases: 'all', group: '', ...s }) : null;
-    const falta = (!p || p.d) && (0, ENLACES.faltanHijas)(p ? p.d.filas.map(x => x.id) : f.tab === 'gantt' ? [] : [f.id]);
+    const falta = (p ? p.d : f.tab !== 'gantt') && (0, ENLACES.faltanHijas)(p ? p.d.filas.map(x => x.id) : f.tab === 'gantt' ? [] : [f.id]);
     const body = falta ? '<p class="mut">Cargando…</p>' : f.tab === 'linea' ? this.linea(byId(f.id), f) : f.tab === 'tablero' ? this.tablero(byId(f.id)) : f.tab === 'riesgos' ? this.riesgos(byId(f.id))
       : !p ? this.gantt(pool, f) : !p.d ? (p.error ? (0, ENLACES.piePagina)(p) : '<p class="mut">Cargando…</p>')
         : this.gantt(p.d.filas.map(x => byId(x.id) || Object.assign({ id: x.id, deps: [] }, x.registro)), Object.assign({}, f, { q: '' })) + ((0, ENLACES.conPie)(p, s) ? (0, ENLACES.piePagina)(p) : '');

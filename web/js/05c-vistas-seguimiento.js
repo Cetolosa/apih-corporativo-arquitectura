@@ -299,10 +299,10 @@ const calSrv = e => {
 };
 const calOrden = (a, b) => (a.f < b.f ? -1 : a.f > b.f ? 1 : a.r - b.r);
 /* Calendario con lectura por rango: el servidor da la cantidad y los primeros de cada día y el detalle por página */
-function calPagina(f, start, first, s) {
+function calPagina(f, start, first, s, vista = 'calendario') {
   const fin = new Date(start); fin.setDate(start.getDate() + 41);
   const desde = toISO(start), hasta = toISO(fin), ld = f.day || toISO(first), lh = f.day || toISO(new Date(f.y, f.m + 1, 0, 12));
-  const p = pagina('calendario', 'apih_lista_calendario', { desde, hasta, listaDesde: ld, listaHasta: lh, tipos: ['Hito', 'Entrega', 'Vencimiento'].filter(t => f.types[t]), area: St.cfg.areaGlobal, ini: f.ini, ...(s.inis ? { persona: respSel(), ...s } : {}) });
+  const p = pagina(vista, 'apih_lista_calendario', { desde, hasta, listaDesde: ld, listaHasta: lh, tipos: ['Hito', 'Entrega', 'Vencimiento'].filter(t => f.types[t]), area: St.cfg.areaGlobal, ini: f.ini, ...(s.inis ? { persona: respSel(), ...s } : {}) });
   const d = p.d, loc = calLocales(), todos = loc.comites.concat(loc.resto).filter(e => f.types[e.t]), mios = todos.filter(e => calMatch(e, f));
   const map = {};
   Object.entries((d && d.dias) || {}).forEach(([dia, x]) => { map[dia] = Object.assign(x.top.map(calSrv), { n: x.n }); });
@@ -324,11 +324,17 @@ function calCells(f, map, start, nmax, noSel) {
 }
 function calMesData() {
   const f = F('cal', {}), first = new Date(f.y, f.m, 1, 12), off = (first.getDay() + 6) % 7, start = new Date(f.y, f.m, 1 - off, 12);
+  const s = porPagina() && deLaPersona();
+  if (s && !ENLACES.PRES_MIO && DataService.sinListas) {   // sin las listas: la grilla del mes la da el servidor (cantidad y 4 eventos por día, lo que muestra la ventana)
+    const srv = calPagina(Object.assign({}, f, { day: '' }), start, first, s, 'calendario:mes');
+    return { f, start, map: srv.map, n: srv.enDetalle, falta: !srv.p.d };
+  }
   const ev = calEvents().filter(e => f.types[e.t]).filter(e => calMatch(e, f)), map = {}; ev.forEach(e => (map[e.f] = map[e.f] || []).push(e));
   return { f, start, map, n: ev.filter(e => e.f >= toISO(first) && e.f <= toISO(new Date(f.y, f.m + 1, 0, 12))).length };
 }
 function calModalBody() {
-  const { f, start, map, n } = calMesData();
+  const { f, start, map, n, falta } = calMesData();
+  if (falta) return '<p class="mut" role="status">Cargando…</p>';
   return `<div class="cal-mh"><div class="seg"><button data-act="cmnav" data-d="-1" aria-label="Mes anterior">${icon('chevl', 14)}</button><span class="seg-l" style="min-width:150px">${MESES[f.m]} ${f.y}</span><button data-act="cmnav" data-d="1" aria-label="Mes siguiente">${icon('chev', 14)}</button></div><button class="btn" data-act="cmtoday">Hoy</button><small>${n} eventos en el mes · clic en un día para ver su detalle</small></div>
     <div class="cal cal-big"><div class="cal-h">${DIAS.map(d => `<div>${d}</div>`).join('')}</div><div class="cal-g">${calCells(f, map, start, 4, true)}</div></div>`;
 }
@@ -342,6 +348,7 @@ Acts.cmnav = d => { const f = F('cal', {}); let m = f.m + +d.d, y = f.y; if (m <
 Acts.cmtoday = () => { const t = pD(hoy()), f = F('cal', {}); f.y = t.getFullYear(); f.m = t.getMonth(); calModalRefresh(); };
 Acts.cmday = d => { Modal.close(); Acts.cday(d); };
 Views.calendario = {
+  after() { if ($('#cal-mbody')) calModalRefresh(); },   // la ventana «Mes completo» abierta se repinta al llegar sus datos
   render() {
     const t0 = pD(hoy()); const f = F('cal', { y: t0.getFullYear(), m: t0.getMonth(), types: { 'Hito': 1, 'Comité': 1, 'Entrega': 1, 'Vencimiento': 1, 'Ciclo': 1, 'Otro': 1 }, day: '', area: '', ini: '', resp: '' });
     const first = new Date(f.y, f.m, 1, 12), off = (first.getDay() + 6) % 7, start = new Date(f.y, f.m, 1 - off, 12);
