@@ -2,7 +2,7 @@
 # Construye una sola vez (fuentes verificadas + imagen de la API), prueba y promueve esos mismos artefactos a dev y a producción
 # con la plantilla pipelines/desplegar.yml: no se reconstruye nada durante el despliegue.
 # Variables esperadas en cada grupo de variables (apih-dev, apih-prod; ver docs/despliegue.md §Pipeline):
-#   AZURE_SUBSCRIPTION (service connection), AZURE_SUBSCRIPTION_ID, TENANT_ID, TF_STATE_RG, TF_STATE_SA, TF_STATE_CONTAINER, TF_STATE_KEY,
+#   AZURE_SUBSCRIPTION_ID, TENANT_ID, TF_STATE_RG, TF_STATE_SA, TF_STATE_CONTAINER, TF_STATE_KEY,
 #   SQL_ADMIN_OBJECT_ID, SQL_ADMIN_NOMBRE, SQL_GRUPO_BI, TEAMS_APP_ID
 # Ambientes de Azure DevOps con aprobación manual: apih-dev, apih-prod (la aprobación llega después del plan y antes del apply).
 trigger:
@@ -124,14 +124,14 @@ stages:
     condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/develop'))
     jobs:
       - template: pipelines/desplegar.yml
-        parameters: { ambiente: dev, grupoVariables: apih-dev, ambienteAzdo: apih-dev, redPrivada: false, waf: false }
+        parameters: { ambiente: dev, grupoVariables: apih-dev, ambienteAzdo: apih-dev, conexion: sc-apih-dev, redPrivada: false, waf: false }
 
   - stage: Produccion
-    displayName: Desplegar en producción (27-11)
+    displayName: Desplegar en producción
     dependsOn: Dev
     condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
     jobs:
       # Mismos pasos que Dev; el ambiente apih-prod debe tener aprobadores (Arquitectura, Seguridad, dueño del servicio).
       # Requisitos previos de producción: pentest cerrado (docs/checklist-ti.md, P8).
       - template: pipelines/desplegar.yml
-        parameters: { ambiente: prod, grupoVariables: apih-prod, ambienteAzdo: apih-prod, redPrivada: true, waf: true }
+        parameters: { ambiente: prod, grupoVariables: apih-prod, ambienteAzdo: apih-prod, conexion: sc-apih-prod, poolApp: { name: apih-red-privada }, redPrivada: true, waf: true }
