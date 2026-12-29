@@ -43,8 +43,8 @@ az containerapp job update -n <job_tenedores> -g <resource_group> --image <acr_s
 ```
 
 **Tarea diaria de tenedores (V031).** `<job_tenedores>` corre a las 04:30 UTC y recalcula los tenedores de cada proyecto («Salón de chefs» y «Meta del equipo»).
-Tras instalar o cargar datos, lanzarla una vez: `az containerapp job start -n <job_tenedores> -g <resource_group>`. Mientras no haya corrido en el día, o tras cambiar
-la configuración o las tolerancias propias, esas cifras se calculan leyendo todo (correcto, pero lento con mucho volumen). Sin medir su duración con volumen.
+Tras instalar o cargar datos, lanzarla una vez: `az containerapp job start -n <job_tenedores> -g <resource_group>`. Desde la medianoche hasta que termina la del día se
+muestran las cifras de ayer (V034). Si ayer no terminó, o tras cambiar la configuración o las tolerancias propias, esas cifras se calculan leyendo todo (correcto, pero lento con mucho volumen). Sin medir su duración con volumen.
 
 Verificación: `GET <api_url>/salud` (200) y `GET <api_url>/listo` (200 = llega a la base).
 Variables de la API (las fija Terraform): `APIH_ENTORNO`, `APIH_AUTH=entra`, `ENTRA_TENANT_ID`, `ENTRA_API_AUDIENCIA`, `ENTRA_GRUPO_ADMIN|EDITOR|LECTOR`,
