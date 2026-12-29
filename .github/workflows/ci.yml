@@ -69,8 +69,16 @@ jobs:
       - run: docker image inspect --format '{{.Id}} {{.Config.User}}' apih-api:ci
 
   sql:
-    name: Adaptador Azure SQL · SQL Server real
+    name: Adaptador Azure SQL · SQL Server real (${{ matrix.grupo }})
     runs-on: ubuntu-latest
+    # tres grupos a la vez, cada uno con su SQL Server: entre todos corren todas las pruebas
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { grupo: funcional, filtro: '^(?!.*(con 100\.000|meta:))' }
+          - { grupo: volumen, filtro: 'bitácora con 100\.000|con 100\.000 (iniciativas|compromisos)' }
+          - { grupo: meta, filtro: 'con 100\.000 (hitos|riesgos)|meta:' }
     services:
       sqlserver:
         image: mcr.microsoft.com/mssql/server:2022-latest
@@ -93,7 +101,12 @@ jobs:
       - name: Migraciones V001-V003 y V005 (V004 usa Entra y solo existe en Azure SQL)
         run: node tools/migrar.mjs --servidor localhost --base apih_ci --usuario sa --clave "$SQL_TEST_PASSWORD" --crear-base --confiar-cert --excluir V004
       - name: Dos réplicas de la API escribiendo a la vez
-        run: npm run test:integ
+        if: matrix.grupo == 'funcional'
+        run: npx vitest run test/azuresql.integ.test.ts
+        working-directory: api
+      - name: Lecturas indexadas (${{ matrix.grupo }})
+        env: { FILTRO: '${{ matrix.filtro }}' }
+        run: npx vitest run test/listas.integ.test.ts -t "$FILTRO"
         working-directory: api
 
   lint:
