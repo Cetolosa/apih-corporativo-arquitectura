@@ -10,7 +10,7 @@ parameters:
     type: string
   - name: conexion          # nombre literal de la service connection (Azure DevOps la resuelve al compilar: no admite variables de grupo)
     type: string
-  - name: poolApp           # agente de migraciones y publicación; con red privada debe ser un agente propio con acceso a la red de SQL
+  - name: poolApp           # ejecutor de migraciones y publicación; con red privada debe ser propio, con acceso a la red de SQL
     type: object
     default: { vmImage: ubuntu-latest }
   - name: redPrivada
