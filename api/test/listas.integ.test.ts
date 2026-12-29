@@ -762,6 +762,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
 
   it(`con ${VOL.toLocaleString('es-CL')} riesgos una página responde en menos de 1 s`, async () => {
     await iniciativasDeVolumen();
+    // propio de esta prueba: corre en un grupo de la CI sin la de bitácora, que también lo pone
+    await como(null, async c => { await c.uow.putPerfil(perfil({ email: RES, proyectos: ['v10-ini1', 'v10-ini2', 'v10-ini3'] })); }, true);
+    await poner('APIH_Riesgos', 'v10-rres', { ini: 'v10-ini1', desc: 'Crítico propio del restringido', prob: 5, imp: 5, estado: 'Abierto' });   // para que tenga hallazgos
     for (let d = 0; d < VOL; d += 100_000) await pool.request().query(`WITH n AS (SELECT TOP (${Math.min(100_000, VOL - d)}) ${d} + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) AS k FROM sys.all_columns a CROSS JOIN sys.all_columns b CROSS JOIN sys.objects c)
       INSERT INTO apih.registros (lista, id, datos, area)
       SELECT N'APIH_Riesgos', CONCAT(N'v10-rvol', k), CONCAT(N'p1.{"ini":"v10-ini', 1 + k % 2000, N'","desc":"Riesgo de volumen ', k, N'","cat":"', CASE k % 2 WHEN 0 THEN N'Técnico' ELSE N'Alcance' END, N'","prob":', 1 + k % 5, N',"imp":', 1 + (k / 5) % 5,
