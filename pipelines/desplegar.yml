@@ -8,6 +8,11 @@ parameters:
     type: string
   - name: ambienteAzdo      # ambiente de Azure DevOps (aquí se configuran los aprobadores)
     type: string
+  - name: conexion          # nombre literal de la service connection (Azure DevOps la resuelve al compilar: no admite variables de grupo)
+    type: string
+  - name: poolApp           # agente de migraciones y publicación; con red privada debe ser un agente propio con acceso a la red de SQL
+    type: object
+    default: { vmImage: ubuntu-latest }
   - name: redPrivada
     type: boolean
     default: false
@@ -29,7 +34,7 @@ jobs:
       - task: AzureCLI@2
         displayName: tofu init y plan
         inputs:
-          azureSubscription: $(AZURE_SUBSCRIPTION)
+          azureSubscription: ${{ parameters.conexion }}
           scriptType: bash
           addSpnToEnvironment: true
           scriptLocation: inlineScript
@@ -44,7 +49,9 @@ jobs:
               -var "red_privada=${{ lower(parameters.redPrivada) }}" -var "waf=${{ lower(parameters.waf) }}"
             tofu show -no-color plan.tfplan > plan.txt
             mkdir -p $(Build.ArtifactStagingDirectory)/plan
-            cp plan.tfplan plan.txt $(Build.ArtifactStagingDirectory)/plan/
+            cp plan.txt $(Build.ArtifactStagingDirectory)/plan/
+            # el plan binario puede contener secretos en claro: va al almacén del estado (mismo control de acceso), no a un artefacto
+            az storage blob upload --auth-mode login --account-name "$(TF_STATE_SA)" -c "$(TF_STATE_CONTAINER)" -n "planes/$(TF_STATE_KEY).$(Build.BuildId).tfplan" -f plan.tfplan --overwrite --only-show-errors
       - publish: $(Build.ArtifactStagingDirectory)/plan
         artifact: plan-${{ parameters.ambiente }}
 
@@ -62,13 +69,11 @@ jobs:
           steps:
             - download: current
               artifact: apih
-            - download: current
-              artifact: plan-${{ parameters.ambiente }}
             - template: instalar-tofu.yml
             - task: AzureCLI@2
               displayName: tofu apply del plan aprobado
               inputs:
-                azureSubscription: $(AZURE_SUBSCRIPTION)
+                azureSubscription: ${{ parameters.conexion }}
                 scriptType: bash
                 addSpnToEnvironment: true
                 scriptLocation: inlineScript
@@ -77,7 +82,9 @@ jobs:
                   export ARM_USE_OIDC=true ARM_CLIENT_ID=$servicePrincipalId ARM_OIDC_TOKEN=$idToken ARM_TENANT_ID=$tenantId
                   tofu init -input=false -backend-config="resource_group_name=$(TF_STATE_RG)" -backend-config="storage_account_name=$(TF_STATE_SA)" \
                     -backend-config="container_name=$(TF_STATE_CONTAINER)" -backend-config="key=$(TF_STATE_KEY)" -backend-config="use_azuread_auth=true"
-                  tofu apply -input=false $(Pipeline.Workspace)/plan-${{ parameters.ambiente }}/plan.tfplan
+                  az storage blob download --auth-mode login --account-name "$(TF_STATE_SA)" -c "$(TF_STATE_CONTAINER)" -n "planes/$(TF_STATE_KEY).$(Build.BuildId).tfplan" -f plan.tfplan --only-show-errors
+                  tofu apply -input=false plan.tfplan
+                  az storage blob delete --auth-mode login --account-name "$(TF_STATE_SA)" -c "$(TF_STATE_CONTAINER)" -n "planes/$(TF_STATE_KEY).$(Build.BuildId).tfplan" --only-show-errors
                   mkdir -p $(Build.ArtifactStagingDirectory)/salidas
                   tofu output -json | jq 'with_entries(select(.value.sensitive | not))' > $(Build.ArtifactStagingDirectory)/salidas/salidas.json   # los artefactos no llevan secretos
             - publish: $(Build.ArtifactStagingDirectory)/salidas
@@ -88,7 +95,7 @@ jobs:
     displayName: Migraciones, API y SPA (${{ parameters.ambiente }})
     dependsOn: infra_${{ parameters.ambiente }}
     environment: ${{ parameters.ambienteAzdo }}
-    pool: { vmImage: ubuntu-latest }
+    pool: ${{ parameters.poolApp }}
     variables:
       - group: ${{ parameters.grupoVariables }}
     strategy:
@@ -106,7 +113,7 @@ jobs:
             - task: AzureCLI@2
               displayName: Migraciones de base de datos (solo hacia adelante)
               inputs:
-                azureSubscription: $(AZURE_SUBSCRIPTION)
+                azureSubscription: ${{ parameters.conexion }}
                 scriptType: bash
                 scriptLocation: inlineScript
                 workingDirectory: $(Pipeline.Workspace)/apih
@@ -118,7 +125,7 @@ jobs:
             - task: AzureCLI@2
               displayName: Promover la imagen construida (sin reconstruir) y actualizar la Container App
               inputs:
-                azureSubscription: $(AZURE_SUBSCRIPTION)
+                azureSubscription: ${{ parameters.conexion }}
                 scriptType: bash
                 scriptLocation: inlineScript
                 inlineScript: |
@@ -137,7 +144,7 @@ jobs:
             - task: AzureCLI@2
               displayName: Publicar la SPA, armar el paquete de Teams y verificar /salud y /listo
               inputs:
-                azureSubscription: $(AZURE_SUBSCRIPTION)
+                azureSubscription: ${{ parameters.conexion }}
                 scriptType: bash
                 scriptLocation: inlineScript
                 inlineScript: |

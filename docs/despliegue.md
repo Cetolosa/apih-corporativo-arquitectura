@@ -115,10 +115,11 @@ Luego **Dev** y **Producción** usan la misma plantilla (`pipelines/desplegar.ym
 3. **Aplicación**: migraciones hacia adelante → la imagen se carga desde el artefacto, se verifica que su id es el construido, se sube al ACR y se actualiza la Container App (no hay `docker build` ni `az acr build` en el despliegue) → SPA (con la configuración del ambiente), paquete de Teams y sondas `/salud` y `/listo`.
 
 Para activarlo, TI debe crear:
-1. Una *service connection* de Azure (`AZURE_SUBSCRIPTION`) con federación de identidad.
-2. Grupos de variables `apih-dev` y `apih-prod` con: `AZURE_SUBSCRIPTION`, `AZURE_SUBSCRIPTION_ID`, `TENANT_ID`, `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`, `TF_STATE_KEY`, `SQL_ADMIN_OBJECT_ID`, `SQL_ADMIN_NOMBRE`, `SQL_GRUPO_BI`, `TEAMS_APP_ID`.
+1. Dos *service connections* de Azure con federación de identidad, `sc-apih-dev` y `sc-apih-prod` (si usan otros nombres, se cambian en `azure-pipelines.yml`). Su identidad debe ser miembro del grupo de Entra administrador de SQL (`sql_admin_object_id`), porque ejecuta las migraciones, y tener *Storage Blob Data Contributor* sobre el almacén del estado.
+2. Grupos de variables `apih-dev` y `apih-prod` con: `AZURE_SUBSCRIPTION_ID`, `TENANT_ID`, `TF_STATE_RG`, `TF_STATE_SA`, `TF_STATE_CONTAINER`, `TF_STATE_KEY`, `SQL_ADMIN_OBJECT_ID`, `SQL_ADMIN_NOMBRE`, `SQL_GRUPO_BI`, `TEAMS_APP_ID`.
 3. Ambientes `apih-dev` y `apih-prod` con aprobadores (Arquitectura, Seguridad, dueño del servicio). La aprobación llega después del plan y antes del apply.
-4. La cuenta de almacenamiento del estado remoto de Terraform.
+4. La cuenta de almacenamiento del estado remoto de Terraform (también guarda el plan binario entre `plan` y `apply`).
+5. Para producción, un grupo de agentes propio `apih-red-privada` (Linux con Docker, Azure CLI, jq y Node) en una red emparejada con `vnet-apih-prod` y enlazada a la zona DNS privada `privatelink.database.windows.net`: SQL no tiene acceso público. El emparejamiento se crea tras el primer `apply` y antes de aprobar el paso de migraciones.
 
 La etapa de Producción solo corre desde `main` y tras Dev; no debe aprobarse hasta cerrar el pentest. **Nada de esto se ha ejecutado en Azure DevOps**: la primera corrida en dev validará la sintaxis de la plantilla, la federación y el flujo de la imagen.
 
