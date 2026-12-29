@@ -161,7 +161,9 @@ for (const m of sql.matchAll(/grant\s+execute\s+on\s+function\s+([\s\S]*?)\s+to\
 for (const [n, args] of Object.entries(corp)) {
   if (PENDIENTES_PROTOTIPO.includes(n)) { if (expuestas.has(n)) mal(`comando ${n}: ya está en el Prototipo; sacarlo de PENDIENTES_PROTOTIPO`); continue; }
   if (!expuestas.has(n)) { mal(`comando ${n}: existe en el Corporativo y no en el Prototipo`); continue; }
-  if (JSON.stringify(firmas[n]) !== JSON.stringify(args.filter(a => !(ARGUMENTOS_PENDIENTES[n] || []).includes(a)))) mal(`comando ${n}: argumentos distintos (Prototipo: ${firmas[n]?.join(', ')} · Corporativo: ${args.join(', ')})`);
+  // con argumentos pendientes, el Prototipo puede tener ya la versión con ellos escrita pero sin publicar
+  const sinPend = JSON.stringify(args.filter(a => !(ARGUMENTOS_PENDIENTES[n] || []).includes(a)));
+  if (JSON.stringify(firmas[n]) !== sinPend && !(ARGUMENTOS_PENDIENTES[n] && JSON.stringify(firmas[n]) === JSON.stringify(args))) mal(`comando ${n}: argumentos distintos (Prototipo: ${firmas[n]?.join(', ')} · Corporativo: ${args.join(', ')})`);
 }
 for (const n of expuestas) if (!corp[n] && !AUXILIARES_SQL.includes(n) && !SOLO_TRANSPORTE.includes(n)) mal(`comando ${n}: existe en el Prototipo y no en el Corporativo`);
 
