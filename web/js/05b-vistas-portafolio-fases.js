@@ -245,7 +245,7 @@ Views.fases = {
   render() {
     const f = F('fases', { tab: 'gantt', q: '', open: {}, riesgos: true, id: '', fk: null });
     const pool = scopeAll().filter(i => porTipo(i) && i.estado !== 'Cancelado' && i.inicioPlan && i.finPlan);
-    if (!pool.length) DataService.usoServidor = true;   // sin iniciativas que mostrar no hace falta traer nada
+    if (!pool.length) (0, ENLACES.faltanHijas)([]);   // sin iniciativas que mostrar no hace falta traer nada
     if (!pool.length) return pageHead('Fases', 'Fases, hitos y riesgos de cada iniciativa') + empty('Sin iniciativas con fechas para mostrar', 'gantt');
     if (!f.id || !pool.some(i => i.id === f.id)) f.id = (UI.sel && UI.sel.t === 'ini' && pool.some(i => i.id === UI.sel.id)) ? UI.sel.id : (pool.find(isLive) || pool[0]).id;
     const tabs = `<div class="fz-tabs" role="tablist">${FZ_TABS.map(([k, t]) => `<button role="tab" aria-selected="${f.tab === k}" class="${f.tab === k ? 'on' : ''}" data-act="fztab" data-k="${k}">${t}</button>`).join('')}</div>`;
