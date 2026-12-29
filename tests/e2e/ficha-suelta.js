@@ -1,7 +1,7 @@
 // Sin las listas, el panel y la ficha piden solo lo de su iniciativa y se ven igual que con las listas completas.
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
-const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
+const PESADA = /lista=(?:eq\.)?APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
 (async () => {
   const b = await chromium.launch(launchOpts), p = await b.newPage({ viewport: { width: 1440, height: 1000 } }); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(() => localStorage.setItem('apih_tour22', '1'));

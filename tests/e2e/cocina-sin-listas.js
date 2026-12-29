@@ -1,7 +1,7 @@
 // Mi cocina se ve igual sin las listas completas que con ellas, trayendo solo lo de los proyectos propios y los compromisos propios.
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
-const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacora)\b/i;
+const PESADA = /lista=(?:eq\.)?APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacora)\b/i;
 (async () => {
   const b = await chromium.launch(launchOpts), p = await b.newPage({ viewport: { width: 1440, height: 1000 } }); const errs = []; p.on('pageerror', e => errs.push(e.message));
   await p.addInitScript(() => localStorage.setItem('apih_tour22', '1'));
@@ -43,11 +43,12 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacor
   };
   // El servidor de pruebas calcula siempre todo: aquí se recorta como lo hace Azure SQL (lo pedido y lo propio), para probar de verdad la pantalla
   const lideres = await p.evaluate(() => Object.fromEntries(St.ini.map(i => [i.id, i.lider])));
-  let recortadas = 0;
-  await p.route('**/comandos/apih_cielo', async route => {
+  let recortadas = 0, parciales = 0;
+  await p.route('**/{comandos,rpc}/apih_cielo', async route => {
     const pide = (route.request().postDataJSON() || {}).p_filtros, res = await route.fetch(), j = await res.json();
     const c = j && j.data !== undefined ? j.data : j;
     if (pide && pide.inis && c && c.proy) {
+      if (Object.keys(c.proy).length < Object.keys(lideres).length) parciales++;
       const yo = (c.yo || {}).nombre, ids = new Set([...pide.inis, ...Object.keys(lideres).filter(i => lideres[i] === yo)]);
       for (const k of ['proy', 'hist', 'impecables', 'pasos']) for (const id of Object.keys(c[k] || {})) if (!ids.has(id)) { delete c[k][id]; recortadas++; }
     }
@@ -98,7 +99,7 @@ const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios|Bitacor
   r.pasosAjeno = otros.liviana.pasos === otros.completa.pasos && otros.completa.pasos.length > 0;
   r.panelAjeno = otros.liviana.panel === otros.completa.panel;
   if (!r.pasosAjeno || !r.panelAjeno) { const l = JSON.stringify(otros.liviana), c = JSON.stringify(otros.completa); let k = 0; while (l[k] === c[k]) k++; errs.push('ficha LIVIANA ' + l.slice(k - 80, k + 120) + ' COMPLETA ' + c.slice(k - 80, k + 120)); }
-  r.recortado = recortadas > 0;
+  r.recortado = recortadas > 0 || parciales > 0;   // lo recorta la prueba o ya lo devolvió recortado el servidor
   r.salon = /Salón de chefs \d+ de [1-9]/.test(liviana.sem);
   if (!r.salon) errs.push('salón «' + liviana.sem.slice(liviana.sem.indexOf('Salón'), liviana.sem.indexOf('Salón') + 120) + '»');
   const ok = !errs.length && Object.values(r).every(v => v === true);
