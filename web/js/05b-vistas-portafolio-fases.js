@@ -9,6 +9,12 @@ import { FZ_TABS, GROUPS, PCELL, bindDnD, cutDesc, descIco, faseDescDe, faseNota
 
 
 /* ======================= PORTFOLIO ======================= */
+/* Sin las listas los hitos no están en el navegador: las cifras de la fila vienen del servidor (se anotan al dibujar la página) */
+const HITOS_FILA = new Map();
+const hitosFila = i => {
+  const s = HITOS_FILA.get(i.id); if (s) return s;
+  const h = hitosDe(i.id); return { listos: h.filter(x => x.completado).length, total: h.length, proximo: nextHito(i) };
+};
 const PCOLS = [
   { k: 'tipo', h: 'Tipo', w: 92, t: 'a', f: i => tipoLbl(i), s: i => tipoLbl(i), r: i => tipoPill(i) },
   { k: 'tini', h: 'Tipo de iniciativa', w: 150, f: i => i.tipoIni || '', s: i => (i.tipoIni || '').toLowerCase(), r: i => esc(i.tipoIni || '—') },
@@ -27,13 +33,13 @@ const PCOLS = [
   { k: 'dfase', h: 'Días en fase', w: 100, t: 'p', num: 1, f: i => diasEnFase(i), s: i => diasEnFase(i), r: i => `<span style="color:${semFase(i).c};font-weight:600">${diasEnFase(i)} d</span>` },
   { k: 'avance', h: 'Avance', w: 120, t: 'j', f: i => Math.round(i.avance), s: i => i.avance, r: i => `<span class="avc">${prog(i.avance, i.rag, 6)}<b>${pct(i.avance)}</b></span>` },
   { k: 'afase', h: 'Avance fase', w: 110, f: i => avFase(i).v, s: i => avFase(i).v, r: i => `<span class="avc" title="${esc(avFaseTip(i))}">${prog(avFase(i).v, i.rag || 'Verde', 6)}<b>${avFase(i).v}%</b></span>` },
-  { k: 'hitosn', h: 'Hitos', w: 76, num: 1, f: i => { const h = hitosDe(i.id); return h.filter(x => x.completado).length + '/' + h.length; }, s: i => { const h = hitosDe(i.id); return h.length ? h.filter(x => x.completado).length / h.length : -1; }, r: i => { const h = hitosDe(i.id); return `${h.filter(x => x.completado).length}/${h.length}`; } },
+  { k: 'hitosn', h: 'Hitos', w: 76, num: 1, f: i => { const h = hitosFila(i); return h.listos + '/' + h.total; }, s: i => { const h = hitosFila(i); return h.total ? h.listos / h.total : -1; }, r: i => { const h = hitosFila(i); return `${h.listos}/${h.total}`; } },
   { k: 'inicioPlan', h: 'Inicio Plan / Est.', w: 100, f: i => i.inicioPlan, s: i => i.inicioPlan || '', r: i => fmtD(i.inicioPlan) },
   { k: 'finPlan', h: 'Fin Plan / Objetivo', w: 110, f: i => i.finPlan, s: i => i.finPlan || '', r: i => fmtD(i.finPlan) },
   { k: 'inicioReal', h: 'Inicio Real', w: 90, t: 'j', f: i => i.inicioReal, s: i => i.inicioReal || '', r: i => fmtD(i.inicioReal) },
   { k: 'finReal', h: 'Fin Real', w: 90, t: 'j', f: i => i.finReal, s: i => i.finReal || '', r: i => fmtD(i.finReal) },
   { k: 'desv', h: 'Desv.', w: 80, num: 1, t: 'j', f: i => desv(i), s: i => desv(i), r: i => desv(i) ? `<span class="${desv(i) > (0, ENLACES.cfgI)(i,'tolDesv') ? 'neg' : 'warnt'}">+${desv(i)} d</span>` : '<span class="mut">0 d</span>' },
-  { k: 'hito', h: 'Próximo Hito', w: 220, t: 'j', f: i => { const h = nextHito(i); return h ? h.nombre + ' (' + h.fecha + ')' : ''; }, s: i => { const h = nextHito(i); return h ? h.fecha : '9'; }, r: i => { const h = nextHito(i); if (!h) return '<span class="mut">—</span>'; const e = hitoEstado(h); return `<span class="hn" title="${esc(h.nombre)}">${esc(h.nombre)}</span> <small style="color:${e.c}">${fmtD(h.fecha)}</small>`; } },
+  { k: 'hito', h: 'Próximo Hito', w: 220, t: 'j', f: i => { const h = hitosFila(i).proximo; return h ? h.nombre + ' (' + h.fecha + ')' : ''; }, s: i => { const h = hitosFila(i).proximo; return h ? h.fecha : '9'; }, r: i => { const h = hitosFila(i).proximo; if (!h) return '<span class="mut">—</span>'; const e = hitoEstado(h); return `<span class="hn" title="${esc(h.nombre)}">${esc(h.nombre)}</span> <small style="color:${e.c}">${fmtD(h.fecha)}</small>`; } },
 ];
 /* columnas visibles según el tipo en pantalla: j = solo proyectos · p = solo propuestas · a = solo en vista Todo */
 export function pcols() { const f = F('portfolio', {}); f.tipo = tipoPF(); const T = f.tipo; return PCOLS.filter(c => ((0, ENLACES.modoUI)() === 'simple' && !UI.sx ? ENLACES.COLS_SIMPLE.includes(c.k) : f.cols.includes(c.k)) && (c.t === 'a' ? T === 'Todo' : c.t === 'j' ? T !== 'Propuesta' : c.t === 'p' ? T !== 'Proyecto' : true)); }
@@ -81,6 +87,7 @@ Views.portfolio = {
   render() {
     const f = F('portfolio', { tipo: tipoPF(), q: '', fase: '', estado: '', rag: '', prio: '', resp: '', area: '', group: '', sort: 'id', dir: 1, cols: ['tipo','id','titulo','fase','avance','afase','lider','prioridad','rag','desv','hitosn','estado'], hideDone: false, dens: 'n', col: {} });
     const p = portfolioPagina(f), d = p && p.d;
+    HITOS_FILA.clear(); if (d) d.filas.forEach(x => { if (x.hitos) HITOS_FILA.set(x.id, x.hitos); });
     const rows = !p ? portfolioRows() : d ? d.filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)) : [], cols = pcols().filter(c => !(['tini', 'sponsor'].includes(c.k) && rows.length && rows.every(i => !c.f(i)))), all = scopeTT(f.tipo), nPrj = scopeTT('Proyecto').length, nProp = scopeTT('Propuesta').length;
     const grp = f.group; let body = '';
     const rowH = i => `<tr data-act="sel" data-t="ini" data-id="${i.id}" class="${UI.sel && UI.sel.id === i.id ? 'sel' : ''}">${cols.map(c => `<td class="${c.num ? 'n' : ''} c-${c.k}">${PCELL(c, i)}</td>`).join('')}</tr>`;
