@@ -154,7 +154,9 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     await cargarResumenes(b, 50);
     await comparar('tras la tarea');
     // entre la medianoche y el fin de la tarea del día valen las cifras de ayer; con más atraso o configuración cambiada, no
-    const marcar = (h: number | null, l: number | null) => pool.request().input('h', sql.Date, h === null ? null : dia(h)).input('l', sql.Date, l === null ? null : dia(l))
+    // relativo al «hoy» del servidor (hora de Chile), no al de dia(), que va en UTC
+    const rel = (n: number) => new Date(Date.parse(hoy + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+    const marcar = (h: number | null, l: number | null) => pool.request().input('h', sql.Date, h === null ? null : rel(h)).input('l', sql.Date, l === null ? null : rel(l))
       .query('UPDATE apih.tenedores_estado SET hoy = @h, listo = @l');
     const cifras = await guardado();
     await marcar(-1, -1);
