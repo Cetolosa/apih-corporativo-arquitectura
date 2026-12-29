@@ -1,7 +1,7 @@
 // Con filtro por persona, las vistas que el servidor resuelve se ven igual sin las listas que con ellas.
 const { chromium, launchOpts } = require('./_pw');
 const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
-const PESADA = /lista=APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
+const PESADA = /lista=(?:eq\.)?APIH_(Hitos|Riesgos|Decisiones|Compromisos|Cambios)\b/i;
 (async () => {
   const b = await chromium.launch(launchOpts), p = await b.newPage({ viewport: { width: 1440, height: 1000 } });
   await p.addInitScript(() => localStorage.setItem('apih_tour22', '1'));

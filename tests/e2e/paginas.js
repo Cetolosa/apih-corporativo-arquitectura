@@ -4,7 +4,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
 (async () => {
   const b = await chromium.launch(launchOpts), p = await b.newPage({ viewport: { width: 1280, height: 900 } }); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (/:(propuestas|riesgos|hitos|compromisos|cambios|decisiones):/.test(m.text())) errs.push(m.text()); });
   await p.addInitScript(() => localStorage.setItem('apih_tour22', '1'));
-  const pide = []; p.on('request', r => { const m = r.url().match(/comandos\/(apih_lista_\w+)/); if (m) pide.push({ c: m[1], f: (r.postDataJSON() || {}).p_filtros || {} }); });
+  const pide = []; p.on('request', r => { const m = r.url().match(/(?:comandos|rpc)\/(apih_lista_\w+)/); if (m) pide.push({ c: m[1], f: (r.postDataJSON() || {}).p_filtros || {} }); });
   await p.goto(URL); await p.waitForTimeout(1500);
   if (!await p.evaluate(() => !!(DataService.svc && DataService.svc.paginas))) { console.log('OK paginas (no aplica: sin lectura por página)'); await b.close(); return; }
   const r = {};
@@ -18,7 +18,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   r.busca = pide.at(-1).f.q === 'Entrega 104';
   const id = await p.evaluate(() => document.querySelector('tr[data-t="hito"]').dataset.id);
   await p.click('tr[data-t="hito"] input[type="checkbox"]'); await p.waitForFunction(() => /Completado/.test((document.querySelector('tr[data-t="hito"] .pill') || {}).textContent || ''), null, { timeout: 10000 });
-  r.guarda = await p.evaluate(id => St.hitos.find(h => h.id === id).completado === true, id);
+  r.guarda = await p.evaluate(async id => (await DataService.svc.porCodigo(['APIH_Hitos'], [id])).filas[0].registro.completado === true, id);   // se pregunta al servidor: tras guardar, el navegador puede no conservar la fila
   // las demás listas: cada pantalla pide la suya y muestra lo que devuelve el servidor
   await p.evaluate(async ini => {
     const g = (c, a) => DataService.svc.rpc(c, a);

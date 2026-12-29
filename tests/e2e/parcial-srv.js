@@ -6,7 +6,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await p.addInitScript(() => localStorage.setItem('apih_tour22', '1'));
   await p.goto(URL); await p.waitForTimeout(1500);
   await p.evaluate(() => DataService.pedirListas && DataService.pedirListas());   // esta prueba lee y arma las listas completas a mano
-  if (!await p.evaluate(() => !!(DataService.svc && DataService.svc.paginas))) { console.log('OK parcial-srv (no aplica: sin lectura por página)'); await b.close(); return; }
+  if (!await p.evaluate(() => !!(DataService.svc && DataService.svc.paginas && DataService.svc.releidos))) { console.log('OK parcial-srv (no aplica: sin relectura parcial)'); await b.close(); return; }
   const pedidas = []; p.on('request', q => { if (/\/api\/v1\/registros\?lista=/.test(q.url())) pedidas.push(q.url()); });
   const ini = await p.evaluate(async () => (await cmdServidor('apih_guardar_iniciativa', { p_tipo: 'Proyecto', p_datos: { titulo: 'Parcial', lider: miUsuario(), area: 'BISE', motivoAlta: 'prueba', inicioPlan: addD(hoy(), -60), finPlan: addD(hoy(), 100) } })).id);
   const foto = () => p.evaluate(() => Object.fromEntries(['ini', 'hitos', 'riesgos', 'decisiones', 'compromisos', 'cambios', 'bitacora'].map(c => [c, St[c].map(o => JSON.stringify(o)).sort()])));
