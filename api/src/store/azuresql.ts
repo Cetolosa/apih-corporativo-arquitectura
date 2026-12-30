@@ -2,12 +2,15 @@
    V9: sin esperas largas dentro de la petición. Tiempo máximo por sentencia 15 s, espera del bloqueo 5 s y, ante un error transitorio de Azure SQL,
    a lo más 2 reintentos cortos (250 ms y 750 ms) de la transacción completa; los errores de negocio nunca se reintentan. */
 import sql from 'mssql';
+import { ApihError } from '../lib/j.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
 import type { CarteraTenedores, ConsultaTenedores, Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Tolerancia, DatosResumen, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
+/** número de la última migración que este código necesita; subirlo junto con cada migración nueva de la que dependa la API */
+export const ESQUEMA_MINIMO = 35;
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
 const j = (s: string | null): any => (s ? JSON.parse(s) : []);
 /** Errores transitorios de Azure SQL (documentados por Microsoft) y cortes de conexión: se pueden reintentar porque la transacción se revirtió completa. */
@@ -1207,6 +1210,12 @@ export class AzureSqlBackend implements Backend {
   }
   async ping(): Promise<boolean> { try { await (await this.conectar()).request().query('SELECT 1 AS ok'); return true; } catch { return false; } }
 
+  /** tools/migrar.mjs registra cada migración aplicada (V035 permite leerla); si no se puede leer, la base está atrasada */
+  async esquemaAlDia(): Promise<boolean> {
+    const r = await (await this.conectar()).request().query(`SELECT MAX(TRY_CONVERT(int, SUBSTRING(version, 2, CHARINDEX(N'__', version) - 2))) AS v FROM dbo.__apih_migraciones WHERE version LIKE N'V[0-9]%[_][_]%'`);
+    return Number(r.recordset[0]?.v ?? 0) >= ESQUEMA_MINIMO;
+  }
+
   async yaAplicada(email: string, op: string): Promise<boolean> {
     const r = await (await this.req()).input('e', sql.NVarChar(200), email).input('o', sql.NVarChar(80), op).query('SELECT 1 AS ok FROM apih.operaciones WHERE email=@e AND op=@o');
     return r.recordset.length > 0;
@@ -1225,8 +1234,11 @@ export class AzureSqlBackend implements Backend {
             const r = c.row;
             const q = rq().input('l', sql.NVarChar(40), r.lista).input('i', sql.NVarChar(100), r.id).input('d', sql.NVarChar(sql.MAX), r.datos).input('a', sql.DateTime2(3), new Date(r.actualizado))
               .input('m', sql.NVarChar(200), r.modificado_por).input('ar', sql.NVarChar(400), r.area).input('p', sql.NVarChar(200), r.propietario);
-            await q.query(`UPDATE apih.registros SET datos=@d, actualizado=@a, modificado_por=@m, area=@ar, propietario=@p WHERE lista=@l AND id=@i;
-                           IF @@ROWCOUNT = 0 INSERT INTO apih.registros(lista,id,datos,actualizado,modificado_por,area,propietario) VALUES(@l,@i,@d,@a,@m,@ar,@p);`);
+            const insertar = 'INSERT INTO apih.registros(lista,id,datos,actualizado,modificado_por,area,propietario) VALUES(@l,@i,@d,@a,@m,@ar,@p);';
+            // un alta nunca sobrescribe: si la base ya tiene ese id (también con otras mayúsculas), falla
+            if (c.nuevo) await q.query(insertar).catch((e: any) => { throw e?.number === 2627 || e?.number === 2601 ? new ApihError(`el id «${r.id}» ya existe`, '23505') : e; });
+            else await q.query(`UPDATE apih.registros SET datos=@d, actualizado=@a, modificado_por=@m, area=@ar, propietario=@p WHERE lista=@l AND id=@i;
+                           IF @@ROWCOUNT = 0 ${insertar}`);
             const publico = r.lista === 'APIH_Bitacora' ? textoPublico(r.datos) : null;
             if (publico !== null) await rq().input('i', sql.NVarChar(100), r.id).input('t', sql.NVarChar(sql.MAX), publico).query('UPDATE apih.bitacora SET texto_pub=@t WHERE id=@i AND texto_pub IS NULL');
             break;
@@ -1248,7 +1260,7 @@ export class AzureSqlBackend implements Backend {
             break;
           case 'audit': {
             const a = c.entry;
-            await rq().input('ts', sql.DateTime2(3), new Date(a.ts)).input('e', sql.NVarChar(200), a.email).input('ac', sql.NVarChar(20), a.accion).input('l', sql.NVarChar(40), a.lista).input('i', sql.NVarChar(100), a.id_registro)
+            await rq().input('ts', sql.DateTime2(3), new Date(a.ts)).input('e', sql.NVarChar(200), a.email).input('ac', sql.NVarChar(80), a.accion.slice(0, 80)).input('l', sql.NVarChar(40), a.lista).input('i', sql.NVarChar(100), a.id_registro)
               .input('ar', sql.NVarChar(400), a.area).input('tm', sql.Bit, a.toco_montos).input('cm', sql.NVarChar(sql.MAX), a.campos ? JSON.stringify(a.campos) : null)
               .query('INSERT INTO apih.auditoria(ts,email,accion,lista,id_registro,area,toco_montos,campos) VALUES(@ts,@e,@ac,@l,@i,@ar,@tm,@cm)');
             break;

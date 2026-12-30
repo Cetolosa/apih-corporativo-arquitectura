@@ -102,6 +102,8 @@ export const acceso = {
     if (!['Administra', 'Responsable', 'Colaborador', 'Invitado'].includes(ar)) err('elige un rol: Administra, Responsable, Colaborador o Invitado', 'appRol');
     const rl = ar === 'Administra' ? 'admin' : ar === 'Invitado' ? 'lector' : 'editor';
     const act = d.activo === undefined || d.activo === null ? true : bool(d.activo);
+    // manda el grupo de Entra (p.rol lo refleja): aquí solo se elige entre los roles de ese grupo. Una solicitud pendiente aún no tiene grupo conocido.
+    if (!p!.pendiente && rl !== p!.rol) err(`el grupo de Entra de esta persona solo admite ${p!.rol === 'admin' ? 'Administra' : p!.rol === 'lector' ? 'Invitado' : 'Responsable o Colaborador'}; para cambiarlo, muévela de grupo en Entra`, 'appRol');
     if (em === (await ctx.email()) && (ar !== 'Administra' || !act)) err('no puedes quitarte tu propio acceso de Administra', 'appRol');
     const lst = (v: any, def: string[]) => [...new Set((isArr(v) ? v : def).map((x: any) => String(x).trim()).filter((x: string) => x !== ''))];
     const arr_ = lst(d.areas, p!.areas).filter(x => !x.startsWith('@'));

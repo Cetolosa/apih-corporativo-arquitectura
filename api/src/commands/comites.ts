@@ -35,7 +35,7 @@ export async function guardarComite(ctx: Ctx, pId: string | null, pDatos: Obj): 
   if (txt(x, 'nombre') === null) err('escribe el nombre del comité', 'nombre');
   if (txt(x, 'fecha') === null) err('la fecha es obligatoria', 'fecha');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(T(x, 'fecha') ?? '')) err('fecha inválida', 'fecha');
-  if (txt(x, 'hora') !== null && !/^\d{2}:\d{2}$/.test(T(x, 'hora') ?? '')) err('hora inválida', 'hora');
+  if (txt(x, 'hora') !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(T(x, 'hora') ?? '')) err('hora inválida', 'hora');
   if (!['Programado', 'Realizado', 'Cancelado'].includes(T(x, 'estado') ?? 'Programado')) err('estado inválido', 'estado');
   x = merge({ estado: 'Programado' }, x);
   const id_ = nw ? await nuevoId(ctx, 'APIH_Comites', 'COM') : pId!;

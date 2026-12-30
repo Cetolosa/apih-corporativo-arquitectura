@@ -8,7 +8,7 @@ type Esquema = Obj;
 const N = (t: string | string[]): Esquema => ({ type: [...(Array.isArray(t) ? t : [t]), 'null'] });
 const TXT = (max = 4000): Esquema => ({ ...N('string'), maxLength: max });
 const ID: Esquema = { ...N('string'), maxLength: 64 };
-const BOOL: Esquema = { ...N(['boolean', 'string']), maxLength: 5 };   // los comandos aceptan true/'true'
+const BOOL: Esquema = { ...N(['boolean', 'string']), maxLength: 5, pattern: '^(true|false|t|f)$' };   // los comandos aceptan true/'true'
 const NUM: Esquema = { ...N(['number', 'string']), maxLength: 30 };
 const FECHA: Esquema = { ...N('string'), maxLength: 10 };
 const OBJ: Esquema = N('object');
@@ -31,6 +31,9 @@ export const ARGUMENTOS: Record<string, Esquema> = {
   p_items: LISTA(), p_ids: { ...LISTA(), items: { type: 'string', maxLength: 64 } },
   p_archivo: { ...N(['string', 'object']), maxLength: 2_000_000 },
 };
+
+/** Excepciones por comando: el mismo nombre con un tipo más estrecho */
+const PROPIOS: Record<string, Record<string, Esquema>> = { apih_comite_marcar: { p_valor: BOOL } };
 
 /** Argumentos de cada comando: [permitidos, obligatorios] */
 const C = (permitidos: string, obligatorios = ''): [string[], string[]] => [permitidos.split(' ').filter(Boolean), obligatorios.split(' ').filter(Boolean)];
@@ -86,7 +89,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
 /** JSON Schema del cuerpo de un comando */
 export function esquemaDe(nombre: string): Esquema | null {
   const c = COMANDO_ARGS[nombre]; if (!c) return null;
-  return { type: 'object', additionalProperties: false, required: c[1], properties: Object.fromEntries(c[0].map(k => [k, ARGUMENTOS[k]])) };
+  return { type: 'object', additionalProperties: false, required: c[1], properties: Object.fromEntries(c[0].map(k => [k, PROPIOS[nombre]?.[k] ?? ARGUMENTOS[k]])) };
 }
 
 const tipoDe = (v: any): string => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v);
@@ -97,12 +100,13 @@ export function validarArgs(nombre: string, cuerpo: any): void {
   const e = esquemaDe(nombre);
   if (!e) return fallo(`el comando ${nombre} no tiene esquema`, '');
   if (tipoDe(cuerpo) !== 'object') return fallo('el cuerpo debe ser un objeto', '');
-  for (const k of Object.keys(cuerpo)) if (!(k in e.properties)) fallo(`argumento desconocido «${k}» en ${nombre}`, k);
-  for (const k of e.required) if (!(k in cuerpo)) fallo(`falta el argumento «${k}» en ${nombre}`, k);
+  for (const k of Object.keys(cuerpo)) if (!Object.hasOwn(e.properties, k)) fallo(`argumento desconocido «${k}» en ${nombre}`, k);
+  for (const k of e.required) if (!Object.hasOwn(cuerpo, k) || cuerpo[k] === null) fallo(`falta el argumento «${k}» en ${nombre}`, k);
   for (const [k, v] of Object.entries(cuerpo)) {
     const s = e.properties[k], t = tipoDe(v);
     if (!s.type.includes(t)) fallo(`«${k}» debe ser ${s.type.filter((x: string) => x !== 'null').join(' o ')}`, k);
     if (t === 'string' && s.maxLength !== undefined && (v as string).length > s.maxLength) fallo(`«${k}» supera ${s.maxLength} caracteres`, k);
+    if (t === 'string' && s.pattern && !new RegExp(s.pattern).test(v as string)) fallo(`«${k}» no tiene un valor admitido`, k);
     if (t === 'array') {
       if (s.maxItems !== undefined && (v as any[]).length > s.maxItems) fallo(`«${k}» supera ${s.maxItems} elementos`, k);
       if (s.items) for (const x of v as any[]) if (tipoDe(x) !== s.items.type || (s.items.maxLength && String(x).length > s.items.maxLength)) fallo(`«${k}» tiene elementos inválidos`, k);

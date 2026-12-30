@@ -205,7 +205,8 @@ export async function escribirFila(ctx: Ctx, lista: string, id: string, datos: s
   if (lista === 'APIH_Config' && id === 'seq' && !nuevo) {
     const r: Obj = { ...jn };
     for (const k of Object.keys(jo)) {
-      if (typeof jo[k] === 'number' && typeof jn[k] === 'number') r[k] = Math.max(jo[k], jn[k]);
+      const antes = contador(jo[k]), ahora_ = contador(jn[k]);   // un valor basura guardado no se impone al nuevo
+      if (antes !== null && ahora_ !== null) r[k] = Math.max(antes, ahora_);
       else if (!has(jn, k)) r[k] = jo[k];
     }
     row.datos = 'p1.' + JSON.stringify(r);
@@ -288,22 +289,33 @@ export async function bitacora(ctx: Ctx, ini: string | null, tipo: string, texto
   await conInterno(ctx, async () => { await escribirFila(ctx, 'APIH_Bitacora', bid, 'p1.' + JSON.stringify(j)); });
 }
 
+/** valor utilizable de un contador de ids: entero no negativo y lejos del límite de los enteros seguros; null si es basura */
+export function contador(v: unknown): number | null {
+  const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v) ? Number(v) : NaN;
+  return Number.isSafeInteger(n) && n >= 0 && n <= 1e12 ? n : null;
+}
+const correlativo = (pre: string, n: number): string => pre + '-' + String(n).padStart(3, '0');
+/** primer id desde n que no existe: una alta nunca cae sobre una fila */
+async function libre(ctx: Ctx, lista: string, pre: string, n: number): Promise<number> {
+  while (await ctx.uow.row(lista, correlativo(pre, n))) n++;
+  return n;
+}
+
 /** apih_siguiente: id correlativo por prefijo (PRJ-001…) con contador persistente en Config/seq */
 export async function siguiente(ctx: Ctx, prefijo: string, lista: string): Promise<string> {
   const re = new RegExp('^' + prefijo + '-([0-9]+)$');
   let mx = 0;
-  for (const r of await ctx.uow.rows(lista)) { const m = re.exec(r.id); if (m) mx = Math.max(mx, Number(m[1])); }
+  for (const r of await ctx.uow.rows(lista)) { const m = re.exec(r.id); if (m) mx = Math.max(mx, contador(m[1]) ?? 0); }
   const seqRow = await ctx.uow.row('APIH_Config', 'seq'), cur = seqRow && seqRow.datos.charAt(3) === '{' ? jd(seqRow) : null;
-  const sq = cur && typeof cur[prefijo] === 'number' ? cur[prefijo] : cur && typeof cur[prefijo] === 'string' && /^\d+$/.test(cur[prefijo]) ? Number(cur[prefijo]) : 0;
-  const n = Math.max(mx, sq) + 1;
+  const n = await libre(ctx, lista, prefijo, Math.max(mx, contador(cur?.[prefijo]) ?? 0) + 1);
   await conInterno(ctx, () => escribirFila(ctx, 'APIH_Config', 'seq', 'p1.' + JSON.stringify(merge(jd(seqRow) ?? {}, { [prefijo]: n }))));
-  return prefijo + '-' + String(n).padStart(3, '0');
+  return correlativo(prefijo, n);
 }
 /** apih_nuevo_id: calcula el próximo id sin reservar el contador */
 export async function nuevoId(ctx: Ctx, lista: string, pre: string): Promise<string> {
-  const n = await ctx.uow.maxNum(lista, pre);
-  const seq = jd(await ctx.uow.row('APIH_Config', 'seq')), s = seq && Number.isFinite(Number(seq[pre])) ? Number(seq[pre]) : 0;
-  return pre + '-' + String(Math.max(n, s) + 1).padStart(3, '0');
+  const n = contador(await ctx.uow.maxNum(lista, pre)) ?? 0;
+  const s = contador(jd(await ctx.uow.row('APIH_Config', 'seq'))?.[pre]) ?? 0;
+  return correlativo(pre, await libre(ctx, lista, pre, Math.max(n, s) + 1));
 }
 export { deny };
 

@@ -66,7 +66,8 @@ export class SincronizadorPerfiles {
         await uow.putPerfil({ email: id.email, nombre: id.nombre, rol, app_rol: rol === 'admin' ? 'Administra' : rol === 'lector' ? 'Invitado' : 'Colaborador', areas: [], ve_todo: false, ve_montos: false, gobierna: false, activo: true, cargo: '', capacidad: null, proyectos: [], pendiente: false, solicitado: null });
       } else if (p.rol !== rol) {
         // el grupo manda el rol; una desactivación hecha por Administra se respeta (se revierte solo desde «Usuarios»)
-        await uow.putPerfil({ ...p, rol, app_rol: rol === 'admin' ? 'Administra' : p.app_rol === 'Administra' ? 'Colaborador' : p.app_rol });
+        const app_rol = rol === 'admin' ? 'Administra' : rol === 'lector' ? 'Invitado' : p.app_rol === 'Responsable' ? 'Responsable' : 'Colaborador';
+        await uow.putPerfil({ ...p, rol, app_rol });
       }
     });
     this.visto.set(id.email, { rol, hasta: Date.now() + this.ttlMs });

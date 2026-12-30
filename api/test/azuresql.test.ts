@@ -87,7 +87,7 @@ describe('exclusivo (sp_getapplock dentro de una transacción)', () => {
 describe('commit', () => {
   it('fuera de exclusivo abre y confirma su propia transacción', async () => {
     const b = nuevo();
-    await b.commit([{ t: 'put', row: fila('H1'), nuevo: true }]);
+    await b.commit([{ t: 'put', row: fila('H1'), nuevo: false }]);
     expect(h.log).toEqual(['connect', 'begin', expect.stringMatching(/^tx:UPDATE apih\.registros SET datos=@d/), 'commit']);
   });
   it('si una sentencia falla revierte todo y relanza', async () => {
@@ -98,7 +98,7 @@ describe('commit', () => {
   it('cubre todos los tipos de cambio en el orden recibido', async () => {
     const b = nuevo();
     await b.commit([
-      { t: 'put', row: fila('H1'), nuevo: true }, { t: 'del', lista: 'APIH_Hitos', id: 'H2' },
+      { t: 'put', row: fila('H1'), nuevo: false }, { t: 'del', lista: 'APIH_Hitos', id: 'H2' },
       { t: 'perfil', perfil: { email: 'a@x.cl', nombre: 'A', rol: 'editor', app_rol: 'Colaborador', areas: ['TI'], ve_todo: false, ve_montos: false, gobierna: false, activo: true, cargo: '', capacidad: null, proyectos: [], pendiente: false, solicitado: null } },
       { t: 'sesion', admin: 'a@x.cl', como: 'b@x.cl', hasta: '2026-10-30T00:00:00.000Z' }, { t: 'sesion', admin: 'a@x.cl', como: null },
       { t: 'audit', entry: { ts: '2026-10-29T10:00:00.000Z', email: 'a@x.cl', accion: 'update', lista: 'APIH_Hitos', id_registro: 'H1', area: null, toco_montos: false, campos: ['nombre'] } },

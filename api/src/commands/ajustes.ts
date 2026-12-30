@@ -4,7 +4,7 @@
 import { T, arr, err, deny, isObj, type Obj } from '../lib/j.js';
 import { dia, fechaValida } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
-import { borrarFilaCmd, conInterno, escribirFila } from '../domain/pipeline.js';
+import { borrarFilaCmd, contador, conInterno, escribirFila } from '../domain/pipeline.js';
 import { cmdEscritura } from './tipos.js';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}/;
@@ -37,6 +37,8 @@ export async function guardarAjuste(ctx: Ctx, clave: any, valor: any): Promise<O
   if ((await ctx.rol()) === null) deny('sin acceso');
   if (!CLAVE.test(k)) err('clave de configuración no válida', 'p_clave');
   if (!(await puedeConfig(ctx, k))) deny(`sin permiso para guardar «${k}»`);
+  // los contadores de ids los lleva el servidor. La pantalla los envía al guardar: a quien no administra se le ignoran (un 403 la dejaría reintentando)
+  if (k === 'seq' && (await ctx.rol()) !== 'admin') return { clave: k, ignorado: true };
   const prev = await ctx.uow.row('APIH_Config', k);
   if (k.startsWith('psnap:') && (await ctx.rol()) !== 'admin' && prev && prev.propietario !== (await ctx.email())) deny(`sin permiso para guardar «${k}» (es de otra persona)`);
   const txt = JSON.stringify(valor ?? null);
@@ -45,6 +47,7 @@ export async function guardarAjuste(ctx: Ctx, clave: any, valor: any): Promise<O
   if (k === 'cfg' || k === 'ptema' || k === 'seq' || k.startsWith('psnap:')) { if (!esObj) err(`«${k}» debe ser un objeto`, 'p_valor'); }
   else if (k.startsWith('cfgU:')) { if (!esObj || !isObj(valor.v) || typeof valor.n !== 'string') err('la preferencia personal debe traer nombre (n) y valores (v)', 'p_valor'); }
   else if (!esObj && !esArr) err(`«${k}» debe ser una lista o un objeto`, 'p_valor');
+  if (k === 'seq') for (const [c, v] of Object.entries(valor)) if (contador(v) === null) err(`el contador «${c}» debe ser un número entero entre 0 y 1000000000000`, 'seq.' + c);
   if (k === 'cfg') {
     for (const [c, v] of Object.entries(valor)) {
       const r = RANGOS[c];
