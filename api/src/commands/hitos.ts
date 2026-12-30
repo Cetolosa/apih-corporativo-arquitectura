@@ -11,37 +11,50 @@ import { faltanTransicion } from './ciclo.js';
 export const CATS_HITO = ['Entregable', 'Gobierno', 'Técnico', 'Proveedor', 'Pago', 'Comunicación', 'Otro'];
 export async function catsHito(ctx: Ctx): Promise<string[]> { const c = (await ctx.cfg()).hitoCats; return isArr(c) && c.length > 0 ? c.map(String) : CATS_HITO; }
 
-export async function hitoEstado(ctx: Ctx, id: string, completado: boolean): Promise<Obj> {
+const hecho = (h: Obj): boolean => h.completado === true || T(h, 'completado') === 'true';
+
+/** Única regla de cierre automático: proyecto En curso, en la última fase y sin nada pendiente para Cierre → Finalizado.
+ *  Se evalúa al completar un hito, al crearlo ya completado y al terminar una importación. */
+export async function cierreAutomatico(ctx: Ctx, ini: string): Promise<boolean> {
+  const ir = await ctx.ini(ini);
+  if (!ir || ir.lista !== 'APIH_Proyectos') return false;
+  const i = jd(ir)!, fs = await ctx.fases(false), fase = T(i, 'fase'), hoy = ctx.hoyReal;
+  if (T(i, 'estado') !== 'En curso' || fase !== fs[fs.length - 1]) return false;
+  return conInterno(ctx, async () => {
+    if ((await faltanTransicion(ctx, ir.id, 'Cierre')).length > 0) return false;
+    const f = await avanceFila(ctx, merge(i, { estado: 'Finalizado', finReal: hoy, estadoMotivo: '', estadoRev: null, actualizada: hoy }), ir.id, hoy);
+    await escribirFila(ctx, ir.lista, ir.id, 'p1.' + JSON.stringify(f));
+    await bitacora(ctx, ini, 'Cambio', 'Estado: En curso → Finalizado — cierre automático: se completó lo último de la fase ' + fase);
+    return true;
+  });
+}
+
+/** `diferirCierre`: quien aplica varias filas (importaciones) evalúa el cierre una sola vez, al final */
+export async function hitoEstado(ctx: Ctx, id: string, completado: boolean, diferirCierre = false): Promise<Obj> {
   if ((await ctx.rol()) === null) deny('sin perfil');
   const hoy = ctx.hoyReal;
   const r = await ctx.uow.row('APIH_Hitos', id);
   if (!r) noExiste(`el hito ${id} no existe`);
   if (!(await ctx.editaArea(r!.area))) deny('sin permiso para editar hitos de esta área');
-  let h = merge(jd(r)!, { completado, fechaReal: completado ? hoy : null });
+  const h0 = jd(r)!;
+  // repetir el estado vigente no es una transición: conserva la fecha real y no anota nada
+  if (hecho(h0) === completado) return { completado, fechaReal: h0.fechaReal ?? null, autoCompletado: false };
+  const h = merge(h0, { completado, fechaReal: completado ? hoy : null });
   return conInterno(ctx, async () => {
     await escribirFila(ctx, 'APIH_Hitos', id, 'p1.' + JSON.stringify(h));
-    let auto = false, fase: string | null = null;
     const ir = await ctx.ini(T(h, 'ini') ?? '');
     if (ir) {
       let i = merge(jd(ir)!, { actualizada: hoy });
-      if (ir.lista === 'APIH_Proyectos') {
-        i = await avanceFila(ctx, i, ir.id, hoy);
-        const fs = await ctx.fases(false);
-        if (completado && T(i, 'estado') === 'En curso' && T(i, 'fase') === fs[fs.length - 1] && (await faltanTransicion(ctx, ir.id, 'Cierre')).length === 0) {
-          i = await avanceFila(ctx, merge(i, { estado: 'Finalizado', finReal: hoy, estadoMotivo: '', estadoRev: null }), ir.id, hoy);
-          auto = true;
-        }
-      }
-      fase = T(i, 'fase');
+      if (ir.lista === 'APIH_Proyectos') i = await avanceFila(ctx, i, ir.id, hoy);
       await escribirFila(ctx, ir.lista, ir.id, 'p1.' + JSON.stringify(i));
     }
     await bitacora(ctx, T(h, 'ini'), 'Actualización', (completado ? 'Hito completado: ' : 'Hito reabierto: ') + (T(h, 'nombre') ?? ''));
-    if (auto) await bitacora(ctx, T(h, 'ini'), 'Cambio', 'Estado: En curso → Finalizado — cierre automático: se completó lo último de la fase ' + (fase ?? ''));
+    const auto = completado && !diferirCierre && (await cierreAutomatico(ctx, T(h, 'ini') ?? ''));
     return { completado, fechaReal: h.fechaReal ?? null, autoCompletado: auto };
   });
 }
 
-export async function guardarHito(ctx: Ctx, pId: string | null, pDatos: Obj): Promise<Obj> {
+export async function guardarHito(ctx: Ctx, pId: string | null, pDatos: Obj, diferirCierre = false): Promise<Obj> {
   await exigirCampos(ctx, 'APIH_Hitos', pDatos);
   const hoy = await ctx.hoy(), nw = pId == null || pId.trim() === '';
   const d = limpiar(pDatos, ['id', 'fechaReal']);
@@ -87,8 +100,10 @@ export async function guardarHito(ctx: Ctx, pId: string | null, pDatos: Obj): Pr
     await escribirFila(ctx, ir.lista, ir.id, 'p1.' + JSON.stringify(merge(cur, { actualizada: hoy })));
   });
   await bitacora(ctx, T(h, 'ini'), 'Cambio', nw ? `Hito creado: ${T(h, 'nombre')} (${fmtFecha(T(h, 'fecha'))})` : `Hito actualizado: ${T(h, 'nombre')}`);
-  if (!nw && comp1 !== comp0) await hitoEstado(ctx, id_, comp1);
-  return { id: id_, avisos };
+  if (!nw && comp1 !== comp0) await hitoEstado(ctx, id_, comp1, diferirCierre);
+  const completa = comp1 && (nw || !comp0);
+  if (nw && completa && !diferirCierre) await cierreAutomatico(ctx, T(h, 'ini') ?? '');
+  return { id: id_, avisos, ...(diferirCierre && completa ? { cierrePendiente: T(h, 'ini') } : {}) };
 }
 
 /** apih_plantilla_hitos: crea los hitos de la plantilla de un tipo de iniciativa */
