@@ -181,6 +181,8 @@ export interface Backend {
   /** dentro de una transacción las consultas van de una en una (SQL Server no admite dos a la vez) */
   enTransaccion?(): boolean;
   ping(): Promise<boolean>;
+  /** false si a la base le faltan migraciones; un almacén sin esquema no la define */
+  esquemaAlDia?(): Promise<boolean>;
   /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
   /** iniciativas sin resumen al día (marca todas si cambiaron las fases de la metodología) */
   resumenPendiente?(n: number, fases: string): Promise<string[]>;

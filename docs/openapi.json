@@ -449,7 +449,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -706,7 +707,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   },
                   "p_nota": {
                     "type": [
@@ -1136,7 +1138,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -1499,11 +1502,10 @@
                     "type": [
                       "boolean",
                       "string",
-                      "object",
-                      "array",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -1854,7 +1856,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -3723,7 +3726,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -3987,7 +3991,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -5935,7 +5940,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -7196,7 +7202,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -7826,7 +7833,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   },
                   "p_motivo": {
                     "type": [
@@ -7848,7 +7856,8 @@
                       "string",
                       "null"
                     ],
-                    "maxLength": 5
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   },
                   "p_rev": {
                     "type": [
