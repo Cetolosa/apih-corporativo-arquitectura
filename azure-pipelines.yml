@@ -118,20 +118,16 @@ stages:
           - task: PublishPipelineArtifact@1
             inputs: { targetPath: $(Build.ArtifactStagingDirectory)/apih, artifact: apih }
 
-  - stage: Dev
-    displayName: Desplegar en dev
-    dependsOn: Construir
-    condition: and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/develop'))
-    jobs:
-      - template: pipelines/desplegar.yml
-        parameters: { ambiente: dev, grupoVariables: apih-dev, ambienteAzdo: apih-dev, conexion: sc-apih-dev, redPrivada: false, waf: false }
+  # Cada ambiente son tres etapas (plan, infraestructura, aplicación). Azure DevOps pide las aprobaciones ANTES de iniciar una etapa:
+  # así se revisa plan.txt antes de aplicar y hay una segunda aprobación antes de las migraciones (en producción, tras emparejar la red).
+  - template: pipelines/desplegar.yml
+    parameters: { ambiente: dev, grupoVariables: apih-dev, ambienteAzdo: apih-dev, conexion: sc-apih-dev, redPrivada: false, waf: false,
+                  replicasMin: 1, replicasMax: 3, retencionLogsDias: 30, dependeDe: Construir,
+                  condicion: "and(succeeded(), in(variables['Build.SourceBranch'], 'refs/heads/main', 'refs/heads/develop'))" }
 
-  - stage: Produccion
-    displayName: Desplegar en producción
-    dependsOn: Dev
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
-    jobs:
-      # Mismos pasos que Dev; el ambiente apih-prod debe tener aprobadores (Arquitectura, Seguridad, dueño del servicio).
-      # Requisitos previos de producción: pentest cerrado (docs/checklist-ti.md, P8).
-      - template: pipelines/desplegar.yml
-        parameters: { ambiente: prod, grupoVariables: apih-prod, ambienteAzdo: apih-prod, conexion: sc-apih-prod, poolApp: { name: apih-red-privada }, redPrivada: true, waf: true }
+  # Producción: el ambiente apih-prod debe tener aprobadores (Arquitectura, Seguridad, dueño del servicio).
+  # Requisito previo: pentest cerrado (docs/checklist-ti.md, P8).
+  - template: pipelines/desplegar.yml
+    parameters: { ambiente: prod, grupoVariables: apih-prod, ambienteAzdo: apih-prod, conexion: sc-apih-prod, poolApp: { name: apih-red-privada }, redPrivada: true, waf: true,
+                  replicasMin: 2, replicasMax: 6, retencionLogsDias: 90, dependeDe: dev_app,
+                  condicion: "and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))" }
