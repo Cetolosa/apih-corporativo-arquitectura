@@ -5,6 +5,7 @@ import { horaChile } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { borrarFilaCmd, escribirPlano, exigirCampos } from '../domain/pipeline.js';
 import { cmdEscritura } from './tipos.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { randomBytes } from 'node:crypto';
 
 const LISTA = 'APIH_Notas';
@@ -52,6 +53,7 @@ export async function estadoNota(ctx: Ctx, id: string, estado: string): Promise<
   if (!(await ctx.gobierna())) deny('solo Administra o Responsable pueden abordar o reabrir un comentario');
   if (!['Abordado', 'Abierto'].includes(estado)) err('estado inválido', 'estado');
   const n = await leer(ctx, id);
+  if ((T(n, 'estado') ?? 'Abierto') === estado) return { id };   // otra persona ya lo dejó así: quién y cuándo se conservan
   await escribirPlano(ctx, LISTA, id, estado === 'Abordado' ? merge(n, { estado, por: await nombreDe(ctx), fAb: await ctx.hoy() }) : merge(n, { estado, por: '', fAb: null }));
   return { id };
 }
@@ -60,7 +62,9 @@ export async function vistoNotas(ctx: Ctx, ids: any, visto: boolean): Promise<Ob
   let k = 0; const quien = await nombreDe(ctx), hoy = await ctx.hoy();
   for (const id of isArr(ids) ? ids.map(String) : []) {
     const n = await leer(ctx, id);
-    await escribirPlano(ctx, LISTA, id, merge(n, visto ? { visto: 'Si', vistoPor: quien, fVisto: hoy } : { visto: '', vistoPor: '', fVisto: null })); k++;
+    k++;
+    if ((T(n, 'visto') === 'Si') === visto) continue;   // ya estaba así: se conserva quién la vio primero
+    await escribirPlano(ctx, LISTA, id, merge(n, visto ? { visto: 'Si', vistoPor: quien, fVisto: hoy } : { visto: '', vistoPor: '', fVisto: null }));
   }
   return { n: k };
 }
@@ -73,7 +77,7 @@ export async function eliminarNota(ctx: Ctx, id: string): Promise<Obj> {
 }
 
 export const notas = {
-  apih_nota_guardar: cmdEscritura(async (ctx, a) => guardarNota(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_nota_guardar: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, LISTA, a); return guardarNota(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_nota_estado: cmdEscritura(async (ctx, a) => estadoNota(ctx, String(a.p_id ?? ''), String(a.p_estado ?? ''))),
   apih_nota_visto: cmdEscritura(async (ctx, a) => vistoNotas(ctx, a.p_ids, a.p_visto !== false)),
   apih_nota_eliminar: cmdEscritura(async (ctx, a) => eliminarNota(ctx, String(a.p_id ?? ''))),

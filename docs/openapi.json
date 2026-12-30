@@ -451,6 +451,12 @@
                     ],
                     "maxLength": 5,
                     "pattern": "^(true|false|t|f)$"
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -1602,6 +1608,12 @@
                       "null"
                     ],
                     "maxLength": 64
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -3132,6 +3144,12 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -3505,6 +3523,12 @@
                     "maxLength": 64
                   },
                   "p_datos": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "p_antes": {
                     "type": [
                       "object",
                       "null"
@@ -5799,6 +5823,12 @@
                       "null"
                     ],
                     "maxLength": 4000
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -5881,6 +5911,12 @@
                     "maxLength": 64
                   },
                   "p_datos": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "p_antes": {
                     "type": [
                       "object",
                       "null"
@@ -7902,6 +7938,12 @@
                       "null"
                     ],
                     "maxLength": 40
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
