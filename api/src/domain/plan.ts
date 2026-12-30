@@ -1,5 +1,5 @@
 /* Plan de fases y avance de un proyecto (apih_fases_*, apih_avance_*, apih_ventanas, apih_set_rango_plan…). */
-import { T, has, isArr, isObj, merge, objOr, arr, rnd, type Obj, jeq } from '../lib/j.js';
+import { T, has, isArr, isObj, merge, objOr, arr, rnd, err, type Obj, jeq } from '../lib/j.js';
 import { dia, ISO, iso, add } from '../lib/fecha.js';
 import { Ctx, jd } from './ctx.js';
 
@@ -53,7 +53,15 @@ export async function avanceFila(ctx: Ctx, j0: Obj, id: string, hoy: string): Pr
   if (T(j, 'tipo') === 'Propuesta') return j;
   let m: number | null = typeof j.avanceManual === 'number' ? Math.max(0, Math.min(100, rnd(j.avanceManual))) : null;
   if (!has(j, 'avanceCalc') && m === null && rnd(av) > 0 && rnd(av) !== c) { m = rnd(av); j = merge(j, { avanceManual: m }); }
-  if (T(j, 'estado') === 'Finalizado') return merge(j, { avance: 100, avanceCalc: c });
+  if (T(j, 'estado') === 'Finalizado') {
+    // el cierre queda en la curva (un punto por día); una edición posterior de un proyecto ya cerrado no agrega puntos
+    const hc = isArr(j.hist) ? [...j.hist] : [], u = hc[hc.length - 1];
+    if (u?.[1] !== 100 && (rnd(av) !== 100 || T(j, 'finReal') === hoy)) {
+      if (u && String(u[0]) === hoy) hc[hc.length - 1] = [hoy, 100]; else hc.push([hoy, 100]);
+      j = merge(j, { hist: hc });
+    }
+    return merge(j, { avance: 100, avanceCalc: c });
+  }
   const ef = m ?? c;
   let h = isArr(j.hist) ? [...j.hist] : [];
   const n = h.length;
@@ -67,14 +75,14 @@ export async function avanceFila(ctx: Ctx, j0: Obj, id: string, hoy: string): Pr
 /** apih_distribuir_fases */
 export function distribuirFases(pIni: string, pFin: string, fs: string[]): Obj | null {
   const a = dia(pIni), b = dia(pFin), t = b - a + 1, n = fs.length;
-  if (b < a || n === 0) return null;
+  if (b < a || n === 0 || t < n) return null;   // cada fase necesita al menos un día
   const est4 = n === 4, pw = [15, 55, 15, 15];
   let c = a;
   const o: Obj = {};
   for (let k = 1; k <= n; k++) {
     let d: number, e: number;
     if (k === n) { d = t - (c - a); e = b; }
-    else { d = Math.max(1, rnd(est4 ? (t * pw[k - 1]) / 100 : t / n)); e = c + d - 1; }
+    else { d = Math.min(Math.max(1, rnd(est4 ? (t * pw[k - 1]) / 100 : t / n)), b - c + 1 - (n - k)); e = c + d - 1; }   // deja un día a cada fase que falta
     if (e < c) e = c;
     o[fs[k - 1]] = { ini: iso(c), fin: iso(e) };
     c = e + 1;
@@ -87,6 +95,8 @@ export function setRangoPlan(i0: Obj, pIni: string, pFin: string, fs: string[]):
   let i = i0;
   const cur = objOr(i.fasesFechas);
   if (!ISO.test(pIni) || !ISO.test(pFin) || pFin < pIni) return merge(i, { inicioPlan: pIni === '' ? null : pIni, finPlan: pFin === '' ? null : pFin });
+  const dias = dia(pFin) - dia(pIni) + 1;
+  if (dias < fs.length) err(`el rango plan (${dias} día${dias === 1 ? '' : 's'}) no alcanza para las ${fs.length} fases: deja al menos ${fs.length} días entre inicio y fin`, 'finPlan');
   let explicita = fs.every(f => fechaFaseOk(cur[f]));
   let r0i = 0, r0f = 0;
   if (explicita) { r0i = Math.min(...fs.map(f => dia(cur[f].ini))); r0f = Math.max(...fs.map(f => dia(cur[f].fin))); }
@@ -96,16 +106,17 @@ export function setRangoPlan(i0: Obj, pIni: string, pFin: string, fs: string[]):
     const s0 = r0f - r0i, s1 = dia(pFin) - dia(pIni);
     ff = {};
     let prev: number | null = null;
-    for (const f of fs) {
+    for (const [k, f] of fs.entries()) {
+      const tope = dia(pFin) - (fs.length - 1 - k);
       let a = dia(pIni) + rnd(((dia(cur[f].ini) - r0i) * s1) / s0);
       let b = dia(pIni) + rnd(((dia(cur[f].fin) - r0i) * s1) / s0);
       if (prev !== null && a <= prev) a = prev + 1;
-      if (b < a) b = a;
+      a = Math.min(a, tope);
+      b = Math.min(Math.max(a, b), tope);
       ff[f] = { ini: iso(a), fin: iso(b) }; prev = b;
     }
     ff[fs[0]] = { ...ff[fs[0]], ini: pIni };
-    const uini = dia(ff[ult].ini);
-    ff[ult] = { ...ff[ult], fin: iso(dia(pFin) < uini ? uini : dia(pFin)) };
+    ff[ult] = { ...ff[ult], fin: pFin };
   } else ff = distribuirFases(pIni, pFin, fs);
   if (ff === null) return i;
   const nuevas: Obj[] = [];
@@ -136,6 +147,16 @@ export function moverFinPlan(i: Obj, pFin: string, fs: string[]): Obj {
     return merge(i, { fasesFechas: nf, finPlan: vals.map(v => v.fin).sort().slice(-1)[0], inicioPlan: vals.map(v => v.ini).sort()[0] });
   }
   return setRangoPlan(i, T(i, 'inicioPlan') ?? '', pFin, fs);
+}
+
+/** '' si mover el fin plan de un proyecto es posible; si no, el motivo (la subfase que quedaría fuera de su fase) */
+export function errorMoverFin(i: Obj, pFin: string, fs: string[]): string {
+  const m = moverFinPlan(i, pFin, fs), ff = objOr(m.fasesFechas);
+  for (const sf of arr(m.subfases)) {
+    const w = ff[T(sf, 'fase') ?? ''];
+    if (w && fuera(sf, w)) return `la subfase «${T(sf, 'nombre') ?? ''}» (${T(sf, 'inicio')} → ${T(sf, 'fin')}) quedaría fuera de ${T(sf, 'fase')} (${w.ini} → ${w.fin}): reprograma la subfase antes de cambiar el fin`;
+  }
+  return '';
 }
 
 /** apih_ventanas: ventana de cada fase (fechas, hitos y avance) */

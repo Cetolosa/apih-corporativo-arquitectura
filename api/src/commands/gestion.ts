@@ -2,7 +2,7 @@
 import { ApihError, T, arr, deny, err, isObj, merge, noExiste, omit, txt, limpiar, type Obj } from '../lib/j.js';
 import { ISO, add, dia, fechaValida, fmtFecha } from '../lib/fecha.js';
 import { Ctx, areaVis, jd } from '../domain/ctx.js';
-import { avanceFila, moverFinPlan } from '../domain/plan.js';
+import { avanceFila, errorMoverFin, moverFinPlan } from '../domain/plan.js';
 import { bitacora, conInterno, escribirFila, escribirPlano, exigirCampos, nuevoId, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura, bool, strOrNull } from './tipos.js';
 import { aprobarPropuesta } from './ciclo.js';
@@ -133,6 +133,7 @@ export async function solicitarCambio(ctx: Ctx, a: Obj): Promise<Obj> {
   const i = jd(ir)!, fant = txt({ x: T(i, 'finPlan') }, 'x');
   if (fnue !== null && fnue === fant && pnue === 0) err('la nueva fecha es igual a la actual', 'fNue');
   if (fnue !== null && (T(i, 'inicioPlan') ?? '') !== '' && fnue < T(i, 'inicioPlan')!) err(`la nueva fecha de fin no puede ser anterior al inicio plan (${T(i, 'inicioPlan')})`, 'fNue');
+  if (fnue !== null && ir!.lista === 'APIH_Proyectos') { const e = errorMoverFin(i, fnue, await ctx.fases(false)); if (e !== '') err(e, 'fNue'); }
   return conInterno(ctx, async () => {
     const id = await siguiente(ctx, 'CHG', 'APIH_Cambios');
     const c = { id, ini: pIni, tipo, desc: desc.trim(), motivo: motivo.trim(), impacto, fNue: fnue, pNue: pnue, solicita: (per!.nombre ?? null) ?? per!.email, fAnt: fant, pAnt: Number(T(i, 'presupuesto')) || 0, estado: 'Solicitado', aprobador: '', fDec: null, nota: '', creada: hoy };
@@ -168,6 +169,7 @@ export async function resolverCambio(ctx: Ctx, id: string, estado: string, pNota
     await escribirFila(ctx, 'APIH_Cambios', id, 'p1.' + JSON.stringify(c));
     if (ap) {
       if (txt(c, 'fNue') !== null) {
+        if (ir!.lista === 'APIH_Proyectos') { const e = errorMoverFin(i, T(c, 'fNue')!, await ctx.fases(false)); if (e !== '') err(e, 'fNue'); }
         i = moverFinPlan(i, T(c, 'fNue')!, await ctx.fases(ir!.lista === 'APIH_Propuestas'));
         if (txt(i, 'finEst') === null || T(i, 'finEst')! < T(c, 'fNue')!) i = merge(i, { finEst: T(c, 'fNue') });
       }
