@@ -13,12 +13,12 @@ Resumen: de **28 ítems**, ✅ 14 · ⏳ 7 · 🟡 3 · ❌ 2 · ➖ 2.
 | Cifra | Valor | Origen |
 |---|---|---|
 | Comandos `apih_*` de la API | 89 | `api/src/http/esquemas.ts` |
-| Migraciones | 34 (V001–V034) | `db/azure-sql/migraciones` |
-| Pruebas de la API | 261 aprobadas, 0 con falla, 30 omitidas (requieren SQL Server). De ellas, 40 son de contrato. | `test-results/api-junit.xml` |
-| Cobertura de la API | 63,4 % de líneas y 70,9 % de ramas | `test-results/cobertura` |
+| Migraciones | 35 (V001–V035) | `db/azure-sql/migraciones` |
+| Pruebas de la API | 306 aprobadas, 0 con falla, 32 omitidas (requieren SQL Server). De ellas, 40 son de contrato. | `test-results/api-junit.xml` |
+| Cobertura de la API | 68,1 % de líneas y 73,0 % de ramas | `test-results/cobertura` |
 | Pruebas e2e definidas | 68 (cifra de la lista, no de una ejecución) | `tools/correr-e2e.mjs` |
 
-Generado con `node tools/cifras-docs.mjs` sobre el commit `a57f792`. Volver a generar tras cualquier cambio de código.
+Generado con `node tools/cifras-docs.mjs` sobre el commit `bc43a45`. Volver a generar tras cualquier cambio de código.
 <!-- cifras:fin -->
 
 Verificaciones: `npm run test:ci`, `node tools/correr-e2e.mjs`, `node tools/lint-front.mjs`, `node tools/lint-terminos.mjs`, `node tools/migrar.mjs --seco`, `tofu fmt`/`validate`. Están definidas en `azure-pipelines.yml` (nunca ejecutado) y en GitHub Actions; el resultado vigente es el de la última corrida de cada una.

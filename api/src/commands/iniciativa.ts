@@ -198,7 +198,7 @@ export async function guardarDocumento(ctx: Ctx, pIni: string, pId: string | nul
   let d: Obj = {}, did: string;
   if (nw) {
     const ir = await ctx.ini(pIni);
-    if (!ir) err('la iniciativa no existe', 'nombre');
+    if (!ir || !(await ctx.ve(ir))) err('la iniciativa no existe', 'nombre');
     if (!((await ctx.editaArea(ir!.area)) || (await ctx.gobierna()))) deny('no puedes agregar documentos a esta iniciativa');
   } else {
     const r = await ctx.uow.row('APIH_Documentos', pId!);

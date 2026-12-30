@@ -300,7 +300,7 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
         if (i.base === undefined || i.base === null) {
           if ((T(i, 'inicioPlan') ?? '') !== '' && (T(i, 'finPlan') ?? '') !== '') {
             const hs = (await hitosDe(ctx, id)).map(x => ({ id: T(x, 'id'), nombre: T(x, 'nombre'), fecha: T(x, 'fecha') }));
-            i = merge(i, { base: { fecha: hoy, inicio: T(i, 'inicioPlan'), fin: T(i, 'finPlan'), pres: (await ctx.veMontos()) ? (Number(T(i, 'presupuesto')) || 0) : 0, por: (per!.nombre ?? null) ?? per!.email, hitos: hs } });
+            i = merge(i, { base: { fecha: hoy, inicio: T(i, 'inicioPlan'), fin: T(i, 'finPlan'), pres: Number(T(i, 'presupuesto')) || 0, por: (per!.nombre ?? null) ?? per!.email, hitos: hs } });
             await bitacora(ctx, id, 'Cambio', `Línea base congelada · fin ${T(i, 'finPlan')} · ${hs.length} hitos`);
           }
         }

@@ -365,7 +365,7 @@ export const GUIA = {
   cambios: { t: 'Control de cambios', p: [
     ['Registra el cambio', 'Todo cambio de alcance, fecha o presupuesto debe quedar registrado con su motivo.'],
     ['Resuelve', 'Solo el sponsor, el administrador o Administra aprueban o rechazan.'],
-    ['Mira el efecto', 'Cada cambio aprobado deja constancia de quién lo aprobó y cómo movió la línea base.']] },
+    ['Mira el efecto', 'Cada cambio aprobado deja constancia de quién lo aprobó y cómo se compara con la línea base.']] },
   miconfig: { t: 'Mi configuración', p: [
     ['Ajusta los umbrales de alerta', 'Define desde cuándo un hito, riesgo o compromiso te genera una alerta.'],
     ['Configura tus presentaciones', 'Preferencias que se aplican al armar presentaciones.'],

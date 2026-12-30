@@ -351,6 +351,7 @@ Chg.fasren = async el => {
   await cmdServidor('apih_fase_cascada', { p_accion: 'renombrar', p_de: old, p_a: v }, null); render();
 };
 Acts.metreset = () => confirmBox('Se restablecen fases y tipos a la metodología sugerida. Las iniciativas en fases personalizadas pasan a la fase base. ¿Continuar?', async () => {
-  St.cfg.metodo = METODO_DEF(); F('adm', {}).tipo = null; save();
-  await cmdServidor('apih_fase_cascada', { p_accion: 'restablecer', p_de: '', p_a: null }, 'Metodología restablecida');
+  const r = await cmdServidor('apih_fase_cascada', { p_accion: 'restablecer', p_de: '', p_a: null }, 'Metodología restablecida');   // primero el servidor: si falla, nada cambia
+  if (r === null) return;
+  St.cfg.metodo = METODO_DEF(); F('adm', {}).tipo = null; save(); refresh();
 }, 'Restablecer', true);
