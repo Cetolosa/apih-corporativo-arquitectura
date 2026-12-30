@@ -39,7 +39,7 @@ Acts.wk = d => {
   if (!d.first && !UI.wkq) UI.wkn = 0;
   const sg = ragSugerido(i), ah = { v: (0, ENLACES.avanceCalc)(i), d: hitosDe(i.id).filter(h => h.completado).length, n: hitosDe(i.id).length }, fc = forecast(i), dv = desv(i), q = UI.wkq, pos = UI.wkn ? UI.wkn - (q ? q.length : 0) : 0;
   const abiertos = ACUERDOS().filter(a => a.ini === i.id && a.estado === 'Abierto');
-  const v = { avance: i.avance || 0, rag: i.rag, logros: '', proximos: i.proximos || '', issue: i.issue || '', finEst: i.finEst || i.finPlan || '' };
+  const v = { avance: i.avance || 0, rag: i.rag, logros: i.logros || '', proximos: i.proximos || '', issue: i.issue || '', finEst: i.finEst || i.finPlan || '' };
   const use = (f, val, txt) => `<a class="lnk" data-act="wkset" data-f="${f}" data-v="${esc(val)}">${txt}</a>`;
   openForm({
     title: (pos ? `Actualización semanal (${pos} de ${UI.wkn}) · ` : 'Actualización semanal · ') + i.titulo, values: v, saveLabel: pos && q && q.length ? 'Guardar y siguiente' : 'Guardar',
@@ -54,8 +54,9 @@ Acts.wk = d => {
     extra: `<div style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap"><a class="lnk" data-act="wknc" data-id="${i.id}">✓ Sin novedades: solo confirmar que sigue vigente</a><a class="lnk" data-act="informe" data-id="${i.id}">Ver informe de estado</a><a class="lnk" data-act="acunew" data-id="${i.id}">+ Compromiso</a></div>${abiertos.length ? `<div class="note" style="margin-top:8px"><span><b>Compromisos abiertos (${abiertos.length}):</b> ${abiertos.slice(0, 4).map(a => esc(cut(a.texto, 50)) + ' — ' + esc(a.resp || 's/r') + (a.limite ? ' (' + fmtD(a.limite) + ')' : '')).join(' · ')}</span></div>` : ''}`,
     /* El servidor valida, guarda los campos, la foto semanal y la bitácora (apih_actualizacion_semanal); aquí solo se pide y se celebra */
     onSave(o) {
+      const plano = t => String(t || '').replace(/\r\n/g, '\n').trim();   // logros sin tocar no viaja: el servidor conserva el vigente
       const b0 = (0, ENLACES.cieloOn)() ? (0, ENLACES.estrellasOn)(i) : null;
-      return cmdServidor('apih_actualizacion_semanal', { p_id: i.id, p_datos: { avance: o.avance, rag: o.rag, finEst: o.finEst || '', logros: o.logros || '', proximos: o.proximos || '', issue: o.issue || '' }, p_sin_novedades: false }, 'Actualización guardada', true)
+      return cmdServidor('apih_actualizacion_semanal', { p_id: i.id, p_datos: { avance: o.avance, rag: o.rag, finEst: o.finEst || '', ...(plano(o.logros) === plano(v.logros) ? {} : { logros: o.logros || '' }), proximos: o.proximos || '', issue: o.issue || '' }, p_sin_novedades: false }, 'Actualización guardada', true)
         .then(r => { if (r === null) return false; refresh(); (0, ENLACES.celebrar)(byId(i.id), b0); wkNext(); return true; });
     }
   });

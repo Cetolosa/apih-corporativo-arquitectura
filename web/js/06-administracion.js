@@ -344,12 +344,20 @@ Chg.fasren = async el => {
   const m = MET(), L = el.dataset.w === 'prop' ? m.fasesProp : m.fasesPrj, n = +el.dataset.n, old = L[n], v = el.value.trim();
   if (!v || v === old) return render(); if (FASES_FIJAS.includes(old)) return render();
   if ([...m.fasesProp, ...m.fasesPrj].some(x => x.toLowerCase() === v.toLowerCase())) { toast('Ya existe una fase con ese nombre', 'err'); return render(); }
-  L[n] = v; FASE_COLOR[v] = FASE_COLOR[old];
+  // una sola operación en el servidor (configuración + registros); la pantalla refleja el cambio solo si tuvo éxito
+  if (await cmdServidor('apih_fase_cascada', { p_accion: 'renombrar', p_de: old, p_a: v }, null) === null) return render();
+  FASE_COLOR[v] = FASE_COLOR[old];
+  if (renombrarEnMetodo(MET(), old, v)) save();   // solo si el servidor no tenía metodología guardada; si la tenía, la relectura ya la trae renombrada
+  render();
+};
+function renombrarEnMetodo(m, old, v) {
+  let cambio = false;
+  [m.fasesProp, m.fasesPrj].forEach(L => { const n = L.indexOf(old); if (n >= 0) { L[n] = v; cambio = true; } });
+  if (!cambio) return false;
   if (m.faseDesc && m.faseDesc[old] !== undefined) { m.faseDesc[v] = m.faseDesc[old]; delete m.faseDesc[old]; }
   m.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === old) h.fase = v; }));
-  save();   // primero la configuración (nombre nuevo); el servidor lo espera y mueve iniciativas, subfases, notas y hitos
-  await cmdServidor('apih_fase_cascada', { p_accion: 'renombrar', p_de: old, p_a: v }, null); render();
-};
+  return true;
+}
 Acts.metreset = () => confirmBox('Se restablecen fases y tipos a la metodología sugerida. Las iniciativas en fases personalizadas pasan a la fase base. ¿Continuar?', async () => {
   const r = await cmdServidor('apih_fase_cascada', { p_accion: 'restablecer', p_de: '', p_a: null }, 'Metodología restablecida');   // primero el servidor: si falla, nada cambia
   if (r === null) return;

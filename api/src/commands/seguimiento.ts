@@ -153,7 +153,7 @@ export async function actualizacionSemanal(ctx: Ctx, id: string, datos: Obj | nu
     if (avN !== avO) diffs.push(`Avance ${rnd(avO)}% → ${rnd(avN)}%`);
     if (ragN !== T(i0, 'rag')) diffs.push(`RAG ${T(i0, 'rag') ?? '—'} → ${ragN}`);
     if ((finN ?? '') !== (T(i0, 'finEst') ?? '')) diffs.push(`Fin estimado ${fmtD(T(i0, 'finEst'))} → ${fmtD(finN)}`);
-    const patch: Obj = { rag: ragN, finEst: finN, logros: txt(d, 'logros') ?? T(i0, 'logros') ?? '', proximos: libre('proximos'), issue: libre('issue') };
+    const patch: Obj = { rag: ragN, finEst: finN, logros: libre('logros'), proximos: libre('proximos'), issue: libre('issue') };
     const est = arr(i0.est).filter((x: any) => String(x) !== 'all' && has(patch, String(x)) && has(i0, String(x)) && jeq(i0[String(x)], patch[String(x)]));
     i = merge(i, patch, { avanceManual: rnd(avN), est });
     texto = 'Actualización semanal' + (diffs.length ? ': ' + diffs.join('; ') : ': sin cambios de indicadores')
