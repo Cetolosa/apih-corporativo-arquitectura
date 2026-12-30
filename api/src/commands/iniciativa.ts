@@ -53,6 +53,8 @@ export async function guardarIniciativa(ctx: Ctx, pId: string | null, pTipo: str
   d = merge(d, { area: area ?? 'BISE' });
   const okArea = (await ctx.editaArea(T(d, 'area'))) || (!nw && JSON.stringify(areas(T(d, 'area'))) === JSON.stringify(areas(areaVis(r.area))));
   if (!okArea) deny('sin permiso sobre el área elegida', 'areaArr');
+  if (!nw && areas(T(d, 'area')).includes('Transversal') && !areas(r.area).includes('Transversal') && !(await ctx.gobierna()))
+    deny('solo el PMO (Administra o Responsable) puede pasar una iniciativa a Transversal', 'areaArr');
   if (esProp && ['sE', 'sV', 'sF', 'sR'].some(k => has(pDatos, k))) {
     for (const k of ['sE', 'sV', 'sF', 'sR']) { const v = T(pDatos, k); if (v !== null && !/^[1-5]$/.test(v)) err('el puntaje va de 1 a 5', k); }
     const n = (k: string) => (T(pDatos, k) === null ? null : Number(T(pDatos, k)));
@@ -123,7 +125,15 @@ export async function eliminarIniciativa(ctx: Ctx, id: string): Promise<Obj> {
   const r = await ctx.ini(id);
   if (!r) noExiste(`la iniciativa ${id} no existe`);
   if (!(await ctx.editaArea(r!.area))) deny('sin permiso sobre el área de la iniciativa');
+  if (!(await ctx.gobierna())) deny('solo el PMO (Administra o Responsable) puede eliminar una iniciativa');
   const x = jd(r) ?? {};
+  const abiertas: string[] = [];
+  for (const c of await ctx.uow.rows('APIH_Comites')) {
+    const j = jd(c);
+    for (const a of [...arr(j?.acciones), ...arr(j?.compromisos)])
+      if (T(a, 'ini') === id && !['Cerrada', 'Cumplido'].includes(T(a, 'estado') ?? '')) abiertas.push(T(j!, 'nombre') ?? c.id);
+  }
+  if (abiertas.length > 0) err(`no se puede eliminar: tiene ${abiertas.length} acción(es) o compromiso(s) de comité abiertos (${[...new Set(abiertas)].join(', ')}); ciérralos o quítalos primero`);
   const decs: string[] = [];
   for (const d of await ctx.uow.rows('APIH_Decisiones')) { const j = jd(d); if (j && T(j, 'ini') === id) decs.push(d.id); }
   let n = 0;

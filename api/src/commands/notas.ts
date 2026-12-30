@@ -32,9 +32,10 @@ export async function guardarNota(ctx: Ctx, pId: string | null, d: Obj): Promise
   let n: Obj, id: string;
   if (nw) {
     const ini = txt(d, 'ini');
-    if (ini !== null && !(await ctx.ini(ini))) err('la iniciativa ' + ini + ' no existe', 'ini');
+    const ir = ini === null ? null : await ctx.ini(ini);
+    if (ini !== null && (!ir || !(await ctx.ve(ir)))) err('la iniciativa ' + ini + ' no existe', 'ini');   // solo en iniciativas que la persona ve
     if (interna && ini === null) err('la nota interna debe estar en una iniciativa', 'ini');
-    const area = interna ? (await ctx.ini(ini!))!.area ?? 'Transversal' : txt(d, 'area') ?? 'Transversal';
+    const area = interna ? ir!.area ?? 'Transversal' : txt(d, 'area') ?? 'Transversal';
     if (!(await ctx.veArea(area)) && !interna) deny('sin permiso para comentar en esa área');
     id = 'NOT-' + Date.now().toString(36).toUpperCase() + randomBytes(2).toString('hex').toUpperCase();
     n = { id, ini, area, tipo: interna ? 'interna' : '', vista: (T(d, 'vista') ?? '').slice(0, 60), ref: (T(d, 'ref') ?? '').slice(0, 200), texto,
