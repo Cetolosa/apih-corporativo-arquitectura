@@ -5,13 +5,15 @@ import { Ctx } from '../domain/ctx.js';
 import { capacidadDe } from '../domain/capacidad.js';
 import { avanceCalc, ventanas } from '../domain/plan.js';
 import { vis, en, noEn } from '../domain/lectura.js';
-import { esPropuesta } from '../domain/resumen.js';
+import { esPropuesta, referenciaAvance } from '../domain/resumen.js';
 import { compuertas, compuertasAprobar, completitud } from './ciclo.js';
 
 /** Fases operativas de un proyecto según la metodología: todas menos «Cierre». En SQL es la columna `cuenta_atraso` del resumen. */
 export const fasesActivas = async (ctx: Ctx): Promise<string[]> => (await ctx.fases(false)).filter(f => f !== 'Cierre');
-/** días desde la última actualización de la ficha (999 = sin registro) */
-export const diasSinActualizar = (j: Obj, hoy: string): number => (vacio(j, 'actualizada') ? 999 : (dif(hoy, fechaDe(j, 'actualizada')) ?? 0));
+/** Fases de un proyecto en que la ejecución aún no parte: las anteriores a «Ejecución» (sin ella, la primera). Las usan secuencia y «pausar». */
+export const fasesIniciales = async (ctx: Ctx): Promise<string[]> => { const f = await ctx.fases(false); return f.slice(0, Math.max(1, f.indexOf('Ejecución'))); };
+/** días desde el último informe de avance (ver referenciaAvance; 999 = sin fecha alguna) */
+export const diasSinActualizar = (j: Obj, hoy: string): number => dif(hoy, referenciaAvance(j)) ?? 999;
 const dif = (a: string | null, b: string | null): number | null => (a === null || b === null ? null : dia(a) - dia(b));
 
 /** apih_estado_hito */

@@ -159,7 +159,7 @@ export async function actualizacionSemanal(ctx: Ctx, id: string, datos: Obj | nu
     texto = 'Actualización semanal' + (diffs.length ? ': ' + diffs.join('; ') : ': sin cambios de indicadores')
       + (txt(d, 'logros') !== null ? '. Logros: ' + T(d, 'logros') : '') + (txt(d, 'proximos') !== null ? '. Próximos: ' + T(d, 'proximos') : '') + (txt(d, 'issue') !== null ? '. Issue: ' + T(d, 'issue') : '');
   }
-  i = merge(i, { actualizada: hoy });
+  i = merge(i, { actualizada: hoy, ultimoInforme: hoy });
   await escribirCmd(ctx, 'APIH_Proyectos', id, i);
   // foto semanal de la fase actual y de cada subfase
   i = jd(await ctx.uow.row('APIH_Proyectos', id))!;

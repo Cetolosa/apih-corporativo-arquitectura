@@ -104,7 +104,7 @@ export interface GrupoTablero { fase_n: number; total: number; propuestas: numbe
 export interface PaginaTablero { grupos: GrupoTablero[]; filas: { id: string; datos: string }[] }
 
 /** Cronograma (Gantt y Fases): iniciativas con fechas, por grupo e inicio; filas trae hasta limite + 1 */
-export interface ConsultaCronograma { inis: string[] | null; alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; fases: string; grupo: string; cursor: [string | number, string, string] | null; limite: number }
+export interface ConsultaCronograma { enFases: string[] | null; inis: string[] | null; alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; fases: string; grupo: string; cursor: [string | number, string, string] | null; limite: number }
 export interface PaginaCronograma { filas: { id: string; datos: string; grupo: string | number; inicio: string }[]; total: number }
 
 /** Roadmap: entregas (fin proyectado) dentro de cuatro trimestres, por carril; cortes = inicio de cada trimestre y del siguiente a la ventana */
@@ -113,7 +113,7 @@ export interface Carril { carril: string; n: number; presupuesto: Record<string,
 export interface PaginaRoadmap { filas: { id: string; datos: string; carril: string; fin: string }[]; total: number; carriles: Carril[]; entregas: number[]; antes: number; despues: number }
 
 /** Calendario: eventos entre dos fechas. o = origen (0 hito, 1 entrega, 2 decisión, 3 riesgo, 4 punto de comité) */
-export interface ConsultaCalendario { persona: string; inis: string[] | null; alcance: ConsultaHitos['alcance']; hoy: string; desde: string; hasta: string; listaDesde: string; listaHasta: string; tipos: string[]; area: string; ini: string; cursor: [string, number, string, string] | null; limite: number; tope: number }
+export interface ConsultaCalendario { entregan: string[]; persona: string; inis: string[] | null; alcance: ConsultaHitos['alcance']; hoy: string; desde: string; hasta: string; listaDesde: string; listaHasta: string; tipos: string[]; area: string; ini: string; cursor: [string, number, string, string] | null; limite: number; tope: number }
 export interface FilaCalendario { f: string; o: number; id: string; ini: string; reg: string; col: string; pos: number; datos: string; titulo: string | null }
 export interface PaginaCalendario { dias: { f: string; n: number }[]; top: FilaCalendario[]; filas: FilaCalendario[]; total: number; universo: number; filtrados: number }
 
@@ -289,7 +289,7 @@ export interface ConsultaHallazgosRoadmap {
   /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
   inis?: string[] | null;
  
-  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; cap: number; capPers?: Obj; dependencias: boolean; roadmap: boolean;
+  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; iniciales: string[]; tope: number; cap: number; capPers?: Obj; dependencias: boolean; roadmap: boolean;
   tolerancia: Tolerancia; amb: Tolerancia; rojo: Tolerancia; umbral: number; propios: { lider: string; u: number }[];
 }
 /** bloque: 0 dependencia crítica, 1 líder sobrecargado, 2 secuencia y desfase, 3 candidata, 4 propuesta, 5 pausar (el orden de las reglas de referencia).

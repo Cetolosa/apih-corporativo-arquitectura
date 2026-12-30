@@ -16,6 +16,9 @@ export const MONEDAS = ['CLP', 'USD', 'UF'];
 export const esPropuesta = (lista: string, j: Obj): boolean => lista === 'APIH_Propuestas' || T(j, 'tipo') === 'Propuesta';
 export const estaHecha = (prop: boolean, estado: string): boolean => (prop ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado']).includes(estado);
 const fecha = (s: string | null): string | null => (s && fechaValida(s) ? s : null);
+/** Desde cuándo se cuenta la antigüedad del avance: el último informe (`ultimoInforme`, que solo pone apih_actualizacion_semanal);
+ *  sin ningún informe, la creación de la iniciativa (o su inicio real). Editar la ficha no la mueve. */
+export const referenciaAvance = (j: Obj): string | null => fecha(fechaDe(j, 'ultimoInforme') ?? fechaDe(j, 'creada') ?? fechaDe(j, 'inicioReal'));
 
 export async function resumenDe(ctx: Ctx, lista: string, j: Obj, id: string): Promise<Resumen> {
   const t = (k: string): string => T(j, k) ?? '';
@@ -47,7 +50,7 @@ export async function resumenDe(ctx: Ctx, lista: string, j: Obj, id: string): Pr
     prioritaria: j.prioritaria === true, atencion: t('atencion').slice(0, 200),
     cap_ini: fecha(fechaDe(j, 'inicioPlan') ?? fechaDe(j, 'inicioReal') ?? fechaDe(j, 'creada')),
     pun_base: puntajeBase(j),
-    ...lineaBase(j), act: vacio(j, 'actualizada') ? null : fecha(fechaDe(j, 'actualizada')) ?? '9999-12-31', est_rev: vacio(j, 'estadoRev') ? null : fecha(fechaDe(j, 'estadoRev')),
+    ...lineaBase(j), act: referenciaAvance(j), est_rev: vacio(j, 'estadoRev') ? null : fecha(fechaDe(j, 'estadoRev')),
     deps: Array.isArray(j.deps) && j.deps.length ? JSON.stringify(j.deps.map((d: unknown) => (typeof d === 'string' ? d : JSON.stringify(d)))) : '',
     desde: fecha(fechaDe(j, 'faseDesde') ?? fechaDe(j, 'actualizada') ?? fechaDe(j, 'creada')), sin_sponsor: vacio(j, 'sponsor'), sin_bc: vacio(j, 'bc'),
     categoria: t('categoria').slice(0, 100), avance_reg: num(j, 'avance'),
