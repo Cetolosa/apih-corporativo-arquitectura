@@ -254,7 +254,7 @@ export const iniciativa = {
   apih_guardar_iniciativa: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, null, a); return guardarIniciativa(ctx, a.p_id ?? null, a.p_tipo ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_eliminar_iniciativa: cmdEscritura(async (ctx, a) => eliminarIniciativa(ctx, a.p_id)),
   apih_eliminar: cmdEscritura(async (ctx, a) => eliminar(ctx, a.p_lista, a.p_id)),
-  apih_guardar_documento: cmdEscritura(async (ctx, a) => guardarDocumento(ctx, a.p_ini, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_documento: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Documentos', a); return guardarDocumento(ctx, a.p_ini, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_quitar_documento: cmdEscritura(async (ctx, a) => quitarDocumento(ctx, a.p_id)),
   apih_comentar: cmdEscritura(async (ctx, a) => comentar(ctx, a.p_ini ?? null, a.p_texto, a.p_tema ?? null, a.p_en_pres === undefined || a.p_en_pres === null ? true : bool(a.p_en_pres))),
 };

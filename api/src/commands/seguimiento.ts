@@ -10,6 +10,7 @@ import { hallazgos } from './hallazgos.js';
 import { avisos } from './avisos.js';
 import { cielo, MAX_CIELO } from './cielo.js';
 import { cmdEscritura, cmdLectura, bool } from './tipos.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 
 /** apih_calculos: todo lo derivado que muestra la SPA */
 export async function calculos(ctx: Ctx): Promise<Obj> {
@@ -192,5 +193,5 @@ export const seguimiento = {
   apih_accion_recuperacion: cmdEscritura(async (ctx, a) => accionRecuperacion(ctx, a.p_id)),
   apih_recordar_avance: cmdEscritura(async (ctx, a) => recordarAvance(ctx, a.p_id)),
   apih_avance_auto: cmdEscritura(async (ctx, a) => avanceAuto(ctx, a.p_id)),
-  apih_actualizacion_semanal: cmdEscritura(async (ctx, a) => actualizacionSemanal(ctx, a.p_id, a.p_datos ?? null, bool(a.p_sin_novedades))),
+  apih_actualizacion_semanal: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, null, a); return actualizacionSemanal(ctx, a.p_id, a.p_datos ?? null, bool(a.p_sin_novedades)); }),
 };
