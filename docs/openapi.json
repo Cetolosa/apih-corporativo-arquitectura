@@ -2848,6 +2848,12 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -2934,6 +2940,12 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -3016,6 +3028,12 @@
                     "maxLength": 64
                   },
                   "p_datos": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "p_antes": {
                     "type": [
                       "object",
                       "null"
@@ -3200,6 +3218,12 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -3293,6 +3317,12 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -3375,6 +3405,12 @@
                     "maxLength": 64
                   },
                   "p_datos": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "p_antes": {
                     "type": [
                       "object",
                       "null"

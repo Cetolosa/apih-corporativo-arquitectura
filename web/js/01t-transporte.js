@@ -170,6 +170,7 @@ export class ApiService {
     Object.keys(ESQUEMA).forEach(e => this.ids[e] = {}); this.ids.settings = {}; this.ids.roles = {};
   }
   get mode() { return 'servidor'; }
+  get controlaCambios() { return true; }   // la API rechaza pisar lo que otra persona cambió
   get paginas() { return true; }
   inicio(p_filtros) { return this.rpc('apih_inicio', { p_filtros }); }
   contadores(p_filtros) { return this.rpc('apih_contadores', { p_filtros }); }

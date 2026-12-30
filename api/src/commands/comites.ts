@@ -1,5 +1,6 @@
 /* Comités: apih_guardar_comite, apih_comite_agregar/quitar/marcar/cerrar/armar/sugerido. */
 import { T, arr, deny, err, isArr, isObj, merge, noExiste, txt, limpiar, type Obj } from '../lib/j.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { fmtFecha } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { bitacora, escribirPlano, exigirCampos, nuevoId } from '../domain/pipeline.js';
@@ -146,7 +147,7 @@ export async function comiteSugerido(ctx: Ctx, pId: string, pIni: string): Promi
 }
 
 export const comites = {
-  apih_guardar_comite: cmdEscritura(async (ctx, a) => guardarComite(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_comite: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Comites', a); return guardarComite(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_comite_agregar: cmdEscritura(async (ctx, a) => comiteAgregar(ctx, a.p_id, a.p_col, isObj(a.p_item) ? a.p_item : {})),
   apih_comite_quitar: cmdEscritura(async (ctx, a) => comiteQuitar(ctx, a.p_id, a.p_col, a.p_ref)),
   apih_comite_marcar: cmdEscritura(async (ctx, a) => comiteMarcar(ctx, a.p_id, a.p_col, a.p_ref, bool(a.p_valor))),

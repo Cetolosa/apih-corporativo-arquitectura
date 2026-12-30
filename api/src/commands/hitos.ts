@@ -1,5 +1,6 @@
 /* Hitos y subfases: apih_guardar_hito, apih_hito_estado, apih_plantilla_hitos, apih_guardar_subfase, apih_eliminar_subfase. */
 import { T, arr, deny, err, isArr, isObj, jeq, merge, noExiste, norm, num, omit, txt, limpiar, type Obj } from '../lib/j.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { ISO, fechaValida, fmtFecha, add } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { avanceFila, hitosDe, ventanas } from '../domain/plan.js';
@@ -180,7 +181,7 @@ export async function eliminarSubfase(ctx: Ctx, pIni: string, pId: string): Prom
 
 export const hitos = {
   apih_hito_estado: cmdEscritura(async (ctx, a) => hitoEstado(ctx, a.p_id, bool(a.p_completado))),
-  apih_guardar_hito: cmdEscritura(async (ctx, a) => guardarHito(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_hito: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Hitos', a); return guardarHito(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_guardar_subfase: cmdEscritura(async (ctx, a) => guardarSubfase(ctx, a.p_ini, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
   apih_eliminar_subfase: cmdEscritura(async (ctx, a) => eliminarSubfase(ctx, a.p_ini, a.p_id)),
 };

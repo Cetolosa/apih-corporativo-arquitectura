@@ -1,5 +1,6 @@
 /* Alta/edición/baja de iniciativas y registros asociados: apih_guardar_iniciativa, apih_eliminar_iniciativa, apih_eliminar, documentos y comentarios. */
 import { T, arr, deny, err, isArr, isObj, jeq, merge, noExiste, norm, omit, txt, limpiar, has, distinct, type Obj } from '../lib/j.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { ISO, fechaValida, fechaDe, horaChile, hoyChile } from '../lib/fecha.js';
 import { Ctx, areas, areaVis, jd } from '../domain/ctx.js';
 import { setRangoPlan } from '../domain/plan.js';
@@ -250,7 +251,7 @@ export async function comentar(ctx: Ctx, pIni: string | null, pTexto: string, pT
 }
 
 export const iniciativa = {
-  apih_guardar_iniciativa: cmdEscritura(async (ctx, a) => guardarIniciativa(ctx, a.p_id ?? null, a.p_tipo ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_iniciativa: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, null, a); return guardarIniciativa(ctx, a.p_id ?? null, a.p_tipo ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_eliminar_iniciativa: cmdEscritura(async (ctx, a) => eliminarIniciativa(ctx, a.p_id)),
   apih_eliminar: cmdEscritura(async (ctx, a) => eliminar(ctx, a.p_lista, a.p_id)),
   apih_guardar_documento: cmdEscritura(async (ctx, a) => guardarDocumento(ctx, a.p_ini, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),

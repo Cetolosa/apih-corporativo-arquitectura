@@ -32,7 +32,7 @@ const SOLO_TRANSPORTE = ['apih_arranque', 'apih_indicadores', 'apih_cambios'];
    Al traspasar un comando hay que sacarlo de esta lista (la paridad lo exige). */
 const PENDIENTES_PROTOTIPO = [];
 /* Argumentos que hoy solo admite el Corporativo, en comandos que sí están en el Prototipo (la pantalla los envía solo al Corporativo) */
-const ARGUMENTOS_PENDIENTES = {};
+const ARGUMENTOS_PENDIENTES = { apih_guardar_iniciativa: ['p_antes'], apih_guardar_hito: ['p_antes'], apih_guardar_riesgo: ['p_antes'], apih_guardar_decision: ['p_antes'], apih_guardar_compromiso: ['p_antes'], apih_guardar_comite: ['p_antes'] };
 /* Despliegue (Cetolosa/APIH, datos reales de Sistemas BISE): copia exacta del Prototipo Arquitectura en SPA, pruebas y servidor.
    Solo difieren apih-config.js, la línea connect-src de la CSP y lo que no es aplicación (README, workflows, tools propios). */
 const esDesp = r => { try { return /Prototipo Despliegue/.test(fs.readFileSync(path.join(r, 'apih-config.js'), 'utf8')); } catch (e) { return false; } };

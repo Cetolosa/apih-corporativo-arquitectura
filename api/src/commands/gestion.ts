@@ -1,5 +1,6 @@
 /* Decisiones, cambios, riesgos y compromisos: apih_guardar_decision, apih_resolver_decision, apih_solicitar_cambio, apih_resolver_cambio, apih_guardar_riesgo, apih_guardar_compromiso. */
 import { ApihError, T, arr, deny, err, isObj, merge, noExiste, omit, txt, limpiar, type Obj } from '../lib/j.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { ISO, add, dia, fechaValida, fmtFecha } from '../lib/fecha.js';
 import { Ctx, areaVis, jd } from '../domain/ctx.js';
 import { avanceFila, errorMoverFin, moverFinPlan } from '../domain/plan.js';
@@ -250,10 +251,10 @@ export async function guardarCompromiso(ctx: Ctx, pId: string | null, pDatos: Ob
 }
 
 export const gestion = {
-  apih_guardar_decision: cmdEscritura(async (ctx, a) => guardarDecision(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_decision: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Decisiones', a); return guardarDecision(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_resolver_decision: cmdEscritura(async (ctx, a) => resolverDecision(ctx, a.p_id, a.p_estado, a.p_resolucion ?? '', strOrNull(a.p_fecha), a.p_aplicar === undefined ? true : bool(a.p_aplicar))),
   apih_solicitar_cambio: cmdEscritura(async (ctx, a) => solicitarCambio(ctx, a)),
   apih_resolver_cambio: cmdEscritura(async (ctx, a) => resolverCambio(ctx, a.p_id, a.p_estado, a.p_nota ?? '')),
-  apih_guardar_riesgo: cmdEscritura(async (ctx, a) => guardarRiesgo(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
-  apih_guardar_compromiso: cmdEscritura(async (ctx, a) => guardarCompromiso(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_riesgo: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Riesgos', a); return guardarRiesgo(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
+  apih_guardar_compromiso: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Compromisos', a); return guardarCompromiso(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
 };

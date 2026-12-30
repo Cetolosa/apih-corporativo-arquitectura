@@ -63,6 +63,11 @@ function soloCambios(id, datos) {
   const conPuntaje = puntaje.some(k => k in datos && !igual(k));
   return Object.fromEntries(Object.keys(datos).filter(k => !igual(k) || (conPuntaje && puntaje.includes(k))).map(k => [k, datos[k]]));
 }
+/* Si el servidor lo controla, viaja además cómo estaba cada dato cambiado al abrir: otra persona pudo cambiarlo entretanto */
+function valoresAlAbrir(id, d) {
+  const r = id && DataService.svc.controlaCambios && Modal.cur && Modal.cur.form && Modal.cur.form.registro;
+  return r && r.id === id ? { p_antes: Object.fromEntries(Object.keys(d).map(k => [k, r[k] === undefined ? null : r[k]])) } : null;
+}
 /* Se muestra al instante lo que la persona hizo; el servidor confirma por detrás y, si rechaza, se deshace. Solo copia lo escrito: no calcula reglas. */
 const EDITABLES = { apih_guardar_hito: 'hitos', apih_guardar_riesgo: 'riesgos', apih_guardar_decision: 'decisiones', apih_guardar_compromiso: 'compromisos' };
 function anticipar(cmd, p) {
@@ -120,7 +125,8 @@ function ocultarDialogo() {
 /* Formularios por comando: el servidor valida (con el campo afectado), autoriza, asigna el id, aplica efectos y deja la bitácora.
    La SPA solo envía lo que la persona escribió y muestra los avisos que el servidor devuelva. */
 export async function guardarEnServidor(cmd, id, datos, msg, extra) {
-  const r = await cmdServidor(cmd, Object.assign({ p_id: id || null, p_datos: soloCambios(id, datos) }, extra || {}), msg, true);
+  const d = soloCambios(id, datos);
+  const r = await cmdServidor(cmd, Object.assign({ p_id: id || null, p_datos: d }, valoresAlAbrir(id, d), extra || {}), msg, true);
   if (r && Array.isArray(r.avisos)) r.avisos.forEach(a => toast('Aviso: ' + a, 'warn'));
   return r;
 }
