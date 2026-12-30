@@ -394,7 +394,7 @@ export async function congelarBase(ctx: Ctx, id: string, rebase: boolean): Promi
   j = merge(j, { base: b });
   await conInterno(ctx, () => escribirFila(ctx, 'APIH_Proyectos', id, 'p1.' + JSON.stringify(j)));
   await bitacora(ctx, id, 'Cambio', (rebase ? 'Línea base reemplazada' : 'Línea base congelada') + ` · fin ${fmtFecha(String(b.fin))} · presupuesto ${b.pres} · ${hs.length} hitos`);
-  return b;
+  return (await ctx.veMontos()) ? b : omit(b, 'pres');   // la base se guarda completa; la respuesta respeta el permiso de montos
 }
 
 /** apih_fases_fechas: fija las fechas explícitas de cada fase (las valida el servidor) y recalcula el rango plan */

@@ -55,6 +55,12 @@ function aplica(p: Obj, ini: Obj | null, resp: string | null, u: string, adm: bo
 }
 const nd = (s: string | null, d: string): number | null => (s === null ? null : dia(s) - dia(d));
 
+/** Texto del cambio de salud a Rojo que trae una entrada de la bitácora, o null. Cubre el cambio automático (reglas), la edición de la ficha y la actualización semanal. */
+function pasaARojo(t: string): string | null {
+  if (/^RAG [^;]*→ Rojo/.test(t)) return t;
+  const m = /^(?:Actualizada: |Actualización semanal: (?:Avance [\d.]+% → [\d.]+%; )?)RAG:? ([^;.]*→ Rojo)/.exec(t);
+  return m ? 'RAG ' + m[1] : null;
+}
 /** apih_avisos */
 export async function avisos(ctx: Ctx, calc: Obj): Promise<Obj> {
   const hoy = await ctx.hoy(), cfg = await ctx.cfg(), em = await ctx.email(), pf = await ctx.perfil();
@@ -132,6 +138,7 @@ export async function avisos(ctx: Ctx, calc: Obj): Promise<Obj> {
     }
   }
   // eventos de la bitácora (últimos 14 días; no avisan al autor)
+  const rojo = new Map<string, Obj>();   // un solo aviso de «pasa a Rojo» por iniciativa: el más reciente
   for (const r of await vis(ctx, 'APIH_Bitacora')) {
     const x = r.j; if ((T(x, 'ini') ?? '') === '') continue;
     const ts = (T(x, 'ts') ?? '').slice(0, 10);
@@ -143,8 +150,11 @@ export async function avisos(ctx: Ctx, calc: Obj): Promise<Obj> {
       push(mk('ev_comentario', T(x, 'id'), T(x, 'ini'), cat(T(x, 'autor'), ': «', cut(t, 90), '» · ', tit), ts));
     if (tipo === 'Cambio' && /^Cambio de fase/.test(t) && aplica(P.ev_fase, ij.j, null, u, adm))
       push(mk('ev_fase', T(x, 'id'), T(x, 'ini'), cat(tit, ': ', t.replace(/^Cambio de fase: /, '').replace(/ \(forzado[\s\S]*$/, '')), ts));
-    if (tipo === 'Cambio' && /^RAG [\s\S]*→ Rojo/.test(t) && aplica(P.ev_rag, ij.j, null, u, adm))
-      push(mk('ev_rag', T(x, 'id'), T(x, 'ini'), cat(tit, ': ', t), ts));
+    const aRojo = tipo === 'Cambio' || tipo === 'Actualización' ? pasaARojo(t) : null;
+    if (aRojo !== null && aplica(P.ev_rag, ij.j, null, u, adm)) {
+      const previo = rojo.get(T(x, 'ini')!), a = mk('ev_rag', T(x, 'id'), T(x, 'ini'), cat(tit, ': ', aRojo), ts);
+      if (a && (!previo || (previo.ts ?? '') <= ts)) rojo.set(T(x, 'ini')!, a);
+    }
     if (tipo === 'Edición' && P.ev_asigna?.on === true) {
       const re = /^(Hito|Riesgo|Decisión|Compromiso|Cambio) «([\s\S]*?)» — /, m = re.exec(t);
       const body = m ? t.replace(re, '') : t, ent = m ? m[2] : '', kind = m ? m[1] : 'Iniciativa';
@@ -158,6 +168,7 @@ export async function avisos(ctx: Ctx, calc: Obj): Promise<Obj> {
       }
     }
   }
+  avs.push(...rojo.values());
   // canales por los que se entrega cada aviso
   const canalOn = isObj(cfg.notif) && isObj(cfg.notif.canalOn) ? cfg.notif.canalOn : {};
   const final = avs.map((q, i) => ({ q, i })).sort((a, b) => (a.q.ts === b.q.ts ? 0 : (a.q.ts ?? '') < (b.q.ts ?? '') ? 1 : -1) || b.q.sev - a.q.sev || a.i - b.i).map(({ q }) => ({

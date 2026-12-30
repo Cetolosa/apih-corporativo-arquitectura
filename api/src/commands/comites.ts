@@ -51,7 +51,10 @@ export async function comiteAgregar(ctx: Ctx, pId: string, col: string, item: Ob
   let it: Obj, nid: string | null = null;
   if (col === 'temas') {
     if (txt(item, 't') === null) err('escribe el tema', 't');
-    if (txt(item, 'ini') !== null && !(await ctx.ini(T(item, 'ini')!))) err('la iniciativa no existe', 'ini');
+    if (txt(item, 'ini') !== null) {
+      const ir = await ctx.ini(T(item, 'ini')!);
+      if (!ir || !(await ctx.ve(ir))) err('la iniciativa no existe', 'ini');
+    }
     it = { t: T(item, 't')!.trim(), ini: txt(item, 'ini'), notas: T(item, 'notas') ?? '' };
   } else if (col === 'participantes') {
     if (txt(item, 'n') === null) err('indica el nombre', 'n');

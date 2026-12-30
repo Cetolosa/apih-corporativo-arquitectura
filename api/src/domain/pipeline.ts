@@ -101,6 +101,7 @@ export interface Resultado { row: Row; nuevo: boolean; anterior: Row | null }
 /** Inserta o actualiza una fila aplicando todas las reglas del servidor. */
 export async function escribirFila(ctx: Ctx, lista: string, id: string, datos: string): Promise<Resultado> {
   const uow = ctx.uow;
+  await ctx.exigirEscritura(lista, id);
   if (!datos.startsWith('p1.')) throw new ApihError('datos debe empezar con «p1.»', '23514');
   const anterior = await uow.row(lista, id);
   const nuevo = !anterior;
@@ -242,6 +243,7 @@ async function auditCamposDe(ctx: Ctx, antes: Row, despues: Row): Promise<void> 
 export async function borrarFila(ctx: Ctx, lista: string, id: string): Promise<boolean> {
   const r = await ctx.uow.row(lista, id);
   if (!r) return false;
+  await ctx.exigirEscritura(lista, id);
   await ctx.uow.del(lista, id);
   if (lista === 'APIH_Config') ctx.invalidarCfg();
   ctx.uow.audit({ email: await ctx.email(), accion: 'delete', lista, id_registro: id, area: r.area });
