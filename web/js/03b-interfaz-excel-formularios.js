@@ -209,9 +209,9 @@ Acts.cxapply = () => {
   const R = CX.res; if (!R || (!R.plan.length && !R.hitos.length)) return;
   /* El navegador solo lee el archivo; el servidor aplica cada fila con las reglas y permisos de los formularios (apih_cargar_lote) */
   const go = async () => {
-    const items = [];
-    R.plan.forEach(p => { const d = Object.assign({}, p.ch); if (d.avance !== undefined && !esProp(p.i)) { d.avanceManual = d.avance; } delete d.avance; items.push({ k: 'ini', id: p.i.id, datos: d }); });
-    R.hitos.forEach(h => { if (h.nuevo) { const d = Object.assign({}, h.nuevo); if (!d.fase) { const i = byId(h.id); d.fase = i ? i.fase : ''; } items.push({ k: 'hito', id: null, datos: d }); } else items.push({ k: 'hito', id: h.cur.id, datos: h.ch }); });
+    const items = [], previos = (x, d) => { const a = (0, ENLACES.alAbrir)(Object.fromEntries(Object.keys(d).map(k => [k, x[k] === undefined ? null : x[k]]))); return a ? { antes: a.p_antes } : {}; };
+    R.plan.forEach(p => { const d = Object.assign({}, p.ch); if (d.avance !== undefined && !esProp(p.i)) { d.avanceManual = d.avance; } delete d.avance; items.push({ k: 'ini', id: p.i.id, datos: d, ...previos(p.i, d) }); });
+    R.hitos.forEach(h => { if (h.nuevo) { const d = Object.assign({}, h.nuevo); if (!d.fase) { const i = byId(h.id); d.fase = i ? i.fase : ''; } items.push({ k: 'hito', id: null, datos: d }); } else items.push({ k: 'hito', id: h.cur.id, datos: h.ch, ...previos(h.cur, h.ch) }); });
     const r = await (0, ENLACES.cmdServidor)('apih_cargar_lote', { p_origen: 'Carga desde Excel (' + CX.name + ')', p_ini: null, p_items: items }, null);
     if (r === null) return;
     Modal.close(); CX.res = null;

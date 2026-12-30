@@ -161,6 +161,7 @@ export const AuthService = {
 };
 
 /* ---- Servicio de datos (API de APIH) ---- */
+const VERSIONADOS = /^(cfg|eventos|pres|ptpl|ptema)$/;   // ajustes compartidos que no deben pisarse entre personas
 const ENT_DE = { APIH_Proyectos: 'projects', APIH_Propuestas: 'proposals', APIH_Riesgos: 'risks', APIH_Hitos: 'milestones', APIH_Decisiones: 'decisions', APIH_Compromisos: 'commitments', APIH_Cambios: 'changes', APIH_Bitacora: 'audit' };
 const LECTURAS = new Set(['apih_tenedores_cartera', 'apih_iniciativas_de', 'apih_inicio', 'apih_pantalla_capacidad', 'apih_pantalla_hojaruta', 'apih_pantalla_analisis', 'apih_pantalla_resumen', 'apih_contadores', 'apih_responsables', 'apih_lista_ficha', 'apih_lista_registros', 'apih_contexto', 'apih_usuarios', 'apih_personas', 'apih_calculos', 'apih_cielo', 'apih_trabajo', 'apih_defaults', 'apih_arranque', 'apih_cambios', 'apih_ver_como', 'apih_etapas', 'apih_pres_evaluar', 'apih_lista_hitos', 'apih_lista_bitacora', 'apih_lista_riesgos', 'apih_lista_decisiones', 'apih_lista_cambios', 'apih_lista_compromisos', 'apih_lista_iniciativas', 'apih_lista_portafolio', 'apih_lista_tablero', 'apih_lista_cronograma', 'apih_lista_roadmap', 'apih_lista_calendario']);
 export class ApiService {
@@ -229,14 +230,31 @@ export class ApiService {
   getCommittees() { return this._read('committees'); }
   async _leerAjustes() {
     const items = await this.listItems('settings'), out = {}; this.ids.settings = {}; this.ids.roles = {};
+    const ver = {}; items.forEach(it => { if (VERSIONADOS.test(it.f.Title)) ver[it.f.Title] = (this.ver || {})['settings:' + it.f.Title] || ''; });
     const raw = {}; items.forEach(it => { const k = it.f.Title; if (!k) return; this.ids.settings[k] = it.spid; raw[k] = it.f[DATOS_COL.n]; });
+    out._ver = ver;
     Object.keys(raw).forEach(k => { if (/#\d+$/.test(k)) return; try { let v = JSON.parse(raw[k]); if (v && v.__chunks) { let s = ''; for (let n = 1; n <= v.__chunks; n++) s += raw[k + '#' + n] || ''; v = JSON.parse(s); } out[k] = v; } catch (e) { } });
     return out;
   }
 
   /* --- API de dominio (escritura) --- */
   /* Única vía de escritura de ajustes y preferencias: el servidor valida la clave, el permiso y los rangos (apih_guardar_ajuste) */
-  async _guardarAjuste(k, v) { await this.rpc('apih_guardar_ajuste', { p_clave: k, p_valor: v }); }
+  /* `ver` = versiones de las filas tal como se leyeron los datos que están en pantalla (viaja con ellos, en St.vAj): si otra persona guardó después,
+     el servidor responde conflicto (409). La preferencia personal (cfgU) no la lleva: la reescribe el propio servidor (pendientes, importancia). */
+  async _guardarAjuste(k, v, ver) {
+    const args = { p_clave: k, p_valor: v };
+    if (ver && VERSIONADOS.test(k)) {
+      const duda = (this.dudas || (this.dudas = new Map())).get(k);
+      if (duda !== undefined) {   // no se supo si el guardado anterior entró: si la fila quedó como se envió, su versión es la propia
+        const fila = (await this.listItems('settings')).find(it => it.spid === k);
+        if (fila && fila.f[DATOS_COL.n] === duda) ver[k] = (this.ver || {})['settings:' + k] || '';
+        this.dudas.delete(k);
+      }
+      args.p_version = ver[k] || '';
+    }
+    try { const r = await this.rpc('apih_guardar_ajuste', args); if (ver && r && r.version) ver[k] = r.version; }
+    catch (e) { if (args.p_version !== undefined && e.status !== 409) this.dudas.set(k, JSON.stringify(v)); throw e; }
+  }
 
   _idCol(ent) { return ent === 'settings' || ent === 'roles' ? 'Title' : ESQUEMA[ent].key; }
   /* Llamada HTTP a la API: reintentos ante cortes, renovación del token ante 401 y error con el mismo formato de siempre ({message, hint}) */
@@ -321,8 +339,8 @@ export class ApiService {
     Object.keys(out).forEach(k => { if (!k.startsWith('cfgU:')) return; const r = out[k]; delete out[k]; if (r && r.n) { m[r.n] = r.v; this._cfgUsig[r.n] = JSON.stringify(r.v); } });
     out.cfgU = m; return out;
   }
-  async saveSetting(k, v) {
-    if (k !== 'cfgU') return this._guardarAjuste(k, v);
+  async saveSetting(k, v, ver) {
+    if (k !== 'cfgU') return this._guardarAjuste(k, v, ver);
     const mio = 'cfgU:' + this._emailPropio();
     for (const [nombre, val] of Object.entries(v || {})) {
       const sig = JSON.stringify(val); if ((this._cfgUsig || {})[nombre] === sig) continue;

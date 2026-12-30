@@ -272,13 +272,13 @@ export const hitoDescDe = (i, h) => { const sf = h && h.subfase && subfasesDe(i)
 const descTip = t => t ? ' title="' + esc((0, ENLACES.cut)(t, 300)) + '"' : '';
 export const descIco = t => t ? ` <span class="desc-ic"${descTip(t)}>${icon('info', 12)}</span>` : '';
 function faseNotaForm(i, fase) {
-  if (!i) return; const FS = fasesDe(i);
+  if (!i) return; const FS = fasesDe(i), notas = Object.assign({}, i.faseNota);   // como estaban al abrir
   openForm({ iniId: i.id, title: 'Nota de fase · ' + i.titulo, values: { fase: FS.includes(fase) ? fase : i.fase, nota: faseNotaP(i, fase) },
     fields: [{ k: 'fase', l: 'Fase', t: 'select', req: true, w: 3, opts: FS },
       { k: 'nota', l: 'Nota de esta fase en este proyecto', t: 'textarea', w: 3, rows: 4, hint: 'Opcional. Complementa la descripción global de la fase (Administración → Metodología). Se ve en Mi cocina, la ficha y Fases.' }],
     extra: (f => f ? '<p class="mut" style="font-size:12px;margin:10px 0 0">Descripción global de «' + esc(FS.includes(fase) ? fase : i.fase) + '»: ' + esc(f) + '</p>' : '')(faseDescG(FS.includes(fase) ? fase : i.fase)),
     saveLabel: 'Guardar',
-    onSave(o) { return cmdServidor('apih_nota_fase', { p_ini: i.id, p_fase: o.fase, p_nota: o.nota || '' }, 'Nota guardada', true).then(r => r !== null); } });
+    onSave(o) { return cmdServidor('apih_nota_fase', { p_ini: i.id, p_fase: o.fase, p_nota: o.nota || '', ...(0, ENLACES.alAbrir)({ nota: notas[o.fase] || '' }) }, 'Nota guardada', true).then(r => r !== null); } });
   const sel = $('#f_fase'), ta = $('#f_nota');   /* N-U-05: al cambiar la fase se carga la nota de esa fase (no se pisa la de otra) */
   if (sel && ta) sel.addEventListener('change', () => { ta.value = faseNotaP(i, sel.value) || ''; const ex = $('#mform') && $('#mform').parentNode.querySelector('p.mut'); if (ex) { const f = faseDescG(sel.value); ex.textContent = f ? 'Descripción global de «' + sel.value + '»: ' + f : ''; } });
 }

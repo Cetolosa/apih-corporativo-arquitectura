@@ -68,6 +68,9 @@ function valoresAlAbrir(id, d) {
   const r = id && DataService.svc.controlaCambios && Modal.cur && Modal.cur.form && Modal.cur.form.registro;
   return r && r.id === id ? { p_antes: Object.fromEntries(Object.keys(d).map(k => [k, r[k] === undefined ? null : r[k]])) } : null;
 }
+/* Lo mismo para lo que no sale de un formulario de registro: `antes` son los valores tal como se mostraban */
+export const alAbrir = antes => (DataService.svc && DataService.svc.controlaCambios ? { p_antes: antes } : null);
+ENLACES.alAbrir = alAbrir;
 /* Se muestra al instante lo que la persona hizo; el servidor confirma por detrás y, si rechaza, se deshace. Solo copia lo escrito: no calcula reglas. */
 const EDITABLES = { apih_guardar_hito: 'hitos', apih_guardar_riesgo: 'riesgos', apih_guardar_decision: 'decisiones', apih_guardar_compromiso: 'compromisos' };
 function anticipar(cmd, p) {
@@ -113,7 +116,9 @@ export async function cmdServidor(nombre, params, msg, enForm) {
     if (oculto) oculto.restaurar();
     if (e.yaGuardado) { await releer(); toast('Ya estaba guardado desde el intento anterior'); return {}; }
     if (deshacer) deshacer();
-    errorServidor(e, enForm); if (e.incierto) DataService.refresh(true, true); return null;
+    errorServidor(e, enForm); if (e.incierto) DataService.refresh(true, true);
+    else if (e.status === 409 && DataService.svc.controlaCambios) await DataService.refresh(true, true);   // lo que otra persona dejó, a la vista
+    return null;
   }
 }
 /* El formulario se oculta mientras el servidor confirma; si rechaza, vuelve con lo escrito */
@@ -155,7 +160,7 @@ export async function aprobarEnServidor(p, miss, force, nota) {
    ===================================================================== */
 const ETIQ_ESTADO = { 'Pausado': 'Pausar', 'En espera': 'Poner en espera', 'Stand By': 'Dejar en Stand By', 'Cancelado': 'Cancelar proyecto', 'Rechazada': 'Rechazar propuesta', 'Retirada': 'Retirar propuesta', 'En curso': 'Reactivar proyecto', 'Vigente': 'Reactivar propuesta' };
 /* Movimientos posibles: los define el servidor (apih_etapas), con sus compuertas. Se guardan mientras el diálogo está abierto. */
-let ETAPAS = [];
+let ETAPAS = [], ETAPA_VISTA = null;
 const etapaPorId = id => ETAPAS.find(x => x.id === id);
 /* Al avanzar de fase el servidor propone reprogramar el plan desde hoy (apih_plan_cambio_fase) y lo aplica dentro del mismo cambio (p_reprogramar).
    Aquí solo se redacta lo que el servidor devuelve. */
@@ -170,6 +175,7 @@ const lineasPlan = pl => {
 Acts.etapa = async d => {
   if ((0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM)('Tu rol o el modo solo lectura no permiten editar');
   const i = byId(d.id); if (!i) return; if (isDone(i)) return toast(tipoLbl(i) + ' en estado final (' + i.estado + ')', 'err');
+  const vista = { fase: i.fase, estado: i.estado };
   let L; try { await esperarSync(); L = await DataService.svc.rpc('apih_etapas', { p_id: i.id }); } catch (e) { return errorServidor(e); }
   ETAPAS = L = L || []; if (!L.length) return toast('No hay movimientos posibles para esta ' + tipoLbl(i).toLowerCase(), 'err');
   const F_ = fasesDe(i), idx = F_.indexOf(i.fase), sig = L.find(x => x.id === 'f:' + F_[idx + 1]) || L.find(x => x.id === 'aprobar') || L[0], pre = (d.pre === 'estado' ? L.find(x => x.kind === 'estado' && x.id !== 'e:Finalizado') : d.pre && L.find(x => x.id === d.pre)) || sig;
@@ -180,7 +186,7 @@ Acts.etapa = async d => {
     <div class="fgrid"><div class="fld w3"><label for="et_acc">¿Qué quieres hacer?</label><select id="et_acc" data-chg="etapaacc" data-id="${i.id}">${grupos.map(g => `<optgroup label="${esc(g)}">${L.filter(x => x.g === g).map(x => `<option value="${esc(x.id)}"${x.id === pre.id ? ' selected' : ''}>${esc(x.t)}</option>`).join('')}</optgroup>`).join('')}</select></div></div><div id="et_d" style="margin-top:6px"></div>`,
     footer: `<button class="btn" data-act="mclose">Cancelar</button><button class="btn pri" data-act="etapago" data-id="${i.id}">Aplicar</button>`
   });
-  Chg.etapaacc($('#et_acc'));
+  ETAPA_VISTA = vista; Chg.etapaacc($('#et_acc'));
 };
 Chg.etapaacc = async el => {
   const i = byId(el.dataset.id), a = etapaPorId(el.value); if (!a) return;
@@ -206,7 +212,7 @@ Acts.etapago = async d => {
   if (a.rev && !rev) return toast('Indica la fecha de revisión', 'err');
   const repro = a.kind === 'fase' && !!($('#et_repro') && $('#et_repro').checked);
   const ir = async () => {
-    const r = await cmdServidor('apih_transicion', { p_id: i.id, p_fase: a.kind === 'fase' ? a.to : null, p_estado: a.kind === 'estado' ? a.estado : null, p_motivo: motivo, p_rev: rev || null, p_forzar: !!(miss.length && force), p_nota: fmot, p_reprogramar: repro }, null, false);
+    const r = await cmdServidor('apih_transicion', { p_id: i.id, p_fase: a.kind === 'fase' ? a.to : null, p_estado: a.kind === 'estado' ? a.estado : null, p_motivo: motivo, p_rev: rev || null, p_forzar: !!(miss.length && force), p_nota: fmot, p_reprogramar: repro, ...alAbrir(ETAPA_VISTA) }, null, false);
     if (r === null) return; Modal.close(); toast(a.kind === 'fase' ? 'Fase actualizada a ' + a.to + (repro ? ' y plan reprogramado' : '') : 'Estado actualizado a ' + a.estado); refresh();
   };
   if (a.kind === 'estado' && a.estado === 'Cancelado') { Modal.close(); return confirmBox('¿Cancelar «' + esc(i.titulo) + '»? Dejará de contar en KPIs y alertas. Puedes reabrirlo después.', ir, 'Cancelar proyecto', true); }

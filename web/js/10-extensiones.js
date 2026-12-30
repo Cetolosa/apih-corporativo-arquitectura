@@ -223,6 +223,7 @@ import { GUIA } from './09b-presentaciones-pptx-proposito.js';
     const bar = `<div class="v22-iv" style="margin:0 0 10px"><span class="pill ${nv ? '' : 'soft'}">${nv ? nv + ' sin ver' : 'Todo visto'}</span><label class="chk"><input type="checkbox" ${UI.fi.inc ? 'checked' : ''} data-chg="intinc"> <span>Incluir ya vistas</span></label><span class="grow"></span>${nv ? `<button class="btn sm" data-act="intcopy" data-id="*">Copiar no vistas</button><button class="btn sm" data-act="intvistoall" data-id="*">Marcar todas como vistas</button>` : ''}</div>`;
     return bar + (L.length ? `<div class="v22-nl">${L.map(n => intItem(n, true)).join('')}</div>` : V.emptyRich({ ic: 'lock', title: 'Todo al día', line: 'No hay notas internas sin ver. Cuando agregues o edites una, aparecerá acá.' }, true));
   }
+  let notaAlAbrir = null;   // texto de la nota interna como se abrió para editar
   Acts.intadd = d => {
     if (!puedeGobernar()) return NO_PERM('Las notas internas son del PMO (Administra o Responsable)');
     const el = sr('#v22-int'), tx = el && el.value.trim(); if (!tx) return toast('Escribe la nota', 'err');
@@ -235,9 +236,10 @@ import { GUIA } from './09b-presentaciones-pptx-proposito.js';
   };
   Acts.intedit = d => {
     const n = (St.notas || []).find(x => x.id === d.id); if (!n || !puedeGobernar() || !(esMia(n) || esAdmin())) return NO_PERM('Solo quien la escribió o el administrador puede editarla');
+    notaAlAbrir = { id: n.id, texto: n.texto };
     Modal.open({ title: 'Editar nota interna', body: `<div class="v22-f"><textarea id="v22-intx">${esc(n.texto)}</textarea></div>`, footer: `<button class="btn" data-act="mclose">Cancelar</button><button class="btn pri" data-act="intsave" data-id="${esc(n.id)}">Guardar</button>` });
   };
-  Acts.intsave = d => { const n = (St.notas || []).find(x => x.id === d.id), t = (sr('#v22-intx') || {}).value; if (!n || !t || !t.trim()) return toast('La nota no puede quedar vacía', 'err'); (0, ENLACES.cmdServidor)('apih_nota_guardar', { p_id: n.id, p_datos: { texto: t.trim() } }, null, true).then(r => { if (r === null) return; Modal.close(); render(); }); };
+  Acts.intsave = d => { const n = (St.notas || []).find(x => x.id === d.id), t = (sr('#v22-intx') || {}).value; if (!n || !t || !t.trim()) return toast('La nota no puede quedar vacía', 'err'); (0, ENLACES.cmdServidor)('apih_nota_guardar', { p_id: n.id, p_datos: { texto: t.trim() }, ...(notaAlAbrir && notaAlAbrir.id === n.id && (0, ENLACES.alAbrir)({ texto: notaAlAbrir.texto })) }, null, true).then(r => { if (r === null) return; Modal.close(); render(); }); };
   export function secNota(i) {
     const ns = notasVis().filter(n => n.ini === i.id && n.estado !== 'Abordado'), gob = puedeGobernar();
     if (!ns.length) return [0, V.emptyRich({ ic: 'comment', title: 'Sin comentarios pendientes', line: 'Si ves algo que corregir o aclarar, déjalo aquí: lo verá el área y un administrador lo abordará.', p: ['Dejar un comentario', 'notanew', {}, 'comment'] })];

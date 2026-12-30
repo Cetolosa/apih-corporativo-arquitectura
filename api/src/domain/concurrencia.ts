@@ -22,8 +22,19 @@ export function compararConAntes(j: Obj, antes: Obj, datos: Obj, montos = true):
     if (k === 'areaArr') [actual, previo, nuevo] = [conjunto(areas(T(j, 'area'))), conjunto(antes[k]), conjunto(datos[k])];
     else if (Object.hasOwn(j, k) || OMITIDOS.includes(k)) [actual, previo, nuevo] = [norma(j[k]), norma(antes[k]), norma(datos[k])];
     else continue;
-    if (actual !== previo && actual !== nuevo) throw new ApihError(`otra persona cambió «${k}» mientras editabas: cierra, revisa el valor actual y vuelve a guardar`, '40001', k);
+    if (actual !== previo && actual !== nuevo) conflicto(k);
   }
+}
+
+/* como `norma`, pero sin depender del orden de las claves */
+const canon = (v: any): string => norma(isArr(v) ? (v.length ? v.map(canon) : '') : isObj(v) ? Object.keys(v).sort().map(k => [k, canon(v[k])]) : v);
+/** Conflicto si lo guardado ya no es lo que la persona veía (`previo`) ni lo que quiere dejar (`nuevo`) */
+export function exigirSinCambios(actual: any, previo: any, nuevo: any, campo: string): void {
+  const a = canon(actual);
+  if (a !== canon(previo) && a !== canon(nuevo)) conflicto(campo);
+}
+export function conflicto(campo: string): never {
+  throw new ApihError(`otra persona cambió «${campo}» mientras editabas: cierra, revisa el valor actual y vuelve a guardar`, '40001', campo);
 }
 
 export async function sinCambiosAjenos(ctx: Ctx, lista: string | null, args: Obj): Promise<void> {

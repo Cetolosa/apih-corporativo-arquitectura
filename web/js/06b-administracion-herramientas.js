@@ -40,6 +40,7 @@ Acts.wk = d => {
   const sg = ragSugerido(i), ah = { v: (0, ENLACES.avanceCalc)(i), d: hitosDe(i.id).filter(h => h.completado).length, n: hitosDe(i.id).length }, fc = forecast(i), dv = desv(i), q = UI.wkq, pos = UI.wkn ? UI.wkn - (q ? q.length : 0) : 0;
   const abiertos = ACUERDOS().filter(a => a.ini === i.id && a.estado === 'Abierto');
   const v = { avance: i.avance || 0, rag: i.rag, logros: i.logros || '', proximos: i.proximos || '', issue: i.issue || '', finEst: i.finEst || i.finPlan || '' };
+  const antes = { avance: i.avance === undefined ? null : i.avance, rag: i.rag, finEst: i.finEst || '', logros: i.logros || '', proximos: i.proximos || '', issue: i.issue || '' };   // lo guardado al abrir (el formulario sugiere el fin plan)
   const use = (f, val, txt) => `<a class="lnk" data-act="wkset" data-f="${f}" data-v="${esc(val)}">${txt}</a>`;
   openForm({
     title: (pos ? `Actualización semanal (${pos} de ${UI.wkn}) · ` : 'Actualización semanal · ') + i.titulo, values: v, saveLabel: pos && q && q.length ? 'Guardar y siguiente' : 'Guardar',
@@ -56,7 +57,7 @@ Acts.wk = d => {
     onSave(o) {
       const plano = t => String(t || '').replace(/\r\n/g, '\n').trim();   // logros sin tocar no viaja: el servidor conserva el vigente
       const b0 = (0, ENLACES.cieloOn)() ? (0, ENLACES.estrellasOn)(i) : null;
-      return cmdServidor('apih_actualizacion_semanal', { p_id: i.id, p_datos: { avance: o.avance, rag: o.rag, finEst: o.finEst || '', ...(plano(o.logros) === plano(v.logros) ? {} : { logros: o.logros || '' }), proximos: o.proximos || '', issue: o.issue || '' }, p_sin_novedades: false }, 'Actualización guardada', true)
+      return cmdServidor('apih_actualizacion_semanal', { p_id: i.id, p_datos: { avance: o.avance, rag: o.rag, finEst: o.finEst || '', ...(plano(o.logros) === plano(v.logros) ? {} : { logros: o.logros || '' }), proximos: o.proximos || '', issue: o.issue || '' }, p_sin_novedades: false, ...(0, ENLACES.alAbrir)(antes) }, 'Actualización guardada', true)
         .then(r => { if (r === null) return false; refresh(); (0, ENLACES.celebrar)(byId(i.id), b0); wkNext(); return true; });
     }
   });
@@ -243,7 +244,7 @@ function acuForm(a, pre) {
 }
 Acts.acunew = d => { if ((0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM)('Tu rol o el modo solo lectura no permiten editar'); const pre = {}; if (d && d.id) pre.ini = d.id; if (d && d.texto) pre.texto = d.texto; if (d && d.tema) pre.tema = d.tema; closePops(); if (Modal.cur) Modal.close(); setTimeout(() => acuForm(null, pre), 40); };
 Acts.acuedit = d => { if ((0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM)('Tu rol o el modo solo lectura no permiten editar'); const a = St.compromisos.find(x => x.id === d.id); if (a) acuForm(a); };
-Chg.acutoggle = el => { const a = St.compromisos.find(x => x.id === el.dataset.id); if (!a) return; (0, ENLACES.guardarEnServidor)('apih_guardar_compromiso', a.id, { estado: el.checked ? 'Cumplido' : 'Abierto' }, el.checked ? 'Compromiso cumplido' : 'Compromiso reabierto'); };
+Chg.acutoggle = el => { const a = St.compromisos.find(x => x.id === el.dataset.id); if (!a) return; (0, ENLACES.guardarEnServidor)('apih_guardar_compromiso', a.id, { estado: el.checked ? 'Cumplido' : 'Abierto' }, el.checked ? 'Compromiso cumplido' : 'Compromiso reabierto', (0, ENLACES.alAbrir)({ estado: a.estado })); };
 Views.compromisos = {
   render() {
     const f = F('acu', { vista: 'debo', est: 'Abierto', q: '', ini: '' });

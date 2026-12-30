@@ -224,6 +224,7 @@ function usrServidor() {
 }
 Acts.usredit = d => {
   const u = (UI.usrs || []).find(x => x.email === d.id); if (!u) return;
+  const antes = { nombre: u.nombre || '', cargo: u.cargo || '', appRol: u.appRol, areas: [...(u.areas || [])], proyectos: [...(u.proyectos || [])], veTodo: !!u.veTodo, veMontos: !!u.veMontos, gobierna: !!u.gobierna, activo: !!u.activo, pendiente: !!u.pendiente };
   openForm({
     title: (u.pendiente ? 'Asignar rol a ' : 'Editar a ') + (u.nombre || u.email), saveLabel: u.pendiente ? 'Asignar y activar' : 'Guardar', wide: true,
     values: { nombre: u.nombre, cargo: u.cargo, appRol: u.pendiente ? 'Colaborador' : u.appRol, areas: u.areas || [], proyectos: u.proyectos || [], veTodo: !!u.veTodo, veMontos: !!u.veMontos, gobierna: !!u.gobierna, activo: true },
@@ -236,7 +237,7 @@ Acts.usredit = d => {
       { k: 'veMontos', l: 'Montos', t: 'check', lbl: 'Ve presupuestos y montos', w: 3 },
       { k: 'gobierna', l: 'Gobierno', t: 'check', lbl: 'Gestiona comités y decisiones', w: 3 }
     ],
-    onSave: o => { return cmdServidor('apih_guardar_usuario', { p_email: u.email, p_datos: Object.assign({}, o, { activo: true }) }, u.pendiente ? 'Cuenta activada' : 'Usuario guardado', true).then(r => { if (r !== null) usrCargar(); return r !== null; }); }
+    onSave: o => { return cmdServidor('apih_guardar_usuario', { p_email: u.email, p_datos: Object.assign({}, o, { activo: true }), ...(0, ENLACES.alAbrir)(antes) }, u.pendiente ? 'Cuenta activada' : 'Usuario guardado', true).then(r => { usrCargar(); return r !== null; }); }
   });
 };
 Acts.usroff = d => {

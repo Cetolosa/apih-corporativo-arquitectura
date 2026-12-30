@@ -22,6 +22,20 @@ const guardar = (id, datos, msg) => cmdServidor('apih_hoja_ruta_guardar', { p_id
 const borrador = id => (F('hr', { sel: '', d: {} }).d[id] = F('hr', {}).d[id] || {});
 const valor = (i, k) => { const d = borrador(i.id); return k in d ? d[k] : rutaDe(i).fin[k] != null ? rutaDe(i).fin[k] : (k === 'barras' ? [] : ''); };
 
+/* lo que cada campo del borrador mostraba al empezar a escribirlo, y lo que otra persona dejó si un guardado dio conflicto */
+const VISTO = {}, AJENO = {};
+const visto = id => VISTO[id] || (VISTO[id] = {});
+const soltar = (id, k) => { if (k) { delete visto(id)[k]; delete (AJENO[id] || {})[k]; } else { delete VISTO[id]; delete AJENO[id]; } };
+const finDe = (i, k) => (rutaDe(i).fin[k] != null ? rutaDe(i).fin[k] : k === 'barras' ? [] : '');
+/* guarda con los valores que se veían; si otra persona cambió alguno, se muestra el suyo y repetir «Guardar» lo reemplaza */
+async function guardarTexto(id, datos, ks, msg) {
+  const i = byId(id), antes = Object.fromEntries(ks.map(k => [k, k in visto(id) ? visto(id)[k] : clone(finDe(i, k))]));
+  const r = await cmdServidor('apih_hoja_ruta_guardar', { p_id: id, p_datos: datos, ...(0, ENLACES.alAbrir)({ final: antes }) }, msg);
+  const j = byId(id);
+  if (r === null && j) ks.forEach(k => { if (JSON.stringify(finDe(j, k)) !== JSON.stringify(antes[k])) { visto(id)[k] = clone(finDe(j, k)); (AJENO[id] || (AJENO[id] = {}))[k] = true; } });
+  return r;
+}
+
 /* ---------- la marca, en la ficha y en esta pantalla (es el mismo dato) ---------- */
 function marcaHTML(i) {
   const at = i.atencion || '', ro = marca() ? '' : 'disabled';
@@ -29,8 +43,11 @@ function marcaHTML(i) {
     <label class="hr-at"><span>Nivel de atención</span><select data-chg="hrat" data-id="${esc(i.id)}" data-key="hrat-${esc(i.id)}" ${ro}>${selOpts([{ v: '', t: 'Sin nivel' }, ...atenciones().map(a => ({ v: a.n, t: a.n }))], at)}</select></label>`;
 }
 export const hrBarraFicha = i => !i.prioritaria && !(marca() && hrVigente(i)) ? '' : `<div class="hr-barra" ${atencionDe(i) ? `style="background:${esc(atencionDe(i).c)};color:#16161A"` : ''}>${marcaHTML(i)}${i.prioritaria ? btn('Ver en hoja de ruta', 'hrir', { cls: 'sm', d: { id: i.id } }) : ''}</div>`;
-Chg.hrpri = el => guardar(el.dataset.id, { prioritaria: el.checked }, el.checked ? 'Marcada como prioritaria' : 'Quitada de las prioritarias').then(r => { if (r === null) render(); });
-Chg.hrat = el => guardar(el.dataset.id, { atencion: el.value }, 'Nivel de atención actualizado').then(r => { if (r === null) render(); });
+Chg.hrpri = el => cmdServidor('apih_hoja_ruta_guardar', { p_id: el.dataset.id, p_datos: { prioritaria: el.checked }, ...(0, ENLACES.alAbrir)({ prioritaria: !el.checked }) }, el.checked ? 'Marcada como prioritaria' : 'Quitada de las prioritarias').then(r => { if (r === null) render(); });
+Chg.hrat = el => {
+  const prev = el.dataset.prev ?? ([...el.options].find(o => o.defaultSelected) || {}).value ?? ''; el.dataset.prev = el.value;
+  return cmdServidor('apih_hoja_ruta_guardar', { p_id: el.dataset.id, p_datos: { atencion: el.value }, ...(0, ENLACES.alAbrir)({ atencion: prev }) }, 'Nivel de atención actualizado').then(r => { if (r === null) render(); });
+};
 Acts.hrir = d => { F('hr', { sel: '', d: {} }).sel = d.id; Acts.go({ v: 'hojaruta' }); };
 
 /* ---------- instrucciones y carga del resultado ---------- */
@@ -78,13 +95,13 @@ Acts.hrcargar = async () => {
 };
 
 /* ---------- edición ---------- */
-Chg.hrtxt = el => { borrador(el.dataset.id)[el.dataset.k] = el.value; const c = el.parentNode.querySelector('.hr-n'); if (c) { c.textContent = el.value.length + '/' + el.dataset.max; c.classList.toggle('neg', el.value.length > +el.dataset.max); } };
-const tramos = i => { const d = borrador(i.id); if (!d.barras) d.barras = clone(valor(i, 'barras')); return d.barras; };
+Chg.hrtxt = el => { const b = visto(el.dataset.id); if (!(el.dataset.k in b)) b[el.dataset.k] = el.defaultValue; borrador(el.dataset.id)[el.dataset.k] = el.value; const c = el.parentNode.querySelector('.hr-n'); if (c) { c.textContent = el.value.length + '/' + el.dataset.max; c.classList.toggle('neg', el.value.length > +el.dataset.max); } };
+const tramos = i => { const d = borrador(i.id); if (!d.barras) { visto(i.id).barras = clone(finDe(i, 'barras')); d.barras = clone(valor(i, 'barras')); } return d.barras; };
 Chg.hrbar = el => { const i = byId(el.dataset.id); if (i) tramos(i)[+el.dataset.n][el.dataset.k] = el.value; };
 Acts.hrbaradd = d => { const i = byId(d.id); if (!i) return; const L = tramos(i), m = hoy().slice(0, 7); if (L.length >= 6) return toast('Hasta 6 tramos', 'err'); L.push({ t: 'Nuevo tramo', de: m, a: m, e: 'actual' }); render(); };
 Acts.hrbardel = d => { const i = byId(d.id); if (!i) return; tramos(i).splice(+d.n, 1); render(); };
-Acts.hrguardar = async d => { const x = borrador(d.id); if (!Object.keys(x).length) return toast('No hay cambios que guardar'); if (await guardar(d.id, { final: x }, 'Texto de la lámina guardado') !== null) { delete F('hr', {}).d[d.id]; render(); } };
-Acts.hrusar = async d => { const i = byId(d.id); if (!i) return; const ks = d.k ? [d.k] : Object.keys(rutaDe(i).gen); if (!ks.length) return toast('Todavía no hay texto generado'); if (await guardar(d.id, { usar: ks }, 'Se volvió al texto generado') !== null) { const x = borrador(d.id); ks.forEach(k => delete x[k]); render(); } };
+Acts.hrguardar = async d => { const x = borrador(d.id); if (!Object.keys(x).length) return toast('No hay cambios que guardar'); if (await guardarTexto(d.id, { final: x }, Object.keys(x), 'Texto de la lámina guardado') !== null) { delete F('hr', {}).d[d.id]; soltar(d.id); } render(); };
+Acts.hrusar = async d => { const i = byId(d.id); if (!i) return; const ks = d.k ? [d.k] : Object.keys(rutaDe(i).gen); if (!ks.length) return toast('Todavía no hay texto generado'); if (await guardarTexto(d.id, { usar: ks }, ks, 'Se volvió al texto generado') !== null) { const x = borrador(d.id); ks.forEach(k => { delete x[k]; soltar(d.id, k); }); } render(); };
 Acts.hrsel = d => { F('hr', { sel: '', d: {} }).sel = d.id; render(); };
 /* subir o bajar en la lista (y en la lámina): intercambia con la vecina que se ve y guarda el orden completo */
 Acts.hrmover = d => {
@@ -120,10 +137,11 @@ function barrasEd(i) {
 function detalle(i) {
   const r = rutaDe(i), ro = edita(i) ? '' : 'readonly', at = atencionDe(i);
   const nuevo = k => r.nuevo.includes(k) ? `<div class="hr-nuevo"><span class="pill" style="--c:#CA5010">Texto nuevo</span>${ro ? '' : `<button class="lnk" data-act="hrusar" data-id="${esc(i.id)}" data-k="${k}">Usar</button>`}</div>` : '';
-  const filas = HR_COLS.map(([k, t, max]) => { const v = valor(i, k); return `<tr><th scope="row">${t}</th><td class="hr-gen">${r.gen[k] ? esc(r.gen[k]) : '<span class="mut">—</span>'}${nuevo(k)}</td><td><textarea rows="${max > 80 ? 3 : 2}" data-chg="hrtxt" data-id="${esc(i.id)}" data-k="${k}" data-max="${max}" data-key="hr-${esc(i.id)}-${k}" aria-label="${t}: va a la lámina" ${ro}>${esc(v)}</textarea><small class="hr-n ${v.length > max ? 'neg' : 'mut'}">${v.length}/${max}</small></td></tr>`; }).join('');
+  const ajeno = k => ((AJENO[i.id] || {})[k] ? `<div class="hr-nuevo" role="alert">Otra persona guardó: «${esc(k === 'barras' ? (finDe(i, k).map(b => b.t).join(', ') || 'sin tramos') : finDe(i, k) || 'vacío')}». Si guardas, lo reemplazas.</div>` : '');
+  const filas = HR_COLS.map(([k, t, max]) => { const v = valor(i, k); return `<tr><th scope="row">${t}</th><td class="hr-gen">${r.gen[k] ? esc(r.gen[k]) : '<span class="mut">—</span>'}${nuevo(k)}</td><td><textarea rows="${max > 80 ? 3 : 2}" data-chg="hrtxt" data-id="${esc(i.id)}" data-k="${k}" data-max="${max}" data-key="hr-${esc(i.id)}-${k}" aria-label="${t}: va a la lámina" ${ro}>${esc(v)}</textarea><small class="hr-n ${v.length > max ? 'neg' : 'mut'}">${v.length}/${max}</small>${ajeno(k)}</td></tr>`; }).join('');
   return `<section class="card"><header class="hr-cab" ${at ? `style="background:${esc(at.c)};color:#16161A"` : ''}><h2>${esc(i.titulo)}</h2><div class="hr-marca">${marcaHTML(i)}</div></header>
     <table class="hr-t"><thead><tr><th>Columna</th><th>Generado${r.genFecha ? ' · ' + esc(fmtD(r.genFecha)) : ''}</th><th>Va a la lámina</th></tr></thead><tbody>${filas}
-    <tr><th scope="row">Línea de tiempo</th><td class="hr-gen">${barrasTx(r.gen.barras)}${nuevo('barras')}</td><td>${barrasEd(i)}</td></tr></tbody></table>
+    <tr><th scope="row">Línea de tiempo</th><td class="hr-gen">${barrasTx(r.gen.barras)}${nuevo('barras')}</td><td>${barrasEd(i)}${ajeno('barras')}</td></tr></tbody></table>
     <div class="chips" style="margin-top:10px">${ro ? '' : btn('Guardar', 'hrguardar', { cls: 'pri', d: { id: i.id } }) + btn('Volver a lo generado', 'hrusar', { d: { id: i.id } })}${btn('Copiar instrucciones', 'hrcopiar', { d: { id: i.id } })}${btn('Abrir ficha', 'ficha', { d: { id: i.id } })}</div></section>`;
 }
 Views.hojaruta = {

@@ -2683,6 +2683,12 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -2774,6 +2780,13 @@
                       "null"
                     ],
                     "maxLength": 5
+                  },
+                  "p_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
                   }
                 }
               }
@@ -3699,6 +3712,12 @@
                       "object",
                       "null"
                     ]
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }
@@ -3871,6 +3890,12 @@
                     "maxLength": 64
                   },
                   "p_datos": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "p_antes": {
                     "type": [
                       "object",
                       "null"
@@ -7070,6 +7095,12 @@
                       "null"
                     ],
                     "maxLength": 4000
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }

@@ -438,9 +438,10 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
   Acts.misgasto = d => {
     const i = byId(d.id); if (!i) return;
     if (soloLectura() || !puedeEditarIni(i)) return NO_PERM('Tu rol o el modo solo lectura no permiten editar');
+    const antes = { gastado: i.gastado || 0 };
     openForm({ title: 'Presupuesto al día · ' + i.titulo, values: { gastado: i.gastado || 0, nota: '' }, saveLabel: 'Guardar',
       fields: [{ k: 'gastado', l: 'Consumido a la fecha (' + MONEDAS[monOf(i)].n + ')', t: 'number', min: 0, w: 3, hint: 'Presupuesto: ' + fmtMon(i.presupuesto, monOf(i)) + ' · lo último registrado: ' + fmtMon(i.gastado || 0, monOf(i)) + '. Si lo pasas, <a class="lnk" data-act="chgnew" data-id="' + i.id + '">registra un cambio de presupuesto</a>.' }, { k: 'nota', l: 'Comentario (opcional)', t: 'textarea', w: 3 }],
-      onSave(o) { return (0, ENLACES.cmdServidor)('apih_registrar_consumo', { p_id: i.id, p_gastado: +o.gastado || 0, p_nota: o.nota || '' }, 'Presupuesto registrado', true).then(r => r !== null); } });
+      onSave(o) { return (0, ENLACES.cmdServidor)('apih_registrar_consumo', { p_id: i.id, p_gastado: +o.gastado || 0, p_nota: o.nota || '', ...(0, ENLACES.alAbrir)(antes) }, 'Presupuesto registrado', true).then(r => r !== null); } });
   };
   Acts.misgastook = d => {
     const i = byId(d.id); if (!i) return;
@@ -478,7 +479,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     return [L.length, `<div class="v22-docs">${L.map(d => `<div class="v22-doc"><span class="v22-doc-i">${icon('book', 18)}</span><div class="v22-doc-m"><b>${esc(d.nombre)}</b><small>${esc(d.tipo || 'Otro')} · ${esc(d.autor || '—')} · ${esc(fmtD(String(d.ts).slice(0, 10)))}${d.nota ? ' · ' + esc(cut(d.nota, 90)) : ''}</small></div><span class="v22-doc-a">${docUrlOk(d.url) ? `<a class="btn sm pri" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${icon('link', 13)}<span>Abrir</span></a>` : '<span class="pill soft" title="El enlace no es de OneDrive o SharePoint">Enlace no válido</span>'}${docPuedeEditar(d, i) ? `<span class="edit-only"><button class="btn sm" data-act="docedit" data-id="${esc(d.id)}">Editar</button><button class="btn sm" data-act="docdel" data-id="${esc(d.id)}">Quitar</button></span>` : ''}</span></div>`).join('')}</div>`];
   }
   function docForm(i, d) {
-    const nw = !d;
+    const nw = !d, antes = d && { nombre: d.nombre, tipo: d.tipo, url: d.url, nota: d.nota || '' };
     openForm({ title: (nw ? 'Agregar documento · ' : 'Editar documento · ') + i.titulo, saveLabel: nw ? 'Agregar' : 'Guardar',
       values: { nombre: nw ? '' : d.nombre, tipo: nw ? 'Otro' : d.tipo, url: nw ? '' : d.url, nota: nw ? '' : (d.nota || '') },
       fields: [
@@ -486,7 +487,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
         { k: 'tipo', l: 'Tipo', t: 'select', opts: DOC_TIPOS, w: 1 },
         { k: 'url', l: 'Vínculo de OneDrive o SharePoint', req: true, w: 3, hint: 'Sube el archivo a OneDrive o SharePoint, pulsa <b>Compartir → Copiar vínculo</b> (que lo pueda abrir el equipo del proyecto) y pégalo acá.' },
         { k: 'nota', l: 'Nota (opcional)', t: 'textarea', w: 3 }],
-      onSave(o) { return (0, ENLACES.cmdServidor)('apih_guardar_documento', { p_ini: i.id, p_id: nw ? null : d.id, p_datos: { nombre: o.nombre, tipo: o.tipo, url: o.url, nota: o.nota || '' } }, nw ? 'Documento agregado' : 'Documento actualizado', true).then(r => r !== null); } });
+      onSave(o) { return (0, ENLACES.cmdServidor)('apih_guardar_documento', { p_ini: i.id, p_id: nw ? null : d.id, p_datos: { nombre: o.nombre, tipo: o.tipo, url: o.url, nota: o.nota || '' }, ...(antes && (0, ENLACES.alAbrir)(antes)) }, nw ? 'Documento agregado' : 'Documento actualizado', true).then(r => r !== null); } });
   }
   Acts.docnew = d => { const i = byId(d.id); if (!i) return; if (!docPuedeAgregar(i)) return NO_PERM('Tu rol o el modo solo lectura no permiten agregar documentos'); docForm(i, null); };
   Acts.docedit = d => { const x = (St.documentos || []).find(n => n.id === d.id), i = x && byId(x.ini); if (!x || !i) return; if (!docPuedeEditar(x, i)) return NO_PERM('Solo quien lo agregó o el PMO puede editarlo'); docForm(i, x); };
