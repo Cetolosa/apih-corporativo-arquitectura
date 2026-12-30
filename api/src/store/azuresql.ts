@@ -8,7 +8,7 @@ import { terminos, TOPE_BUSQUEDA } from '../domain/palabras.js';
 import { textoSinMontos } from '../domain/montos.js';
 import { capacidadDe } from '../domain/capacidad.js';
 import { norm, type Obj } from '../lib/j.js';
-import type { CarteraTenedores, ConsultaTenedores, Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Tolerancia, DatosResumen, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { CarteraTenedores, ConsultaTenedores, Audit, Backend, Cambio, ConsultaContadores, ConsultaCapacidad, ConsultaHojaRuta, ConsultaHallazgosRiesgos, ConsultaHallazgosProyectos, HallazgoProyecto, ConsultaHallazgosRoadmap, HallazgoRoadmap, ConsultaHallazgosPmo, HallazgosPmo, HallazgoRiesgo, DatosCapacidad, ConsultaInicio, Tolerancia, DatosResumen, Contadores, ConsultaHitos, ConsultaPortafolio, PaginaPortafolio, ConsultaTablero, PaginaTablero, ConsultaCronograma, PaginaCronograma, ConsultaRoadmap, PaginaRoadmap, ConsultaCalendario, PaginaCalendario, Resumen, ConsultaIniciativas, PaginaIniciativas, PaginaHitos, ConsultaBitacora, PaginaBitacora, ConsultaRiesgos, PaginaRiesgos, ConsultaTramites, PaginaTramites, Meta, Perfil, Row, SesionComo, ClaveFila } from './types.js';
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 /** número de la última migración que este código necesita; subirlo junto con cada migración nueva de la que dependa la API */
@@ -90,6 +90,10 @@ export class AzureSqlBackend implements Backend {
   async loadList(lista: string): Promise<Row[]> {
     const r = await (await this.req()).input('l', sql.NVarChar(40), lista).query(`SELECT ${AzureSqlBackend.COLS} FROM apih.registros WHERE lista = @l ORDER BY id`);
     return r.recordset.map(this.fila);
+  }
+  async claves(lista: string): Promise<ClaveFila[]> {
+    const r = await (await this.req()).input('l', sql.NVarChar(40), lista).query('SELECT lista, id, area, propietario FROM apih.registros WHERE lista = @l');
+    return r.recordset.map((x: any): ClaveFila => ({ lista: x.lista, id: x.id, area: x.area ?? null, propietario: x.propietario ?? null }));
   }
   async loadRow(lista: string, id: string): Promise<Row | null> {
     const r = await (await this.req()).input('l', sql.NVarChar(40), lista).input('i', sql.NVarChar(100), id).query(`SELECT ${AzureSqlBackend.COLS} FROM apih.registros WHERE lista = @l AND id = @i`);

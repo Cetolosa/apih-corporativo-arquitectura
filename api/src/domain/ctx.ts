@@ -1,6 +1,6 @@
 import { ApihError, T, isArr, isObj, jtype, num, type Obj, deny, err, txt } from '../lib/j.js';
 import { dia, hoyChile, ISO, iso } from '../lib/fecha.js';
-import type { Perfil, Row } from '../store/types.js';
+import type { Perfil, Row, ClaveFila } from '../store/types.js';
 import type { UnitOfWork } from '../store/uow.js';
 
 export interface Principal {
@@ -181,7 +181,7 @@ export class Ctx {
     return (await this.rol()) === 'admin' || id === 'cfgU:' + (await this.email());
   }
   /** Política reg_leer: la fila es visible para la persona */
-  async ve(r: Row): Promise<boolean> {
+  async ve(r: ClaveFila): Promise<boolean> {
     return (await this.rol()) !== null && (await this.veArea(r.area)) && r.lista !== 'APIH_Claves' && (await this.leeConfig(r.lista, r.id)) && (await this.esDueno(r.lista, r.id, r.propietario));
   }
 

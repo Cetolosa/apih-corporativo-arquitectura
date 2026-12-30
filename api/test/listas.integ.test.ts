@@ -69,6 +69,13 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     return { filas: out, total: primera.total, totales: primera.totales, semanas: primera.semanas };
   };
 
+  it('cada página de registros es el recorte exacto de la lista completa, por perfil (H21)', async () => {
+    for (const email of [ADM, ED, RES, TODO]) {
+      const todo = await como(email, c => listar(c, 'APIH_Hitos', 0, 1_000_000));
+      for (let off = 0; off <= todo.length; off += 7) expect(await como(email, c => listar(c, 'APIH_Hitos', off, 7))).toEqual(todo.slice(off, off + 7));
+    }
+  }, 120_000);
+
   it('la marca cuenta lo escrito fuera de la API y no los guardados propios', async () => {
     const n = () => como(ADM, c => stamp(c)).then(s => s.n);
     const antes = await n();

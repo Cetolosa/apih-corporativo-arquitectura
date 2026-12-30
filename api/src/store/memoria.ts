@@ -1,5 +1,5 @@
 import { ApihError } from '../lib/j.js';
-import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo, ClaveFila } from './types.js';
 
 export const CLAVES_MONTO = ['presupuesto', 'gastado', 'beneficio', 'ahorroReal', 'monto', 'costo', 'pNue', 'pAnt'];
 
@@ -16,6 +16,7 @@ export class MemoriaBackend implements Backend {
   private k = (l: string, i: string) => l + '\u0001' + i;
 
   async loadList(lista: string): Promise<Row[]> { return [...this.rows.values()].filter(r => r.lista === lista).map(r => ({ ...r })); }
+  async claves(lista: string): Promise<ClaveFila[]> { return [...this.rows.values()].filter(r => r.lista === lista).map(({ id, area, propietario }) => ({ lista, id, area, propietario })); }
   async loadRow(lista: string, id: string): Promise<Row | null> { const r = this.rows.get(this.k(lista, id)); return r ? { ...r } : null; }
   async loadAll(): Promise<Row[]> { return [...this.rows.values()].map(r => ({ ...r })); }
   async loadPerfiles(): Promise<Perfil[]> { return [...this.perfiles.values()].map(p => ({ ...p, areas: [...p.areas], proyectos: [...p.proyectos] })); }
