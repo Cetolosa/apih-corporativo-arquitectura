@@ -46,7 +46,7 @@ async function filasCartera(ctx: Ctx): Promise<Fila[]> {
   for (const r of await vis(ctx, 'APIH_Hitos')) (hitos[T(r.j, 'ini') ?? ''] ??= []).push({ ...r.j, id: r.id });
   const inis = await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas'), M: Record<string, Obj> = {};
   for (const r of inis) M[r.id] = { ...r.j, _prop: esPropuesta(r.lista, r.j) };
-  const pun = puntajes(base, M, inis.map(r => r.id), capmax);
+  const pun = puntajes(base, M, inis.map(r => r.id), capmax, await capPersonal(ctx));
   const todas: Fila[] = inis.map(r => {
     const hs = hitos[r.id] ?? [], c = calc[r.id] ?? {};
     const pendientes = hs.filter(h => T(h, 'completado') !== 'true' && T(h, 'fecha')).sort((x, y) => (String(x.fecha) < String(y.fecha) ? -1 : String(x.fecha) > String(y.fecha) ? 1 : String(x.id) < String(y.id) ? -1 : 1));
@@ -58,6 +58,9 @@ async function filasCartera(ctx: Ctx): Promise<Fila[]> {
   });
   return todas;
 }
+
+/** máximos de proyectos propios de cada líder */
+const capPersonal = async (ctx: Ctx): Promise<Obj> => { const c = (await ctx.cfg()).capPers; return isObj(c) ? c : {}; };
 
 export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
@@ -71,7 +74,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
   const indexada = referencia ? undefined : ctx.uow.backend.portafolioPagina?.bind(ctx.uow.backend);
   if (indexada) {
     const r = await indexada({ ...(await alcance(ctx)), veMontos: await ctx.veMontos(), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
-      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), cap: Math.max(1, Math.round(await ctx.cfgNum('capacidadMax'))), orden: clave, dir, grupo, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
+      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), cap: Math.max(1, Math.round(await ctx.cfgNum('capacidadMax'))), capPers: await capPersonal(ctx), orden: clave, dir, grupo, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
     if (r) return respuesta(ctx, r, limite);
   }
   const todas = await filasCartera(ctx);

@@ -78,6 +78,8 @@ export interface ConsultaPortafolio {
   grupo: '' | 'area' | 'fase' | 'rag' | 'lider' | 'prioridad' | 'categoria' | 'estado';
   /** capacidad por líder, para ordenar por puntaje */
   cap: number;
+  /** máximos propios por nombre de líder (cfg.capPers) */
+  capPers?: Obj;
   alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; tipo: string; q: string; fase: string; estado: string; rag: string; tini: string; prio: string; resp: string; hideDone: boolean;
   orden: string; dir: 1 | -1; hoy: string; cursor: [string | number, string, string?] | null; limite: number;
   tolerancia: Tolerancia;
@@ -250,7 +252,7 @@ export interface ConsultaCapacidad {
   inis?: string[] | null;
   /** filtro por persona: en Capacidad solo se muestra su fila */
   persona?: string;
-  alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; veMontos: boolean; topeProyectos: number }
+  alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; capPers?: Obj; veMontos: boolean; topeProyectos: number }
 export interface DatosCapacidad {
   gente: { n: string; np: number; ns: number[] }[];
   proyectos: { id: string; s: string; e: string | null; titulo: string; fase: string; rag: string }[];
@@ -282,7 +284,7 @@ export interface ConsultaHallazgosRoadmap {
   /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
   inis?: string[] | null;
  
-  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; cap: number; dependencias: boolean; roadmap: boolean;
+  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; cap: number; capPers?: Obj; dependencias: boolean; roadmap: boolean;
   tolerancia: Tolerancia; amb: Tolerancia; rojo: Tolerancia; umbral: number; propios: { lider: string; u: number }[];
 }
 /** bloque: 0 dependencia crítica, 1 líder sobrecargado, 2 secuencia y desfase, 3 candidata, 4 propuesta, 5 pausar (el orden de las reglas de referencia).

@@ -4,6 +4,7 @@ import { dia, fechaDe, fmtD } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { vis } from '../domain/lectura.js';
 import { cat, } from './hallazgos.js';
+import { fasesActivas } from './calculos.js';
 
 export const CATALOGO: Obj = {
   canales: [['app', 'En la app', true], ['correo', 'Correo', false], ['teams', 'Teams', false]],
@@ -109,10 +110,11 @@ export async function avisos(ctx: Ctx, calc: Obj): Promise<Obj> {
     if (aplica(P.dec_venc, ij, T(x, 'solicita'), u, adm)) push(mk('dec_venc', T(x, 'id'), T(x, 'ini'), l === null ? null : `«${cut(T(x, 'titulo'), 70)}» venció hace ${dia(hoy) - dia(l)} d`, T(x, 'limite')));
   }
   // salud de los proyectos activos y propuestas estancadas
+  const activas = await fasesActivas(ctx);
   for (const id of Object.keys(I).sort((a, b) => a.length - b.length || (a < b ? -1 : 1))) {
     const ij = I[id], j = ij.j; if (!ij.viva) continue;
     if (ij.l === 'APIH_Proyectos' && (T(j, 'tipo') ?? '') !== 'Propuesta') {
-      if (['Planificación', 'Ejecución', 'Transición'].includes(T(j, 'fase') ?? '') && T(j, 'estado') === 'En curso') {
+      if (activas.includes(T(j, 'fase') ?? '') && T(j, 'estado') === 'En curso') {
         const c = calc.ini?.[id];
         if (c?.atrasado === true && aplica(P.atraso, j, null, u, adm)) push(mk('atraso', id, id, cat(T(j, 'titulo'), ': +', String(c.desv), ' d sobre el plan'), hoy));
         const dsu = c?.dsu ?? 999;

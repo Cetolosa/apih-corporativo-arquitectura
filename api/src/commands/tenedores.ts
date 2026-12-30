@@ -5,8 +5,8 @@ import { T, num, rnd, isObj, type Obj } from '../lib/j.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { UnitOfWork, relojReal } from '../store/uow.js';
 import type { Backend, Cambio, Tenedor } from '../store/types.js';
-import { proyeccion } from './calculos.js';
-import { cielo, lunes, mas, enCartera, estrellas, lleno, type Cx } from './cielo.js';
+import { fasesActivas, proyeccion } from './calculos.js';
+import { cielo, lunes, mas, enCartera, informeSemanal, estrellas, lleno, type Cx } from './cielo.js';
 import { alcance } from './listas.js';
 import { cmdLectura } from './tipos.js';
 
@@ -16,16 +16,16 @@ const cuenta = (o: Obj, v: string, campos = CAMPOS): number => campos.filter(k =
 /** Resumen de un proyecto leyendo solo lo suyo; null si no entra en la cartera de Mi cocina */
 export async function tenedorDe(ctx: Ctx, id: string): Promise<Tenedor | null> {
   const fila = await ctx.uow.row('APIH_Proyectos', id), j = fila ? jd(fila) : null;
-  if (!j || !isObj(j) || !enCartera(j)) return null;
+  if (!j || !isObj(j) || !enCartera(j, await fasesActivas(ctx))) return null;
   const de = async (l: string): Promise<Obj[]> => (await ctx.uow.rowsDe1(l, id)).map(r => jd(r)).filter(isObj) as Obj[];
   const hoy = await ctx.hoy(), w0 = lunes(hoy);
   const hs = await de('APIH_Hitos'), umbral = await ctx.umbral(j, 'umbralCritico');
   const cx: Cx = {
     hit: { [id]: hs }, cmp: { [id]: await de('APIH_Compromisos') }, cam: { [id]: await de('APIH_Cambios') },
     rsk: { [id]: (await de('APIH_Riesgos')).filter(r => T(r, 'estado') !== 'Cerrado').map(r => ({ ...r, _crit: num(r, 'prob') * num(r, 'imp') >= umbral })) },
-    bit: { [id]: (await de('APIH_Bitacora')).filter(b => T(b, 'tipo') === 'Actualización').map(b => [(T(b, 'ts') ?? '').slice(0, 10), /sin novedades/i.test(T(b, 'texto') ?? '') ? 'nc' : 'real'] as [string, string]) },
+    bit: { [id]: (await de('APIH_Bitacora')).filter(informeSemanal).map(b => [(T(b, 'ts') ?? '').slice(0, 10), /sin novedades/i.test(T(b, 'texto') ?? '') ? 'nc' : 'real'] as [string, string]) },
   };
-  const p = proyeccion(j, hs, hoy, (await ctx.fases(false)).filter(f => f !== 'Cierre'));
+  const p = proyeccion(j, hs, hoy, await fasesActivas(ctx));
   const ci = { forecast: p.fc, desv: p.ds };
   const creada = (T(j, 'creada') ?? '0').slice(0, 10);
   if (creada > mas(w0, 6)) return null;

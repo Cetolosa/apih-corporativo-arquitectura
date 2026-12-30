@@ -5,8 +5,9 @@ import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
 import { calculosBase, esperado, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
-import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida, reglaDependencia, reglaSobrecarga, reglaSecuencia, reglaDesfase, reglaCandidata, reglaEstancada, reglaEsperaVencida, reglaIncompleta, reglaPausar, faltaPropuesta, NOMBRADOS } from './hallazgos.js';
+import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida, reglaDependencia, reglaDependenciaCancelada, reglaSobrecarga, reglaSecuencia, reglaDesfase, reglaCandidata, reglaEstancada, reglaEsperaVencida, reglaIncompleta, reglaPausar, faltaPropuesta, NOMBRADOS } from './hallazgos.js';
 import { CFG_DEF } from '../domain/ctx.js';
+import { capacidadDe } from '../domain/capacidad.js';
 import { alcance, inisDe, umbrales } from './listas.js';
 import { tolerancias } from './listaPortafolio.js';
 import { cmdLectura } from './tipos.js';
@@ -74,6 +75,7 @@ export async function hallazgosDeRoadmap(ctx: Ctx, area: string, inis: string[] 
   const leer = ctx.uow.backend.hallazgosRoadmap?.bind(ctx.uow.backend);
   if (!leer) return null;
   const cfg = await ctx.cfg(), reglas: Obj = isObj(cfg.reglas) ? cfg.reglas : {};
+  const capPers: Obj = isObj(cfg.capPers) ? cfg.capPers : {};
   const dependencias = reglas.riesgos !== false, roadmap = reglas.roadmap !== false;
   if ((await ctx.rol()) === null || (!dependencias && !roadmap)) return { porSev: {}, porSevDep: {}, filas: [] };
   const hoy = await ctx.hoy(), cap = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
@@ -82,17 +84,18 @@ export async function hallazgosDeRoadmap(ctx: Ctx, area: string, inis: string[] 
     return { org: v(t.org), lideres: Object.fromEntries(Object.entries(t.lideres).map(([l, n]) => [l, v(n)])) };
   };
   const amb = await dias('propDiasAmb'), rojo = await dias('propDiasRojo');
-  const r = await leer({ ...(await alcance(ctx)), inis, ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, cap, dependencias, roadmap, tolerancia: await tolerancias(ctx), amb, rojo });
+  const r = await leer({ ...(await alcance(ctx)), inis, ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, cap, dependencias, roadmap, tolerancia: await tolerancias(ctx), amb, rojo, capPers });
   if (!r) return null;
   const ve = await ctx.veMontos(), filas: Obj[] = [];
   for (const x of r.filas) {
     const j = x.doc === null ? {} : JSON.parse(x.doc) as Obj, k = x.clave;
-    if (x.bloque === 0) {
+    if (x.bloque === 0 && x.rc < 0) filas.push(reglaDependenciaCancelada(k, j, x.dep!, x.depTitulo));
+    else if (x.bloque === 0) {
       const why = [x.rojo ? 'RAG Rojo' : '', x.atrasada ? `atrasada +${x.desv} d` : '', x.rc > 0 ? `${x.rc} riesgo(s) crítico(s)` : ''].filter(Boolean);
       filas.push(reglaDependencia(k, j, x.dep!, x.depTitulo, why, x.fc));
-    } else if (x.bloque === 1) filas.push(reglaSobrecarga(k, x.inis, x.titulos, cap, x.nl));
+    } else if (x.bloque === 1) filas.push(reglaSobrecarga(k, x.inis, x.titulos, capacidadDe(k, capPers, cap), x.nl));
     else if (x.bloque === 2) filas.push(x.sub === 999999 ? reglaDesfase(k, j, x.finPlan!, x.fc!)! : reglaSecuencia(k, j, x.inicio!, x.depTitulo, x.fc!));
-    else if (x.bloque === 3) filas.push(reglaCandidata(k, j, x.pt, x.nl, cap));
+    else if (x.bloque === 3) filas.push(reglaCandidata(k, j, x.pt, x.nl, capacidadDe(T(j, 'lider'), capPers, cap)));
     else if (x.bloque === 5) filas.push(reglaPausar(k, T(j, 'titulo')));
     else if (x.sub === 0) filas.push(reglaEstancada(k, j, x.dias, await ctx.umbral(j, 'propDiasAmb') || CFG_DEF.propDiasAmb, await ctx.umbral(j, 'propDiasRojo') || CFG_DEF.propDiasRojo));
     else if (x.sub === 1) filas.push(reglaEsperaVencida(k, j, fechaDe(j, 'estadoRev')!));
