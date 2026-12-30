@@ -161,11 +161,16 @@ export interface PaginaBitacora {
   total: number; temas: string[];
 }
 
+/** Lo que decide el orden y la visibilidad de una fila, sin sus datos */
+export type ClaveFila = Pick<Row, 'lista' | 'id' | 'area' | 'propietario'>;
+
 /** Contrato que implementan los almacenes (memoria para pruebas, Azure SQL en producción). */
 export interface Backend {
   loadList(lista: string): Promise<Row[]>;
   loadRow(lista: string, id: string): Promise<Row | null>;
   loadAll(): Promise<Row[]>;
+  /** todas las filas de una lista sin `datos`, para paginar */
+  claves?(lista: string): Promise<ClaveFila[]>;
   loadPerfiles(): Promise<Perfil[]>;
   loadSesion(admin: string): Promise<SesionComo | null>;
   loadMeta(): Promise<Meta>;

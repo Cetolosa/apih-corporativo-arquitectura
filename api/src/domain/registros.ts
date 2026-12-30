@@ -8,16 +8,34 @@ export { textoSinMontos };
 
 export interface FilaVista { lista: string; id: string; datos: string; actualizado: string; modificado_por: string | null; area: string | null; puede_editar: boolean }
 
+const TOPE_PAGINA = 1000;
 /** registros_v: filas visibles, con los montos retirados a quien no los ve */
 export async function listar(ctx: Ctx, lista: string, offset = 0, limit = 1000): Promise<FilaVista[]> {
   if ((await ctx.rol()) === null) return [];
   const claves = (await ctx.uow.meta()).claves_monto, ve = await ctx.veMontos();
   const out: FilaVista[] = [];
-  let visibles = 0;
-  for (const r of await ctx.uow.rows(lista)) {
-    if (out.length >= limit) break;
-    if (!(await ctx.ve(r)) || visibles++ < offset) continue;
-    out.push(await vista(ctx, r, claves, ve));   // solo se arman las filas de la página pedida
+  const agregar = async (r: Row) => out.push(await vista(ctx, r, claves, ve));
+  if (limit > TOPE_PAGINA) {   // quien pide la lista entera la lee de una vez
+    let visibles = 0;
+    for (const r of await ctx.uow.rows(lista)) {
+      if (out.length >= limit) break;
+      if ((await ctx.ve(r)) && visibles++ >= offset) await agregar(r);
+    }
+    return out;
+  }
+  // Una página: el orden y la visibilidad se resuelven sin `datos`, que se leen solo para las filas que salen.
+  const orden = await ctx.uow.claves(lista);
+  let i = 0, saltar = offset;
+  while (out.length < limit && i < orden.length) {
+    const ids: string[] = [];
+    for (; ids.length < limit - out.length && i < orden.length; i++) {
+      if (!(await ctx.ve(orden[i]))) continue;
+      if (saltar > 0) saltar--; else ids.push(orden[i].id);
+    }
+    if (!ids.length) break;
+    // otra consulta: si entre ambas una fila se borró o dejó de ser visible, se completa con las siguientes
+    const filas = new Map((await ctx.uow.porIds(lista, ids)).map(r => [r.id, r]));
+    for (const id of ids) { const r = filas.get(id); if (r && (await ctx.ve(r))) await agregar(r); }
   }
   return out;
 }
