@@ -39,8 +39,8 @@ function destinoBase(j: Obj, de: string, def: string): string {
   return antes[0] ?? despues[0] ?? def;
 }
 
-/** La configuración se guarda en la misma operación que la migración: sin la fase retirada */
-async function retirarDeMetodo(ctx: Ctx, accion: string, de: string, a: string | null): Promise<void> {
+/** La configuración se guarda en la misma operación que la migración: con la fase renombrada o sin la retirada */
+async function ajustarMetodo(ctx: Ctx, accion: string, de: string, a: string | null): Promise<void> {
   const cfg = await ctx.cfg();
   if (!isObj(cfg.metodo)) return;
   const m: Obj = { ...cfg.metodo };
@@ -48,16 +48,27 @@ async function retirarDeMetodo(ctx: Ctx, accion: string, de: string, a: string |
   for (const [k, base] of [['fasesProp', BASE_PROP], ['fasesPrj', BASE_PRJ]] as const) {
     if (!isArr(m[k])) continue;
     const L: string[] = m[k].map((x: any) => String(x));
-    if (accion === 'eliminar') {
+    if (accion === 'renombrar') {
+      if (!L.includes(de)) continue;   // ya trae el nombre nuevo
+      m[k] = L.map(f => (f === de ? a! : f)); cambio = true;
+    } else if (accion === 'eliminar') {
       if (!L.includes(de)) continue;
       if (a === de || !L.includes(a!)) err(`la fase de destino «${a}» no existe en la metodología`, 'fase');
       m[k] = L.filter(f => f !== de); cambio = true;
     } else if (L.join('\u0000') !== base.join('\u0000')) { m[k] = [...base]; cambio = true; }
   }
   if (!cambio) return;
+  if (accion === 'renombrar') {
+    const otras = [...arr((cfg.metodo as Obj).fasesProp), ...arr((cfg.metodo as Obj).fasesPrj)].map(x => String(x)).filter(f => f !== de);
+    if (otras.some(f => f.toLowerCase() === a!.toLowerCase())) err('ya existe una fase con ese nombre', 'fase');
+  }
+  const destino = (f: string | null, h: any) => (accion !== 'restablecer' ? (f === de ? merge(h, { fase: a! }) : h) : (f && !BASE.includes(f) ? merge(h, { fase: 'Ejecución' }) : h));
   if (isArr(m.tipos)) m.tipos = m.tipos.map((t: any) => (isObj(t) && isArr(t.hitos)
-    ? merge(t, { hitos: t.hitos.map((h: any) => { const f = T(h, 'fase'); return accion === 'eliminar' ? (f === de ? merge(h, { fase: a! }) : h) : (f && !BASE.includes(f) ? merge(h, { fase: 'Ejecución' }) : h); }) }) : t));
-  if (isObj(m.faseDesc)) m.faseDesc = accion === 'eliminar' ? omit(m.faseDesc, de) : Object.fromEntries(Object.entries(m.faseDesc).filter(([k]) => BASE.includes(k)));
+    ? merge(t, { hitos: t.hitos.map((h: any) => destino(T(h, 'fase'), h)) }) : t));
+  if (isObj(m.faseDesc)) {
+    m.faseDesc = accion === 'renombrar' ? claveFase(m.faseDesc, de, a!) ?? m.faseDesc
+      : accion === 'eliminar' ? omit(m.faseDesc, de) : Object.fromEntries(Object.entries(m.faseDesc).filter(([k]) => BASE.includes(k)));
+  }
   for (const r of await ctx.uow.rows('APIH_Config')) if (r.id.startsWith('cfg#')) await borrarFilaCmd(ctx, 'APIH_Config', r.id);
   await escribirFila(ctx, 'APIH_Config', 'cfg', 'p1.' + JSON.stringify(merge(cfg, { metodo: m })));
 }
@@ -69,7 +80,7 @@ export async function faseCascada(ctx: Ctx, accion: string, de: string, a: strin
   let ini = 0, hit = 0;
   await conInterno(ctx, async () => {
     // primero la configuración: así cada escritura se valida contra las fases que van a quedar
-    if (accion !== 'renombrar') await retirarDeMetodo(ctx, accion, de, a);
+    await ajustarMetodo(ctx, accion, de, a);
     const hitos: { id: string; j: Obj }[] = [];
     for (const r of await ctx.uow.rows('APIH_Hitos')) { const j = jd(r); if (j) hitos.push({ id: r.id, j }); }
     const destinos = new Map<string, Map<string, string>>();   // restablecer: iniciativa → fase personalizada → fase base
