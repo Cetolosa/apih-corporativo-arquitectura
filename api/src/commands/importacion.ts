@@ -6,7 +6,7 @@ import { ventanas } from '../domain/plan.js';
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura } from './tipos.js';
 import { guardarIniciativa } from './iniciativa.js';
-import { guardarHito, catsHito } from './hitos.js';
+import { guardarHito, catsHito, cierreAutomatico } from './hitos.js';
 import { guardarRiesgo } from './gestion.js';
 
 const sinPrefijo = (e: any): string => String(e?.detalle ?? e?.message ?? e).replace(/^APIH:\s*/, '');
@@ -16,14 +16,14 @@ export async function cargarLote(ctx: Ctx, origen: string | null, ini: string | 
   if ((await ctx.rol()) === null) deny('sin perfil');
   if (!isArr(items)) err('la carga debe ser una lista');
   if (items.length > 2000) err('la carga supera 2000 filas');
-  let n = 0, nh = 0, nr = 0, np = 0; const errs: string[] = [], avs: any[] = [];
+  let n = 0, nh = 0, nr = 0, np = 0; const errs: string[] = [], avs: any[] = [], cerrar = new Set<string>();
   for (const it of items) {
     const mark = ctx.uow.mark();
     try {
       const k = T(it, 'k'), id = txt(it, 'id'), datos = isObj(it?.datos) ? it.datos : {};
       let r: Obj;
       if (k === 'ini') { r = await guardarIniciativa(ctx, id, null, datos); np++; }
-      else if (k === 'hito') { r = await guardarHito(ctx, id, datos); nh++; }
+      else if (k === 'hito') { r = await guardarHito(ctx, id, datos, true); nh++; if (r.cierrePendiente) cerrar.add(r.cierrePendiente); }
       else if (k === 'riesgo') { r = await guardarRiesgo(ctx, id, datos); nr++; }
       else throw new Error(`tipo de fila desconocido (${k})`);
       n++;
@@ -34,6 +34,7 @@ export async function cargarLote(ctx: Ctx, origen: string | null, ini: string | 
       errs.push(`${T(it, 'k') ?? '?'} ${txt(it, 'id') ?? T(d, 'nombre') ?? T(d, 'desc') ?? 'nuevo'}: ${sinPrefijo(e)}`);
     }
   }
+  for (const p of cerrar) await cierreAutomatico(ctx, p);
   if (n > 0) {
     const cuerpo = `${n} cambio(s) aplicados${errs.length > 0 ? `, ${errs.length} omitidos` : ''} (${np} ficha(s), ${nh} hito(s), ${nr} riesgo(s))`;
     await bitacora(ctx, txt({ x: ini }, 'x') ?? null, 'Cambio', [...((origen ?? '') !== '' ? origen! : 'Carga')].slice(0, 120).join('') + ': ' + cuerpo);
@@ -171,6 +172,7 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
         }
         await bitacora(ctx, nid, 'Cambio', (pr ? 'Propuesta importada: ' : 'Proyecto importado: ') + T(n, 'titulo')
           + (isArr(x.hitos) ? ` (${x.hitos.length} hitos${isArr(x.riesgos) ? `, ${x.riesgos.length} riesgos` : ''})` : ''));
+        if (hids.some(Boolean)) await cierreAutomatico(ctx, nid);
         creadas.push({ id: nid, titulo: T(n, 'titulo') });
       } catch (e: any) {
         ctx.uow.rollback(mark);

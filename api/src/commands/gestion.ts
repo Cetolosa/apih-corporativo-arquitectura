@@ -164,6 +164,13 @@ export async function resolverCambio(ctx: Ctx, id: string, estado: string, pNota
   if (!(await ctx.editaArea(ir!.area))) deny('sin permiso sobre el área de la iniciativa');
   const pNue = Number(T(c, 'pNue')) || 0;
   if (ap && pNue > 0 && !(await ctx.veMontos())) deny('aprobar un cambio de presupuesto requiere permiso de montos', 'pNue');
+  if (ap) {
+    // la solicitud se evaluó contra fAnt/pAnt: si la referencia cambió, hay que reevaluarla
+    const cambiados: string[] = [];
+    if (txt(c, 'fNue') !== null && c.fAnt !== undefined && txt(c, 'fAnt') !== txt(i, 'finPlan')) cambiados.push(`el fin plan era ${fmtFecha(txt(c, 'fAnt')) || '—'} y hoy es ${fmtFecha(txt(i, 'finPlan')) || '—'} (se propone ${fmtFecha(T(c, 'fNue'))})`);
+    if (pNue > 0 && c.pAnt !== undefined && (Number(T(c, 'pAnt')) || 0) !== (Number(T(i, 'presupuesto')) || 0)) cambiados.push(`el presupuesto era ${Number(T(c, 'pAnt')) || 0} y hoy es ${Number(T(i, 'presupuesto')) || 0} (se propone ${pNue})`);
+    if (cambiados.length) err(`la referencia cambió desde que se solicitó: ${cambiados.join('; ')}. Rechaza esta solicitud y registra una nueva para reevaluarla`, 'estado');
+  }
   return conInterno(ctx, async () => {
     c = merge(c, { estado, aprobador: (per!.nombre ?? null) ?? per!.email, nota, fDec: hoy });
     await escribirFila(ctx, 'APIH_Cambios', id, 'p1.' + JSON.stringify(c));
@@ -178,7 +185,7 @@ export async function resolverCambio(ctx: Ctx, id: string, estado: string, pNota
       if (ir!.lista === 'APIH_Proyectos') i = await avanceFila(ctx, i, ir!.id, hoy);
       await escribirFila(ctx, ir!.lista, ir!.id, 'p1.' + JSON.stringify(i));
     }
-    await bitacora(ctx, T(c, 'ini'), 'Decisión', `Cambio ${id} ${ap ? 'aprobado' : 'rechazado'} por ${T(c, 'aprobador')}${nota !== '' ? ': ' + nota : ''}`, ap ? 'Línea base actualizada' : null);
+    await bitacora(ctx, T(c, 'ini'), 'Decisión', `Cambio ${id} ${ap ? 'aprobado' : 'rechazado'} por ${T(c, 'aprobador')}${nota !== '' ? ': ' + nota : ''}`, !ap ? null : txt(c, 'fNue') !== null || pNue > 0 ? `Actualizado el ${[txt(c, 'fNue') !== null ? 'fin plan' : '', pNue > 0 ? 'presupuesto' : ''].filter(Boolean).join(' y el ')} vigente; la línea base no se modifica` : 'Sin efecto en fecha ni presupuesto; la línea base no se modifica');
     return { estado, aplicado: ap };
   });
 }
