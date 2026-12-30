@@ -2,7 +2,7 @@
 import { T, isArr, isObj, num, vacio, type Obj } from '../lib/j.js';
 import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
-import { calculosBase, esperado, semaforo } from './calculos.js';
+import { calculosBase, esperado, fasesActivas, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
 import { inicio } from './inicio.js';
 import { alcance, inisDe, umbrales } from './listas.js';
@@ -10,7 +10,6 @@ import { tolerancias } from './listaPortafolio.js';
 import type { DatosResumen } from '../store/types.js';
 import { cmdLectura } from './tipos.js';
 
-const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
 /** igual que el orden de la pantalla: sin valor al final y empates en el orden de llegada */
 const orden = <X>(lista: X[], clave: (x: X) => string | number | null, dir = 1): X[] =>
   [...lista].sort((a, b) => { const x = clave(a), y = clave(b); return Number(x == null) - Number(y == null) || (x! > y! ? dir : x! < y! ? -dir : 0); });
@@ -62,9 +61,11 @@ export async function resumenEjecutivo(ctx: Ctx, a: Obj, referencia = false): Pr
   const cerrados = L.filter(x => { const d = hace(fechaDe(x.j, 'finReal')); return t(x.j, 'estado') === 'Finalizado' && d !== null && d <= V.cierreDias; });
   const hitos = g.hitos.map(r => ({ ini: t(r.j, 'ini'), nombre: t(r.j, 'nombre'), hecho: T(r.j, 'completado') === 'true', fecha: fechaDe(r.j, 'fecha'), real: fechaDe(r.j, 'fechaReal') }))
     .filter(h => { const i = g.inis.get(h.ini); return !!i && !i.prop && !g.sb(h.ini) && g.enFiltro(h.ini); });
-  const recientes = hitos.filter(h => { const d = hace(h.real); return h.hecho && d !== null && d <= V.hitosDias; });
-  const proximos = orden(hitos.filter(h => { const d = hace(h.fecha); return !h.hecho && h.fecha !== null && h.fecha >= hoy && d !== null && -d <= V.proximosDias; }), h => h.fecha);
-  const foco = orden(L.filter(x => g.viva(x.id) && FASES_ACT.includes(t(x.j, 'fase'))), x => -(Number(ci[x.id]?.crit) || 0)).slice(0, 4);
+  const cancelada = (ini: string): boolean => T(g.inis.get(ini)!.j, 'estado') === 'Cancelado';
+  const recientes = hitos.filter(h => { const d = hace(h.real); return h.hecho && !cancelada(h.ini) && d !== null && d <= V.hitosDias; });
+  const proximos = orden(hitos.filter(h => { const d = hace(h.fecha); return !h.hecho && g.viva(h.ini) && h.fecha !== null && h.fecha >= hoy && d !== null && -d <= V.proximosDias; }), h => h.fecha);
+  const activas = await fasesActivas(ctx);
+  const foco = orden(L.filter(x => g.viva(x.id) && activas.includes(t(x.j, 'fase'))), x => -(Number(ci[x.id]?.crit) || 0)).slice(0, 4);
   const sana = (ini: string): boolean => !g.inis.has(ini) || (g.viva(ini) && g.enFiltro(ini));
   const criticos = g.riesgos.filter(r => cr[r.id]?.critico === true && !g.sb(t(r.j, 'ini')) && sana(t(r.j, 'ini')));
   const pendientes = orden(g.decisiones.filter(r => T(r.j, 'estado') === 'Pendiente' && !g.sb(t(r.j, 'ini'))), r => T(r.j, 'limite'));

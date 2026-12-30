@@ -5,12 +5,11 @@ import { Ctx } from '../domain/ctx.js';
 import { vis, type Reg, regs, porId, lectorDeListas } from '../domain/lectura.js';
 import { visibles } from '../domain/registros.js';
 import type { Row } from '../store/types.js';
-import { calculosBase } from './calculos.js';
+import { calculosBase, diasSinActualizar, fasesActivas } from './calculos.js';
 import { cmdLectura } from './tipos.js';
 
 const MAX_SENALES = 200;
 const VENTANA_DIAS = 14;   // «Mi trabajo» muestra lo que vence en los próximos 14 días (y lo vencido)
-const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
 const FINAL: Record<string, string[]> = { Propuesta: ['Aprobada', 'Rechazada', 'Retirada'], Proyecto: ['Finalizado', 'Cancelado'] };
 
 /** `pedidas`: códigos cuyas señales se quieren (sin ella, las de todas). Con ella, y si el almacén sabe cuáles son las filas
@@ -61,7 +60,7 @@ export async function trabajo(ctx: Ctx, pedidas: string[] | null = null, referen
   const dentro = (d: string | null) => !!d && L(d) <= VENTANA_DIAS;
   for (const h of hitos) {
     const id = T(h, 'ini'), j = id ? ini[id] : null;
-    if (!j || esProp(j) || sb(id) || T(j, 'lider') !== me || T(h, 'completado') === 'true' || !vivo(j)) continue;
+    if (!j || esProp(j) || sb(id) || (T(j, 'lider') !== me && T(h, 'resp') !== me) || T(h, 'completado') === 'true' || !vivo(j)) continue;
     const f = T(h, 'fecha'); if (f && dentro(f)) items.push({ k: 'hito', id: T(h, 'id'), t: T(h, 'nombre'), s: T(j, 'titulo'), when: f, over: L(f) < 0, ic: 'flag', ini: id, areaFiltro: true });
   }
   for (const r of riesgos) {
@@ -85,9 +84,10 @@ export async function trabajo(ctx: Ctx, pedidas: string[] | null = null, referen
     const f = T(r.j, 'limite');
     if (T(r.j, 'resp') === me && T(r.j, 'estado') === 'Abierto' && f && dentro(f)) items.push({ k: 'acu', id: r.id, t: 'Compromiso: ' + T(r.j, 'texto'), s: id ? nombre(id) : (T(r.j, 'tema') ?? 'General'), when: f, over: L(f) < 0, ic: 'check', ini: id });
   }
+  const activas = await fasesActivas(ctx);
   for (const [id, j] of Object.entries(ini)) {
-    if (T(j, 'lider') !== me || !vivo(j) || !FASES_ACT.includes(T(j, 'fase') ?? '')) continue;
-    const umb = await ctx.umbral(j, 'diasSinUpdate'), dsu = Number(calc.ini?.[id]?.dsu ?? 999);
+    if (T(j, 'lider') !== me || !vivo(j) || !activas.includes(T(j, 'fase') ?? '')) continue;
+    const umb = await ctx.umbral(j, 'diasSinUpdate'), dsu = diasSinActualizar(j, hoy);   // no depende de las señales pedidas
     if (dsu > umb) items.push({ k: 'upd', id, t: 'Actualizar avance (hace ' + dsu + ' d)', s: T(j, 'titulo'), when: T(j, 'actualizada') ? add(T(j, 'actualizada')!.slice(0, 10), umb) : hoy, over: true, ic: 'refresh', ini: id, areaFiltro: true });
   }
   items.sort((a, b) => (String(a.when) < String(b.when) ? -1 : String(a.when) > String(b.when) ? 1 : 0));

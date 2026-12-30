@@ -3,7 +3,8 @@ import { T, arr, num, rnd, isArr, isObj, vacio, type Obj } from '../lib/j.js';
 import { dia, fd, fechaDe, pct } from '../lib/fecha.js';
 import { CFG_DEF, Ctx } from '../domain/ctx.js';
 import { vis, en, noEn } from '../domain/lectura.js';
-import { puntaje } from './calculos.js';
+import { fasesActivas, puntaje } from './calculos.js';
+import { capacidadDe } from '../domain/capacidad.js';
 
 /** concatenación SQL: si alguna parte es NULL el resultado es NULL */
 export const cat = (...p: (string | number | null | undefined)[]): string | null => (p.some(x => x === null || x === undefined) ? null : p.join(''));
@@ -19,14 +20,14 @@ const FIN = ['Finalizado', 'Cancelado', 'Stand By'];
 const trimestre = (f: string) => Math.floor((Number(f.slice(5, 7)) - 1) / 3) + 1;
 
 /** puntaje de las propuestas evaluadas (M: cada iniciativa con su marca _prop) */
-export function puntajes(c: Obj, M: Record<string, Obj>, ids: string[], cap: number): Obj {
+export function puntajes(c: Obj, M: Record<string, Obj>, ids: string[], cap: number, capPers: Obj = {}): Obj {
   const pun: Obj = {};
   for (const k of ids) {
     const j = M[k];
     if (j._prop && isObj(j.score)) {
       const nl = ids.filter(q => !M[q]._prop && noEn(T(M[q], 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) && (T(M[q], 'lider') ?? '') !== '' && T(M[q], 'lider') === T(j, 'lider')).length;
       const r = c.ini?.[k]?.roi;
-      pun[k] = puntaje(j, r === null || r === undefined ? null : Number(r), nl, cap);
+      pun[k] = puntaje(j, r === null || r === undefined ? null : Number(r), nl, capacidadDe(T(j, 'lider'), capPers, cap));
     }
   }
   return pun;
@@ -64,6 +65,11 @@ export const NOMBRADOS = 10;
 export function reglaSobrecarga(lider: string, inis: string[], titulos: (string | null)[], cap: number, total = inis.length): Obj {
   return hf('Roadmap', 'Sobrecarga de líder', 2, null, inis, `${lider} lidera ${total} proyectos activos (capacidad ${cap})`,
     titulos.filter(x => x !== null).slice(0, NOMBRADOS).join(' · ') + (total > NOMBRADOS ? ` · y ${total - NOMBRADOS} más` : ''), [{ t: 'Priorizar cierres', a: 'go', v: 'portfolio' }]);
+}
+/** una predecesora cancelada no cumple la dependencia: se avisa hasta que la sucesora la quite o la cambie */
+export function reglaDependenciaCancelada(k: string, j: Obj, dep: string, tituloDep: string | null): Obj {
+  return hf('Riesgos', 'Dependencias críticas', 2, k, [k], cat(T(j, 'titulo'), ' depende de ', tituloDep, ', que fue cancelada'),
+    cat('La dependencia sigue vigente y ya no se va a cumplir. Revísala en ', T(j, 'titulo'), '.'), [{ t: 'Revisar dependencias', a: 'edit', t2: 'ini', id: k }]);
 }
 export function reglaSecuencia(k: string, j: Obj, ip: string, tituloDep: string | null, fe: string): Obj {
   return hf('Roadmap', 'Secuencia de dependencias', 2, k, [k], cat(T(j, 'titulo'), ' inicia (', fd(ip), ') antes de que termine ', tituloDep, ' (', fd(fe), ')'),
@@ -145,15 +151,17 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   const cap = Math.max(1, Math.round(await ctx.cfgNum('capacidadMax')));
   const esc = Math.round(await ctx.cfgNum('decEscalaDias'));
   const M: Record<string, Obj> = {}, ids: string[] = [];
+  const activas = await fasesActivas(ctx), capPers: Obj = isObj(cfg.capPers) ? cfg.capPers : {};
+  const capDe = (lider: string | null): number => capacidadDe(lider, capPers, cap);
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) { M[r.id] = { ...r.j, _prop: T(r.j, 'tipo') === 'Propuesta' || r.lista === 'APIH_Propuestas' }; ids.push(r.id); }
   const out: Obj[] = [], pun: Obj = {}, evmm: Obj = {}, semm: Obj = {}, camm: Obj = {};
   const hitos = (await vis(ctx, 'APIH_Hitos')), riesgos = await vis(ctx, 'APIH_Riesgos'), decis = await vis(ctx, 'APIH_Decisiones');
   const carga: Record<string, string[]> = {};
   for (const k of ids) {
     const j = M[k];
-    if (!j._prop && noEn(T(j, 'estado'), FIN) && en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición']) && (T(j, 'lider') ?? '') !== '') (carga[T(j, 'lider')!] ??= []).push(k);
+    if (!j._prop && noEn(T(j, 'estado'), FIN) && en(T(j, 'fase'), activas) && (T(j, 'lider') ?? '') !== '') (carga[T(j, 'lider')!] ??= []).push(k);
   }
-  Object.assign(pun, puntajes(c, M, ids, cap));
+  Object.assign(pun, puntajes(c, M, ids, cap, capPers));
   // valor ganado contra la línea base
   for (const k of ids) {
     const j = M[k], b = j.base, ci = c.ini?.[k];
@@ -178,7 +186,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     const hecho = en(estado, ['Finalizado', 'Cancelado']);
     if (estado === 'Stand By') continue;
     const ci = c.ini?.[k]; if (!ci) continue;
-    if (!hecho && estado === 'En curso' && en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición'])) {
+    if (!hecho && estado === 'En curso' && en(T(j, 'fase'), activas)) {
       const d = Number(ci.desv ?? 0), tol = await ctx.umbral(j, 'tolDesv');
       if (d > tol) out.push(reglaAtraso(k, j, { desv: d, avance: Number(ci.avance), esperado: Number(ci.esperado), forecast: ci.forecast }, ci.rag?.rag as string));
       const em = evmm[k];
@@ -220,6 +228,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
       const dep = typeof depv === 'string' ? depv : JSON.stringify(depv);
       if (!(dep in M)) continue;
       const dj = M[dep];
+      if (en(T(dj, 'estado'), dj._prop ? ['Rechazada', 'Retirada'] : ['Cancelado'])) { out.push(reglaDependenciaCancelada(k, j, dep, T(dj, 'titulo'))); continue; }
       if (en(T(dj, 'estado'), [dj._prop ? 'Aprobada' : 'Finalizado', dj._prop ? 'Rechazada' : 'Cancelado', 'Retirada', 'Stand By'])) continue;
       const why: string[] = [];
       if (T(dj, 'rag') === 'Rojo') why.push('RAG Rojo');
@@ -232,7 +241,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   // ===== Reglas de roadmap =====
   for (const l of Object.keys(carga).sort()) {
     const a = carga[l];
-    if (a.length > cap) out.push(reglaSobrecarga(l, a, a.map(t => T(M[t], 'titulo')), cap));
+    if (a.length > capDe(l)) out.push(reglaSobrecarga(l, a, a.map(t => T(M[t], 'titulo')), capDe(l)));
   }
   for (const k of ids) {
     const j = M[k]; if (j._prop || en(T(j, 'estado'), FIN)) continue;
@@ -248,7 +257,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
           out.push(reglaSecuencia(k, j, ip, T(dj, 'titulo'), fe));
       }
     }
-    if (en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición']) && !vacio(j, 'finPlan') && ci) {
+    if (en(T(j, 'fase'), activas) && !vacio(j, 'finPlan') && ci) {
       const fp = fechaDe(j, 'finPlan'), fc: string | null = ci.forecast ?? null;
       if (fp !== null && fc !== null) {
         const h = reglaDesfase(k, j, fp, fc);
@@ -261,7 +270,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
     .map(k => ({ k, pt: Math.round(Number(pun[k] ?? 0)) })).sort((a, b) => b.pt - a.pt || (a.k < b.k ? -1 : 1)).slice(0, 3);
   for (const cd of cands) {
     const j = M[cd.k], nl = (carga[T(j, 'lider') ?? '\u0000'] ?? []).length;
-    out.push(reglaCandidata(cd.k, j, cd.pt, nl, cap));
+    out.push(reglaCandidata(cd.k, j, cd.pt, nl, capDe(T(j, 'lider'))));
   }
   for (const k of ids) {
     const j = M[k]; if (!j._prop || en(T(j, 'estado'), ['Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
@@ -278,7 +287,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   }
   for (const k of ids) {
     const j = M[k]; if (j._prop || en(T(j, 'estado'), FIN)) continue;
-    if (T(j, 'prioridad') === 'Baja' && T(j, 'fase') === 'Planificación' && (carga[T(j, 'lider') ?? '\u0000'] ?? []).length > cap)
+    if (T(j, 'prioridad') === 'Baja' && T(j, 'fase') === 'Planificación' && (carga[T(j, 'lider') ?? '\u0000'] ?? []).length > capDe(T(j, 'lider')))
       out.push(reglaPausar(k, T(j, 'titulo')));
   }
   // cambios que quien llama puede resolver

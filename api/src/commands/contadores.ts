@@ -53,7 +53,7 @@ export async function contadores(ctx: Ctx, a: Obj, referencia = false): Promise<
   return {
     propuestas: [...inis].filter(([id, i]) => i.prop && viva(id) && enFiltro(id)).length,
     riesgos: riesgos.filter(r => { const ini = T(r.j, 'ini') ?? ''; return !sb(ini) && critico(r.j, ini) && (!inis.has(ini) || (viva(ini) && enFiltro(ini))); }).length,
-    hitos: hitos.filter(r => { const ini = T(r.j, 'ini') ?? '', i = inis.get(ini); return !!i && !i.prop && !sb(ini) && T(r.j, 'completado') !== 'true' && (T(r.j, 'fecha') ?? '') < hoy && enFiltro(ini); }).length,
+    hitos: hitos.filter(r => { const ini = T(r.j, 'ini') ?? '', i = inis.get(ini); return !!i && !i.prop && viva(ini) && T(r.j, 'completado') !== 'true' && (T(r.j, 'fecha') ?? '') < hoy && enFiltro(ini); }).length,
     compromisos,
     cambios: (await vis(ctx, 'APIH_Cambios')).filter(r => T(r.j, 'estado') === 'Solicitado' && !sb(T(r.j, 'ini') ?? '')).length,
     decisiones: decisiones.filter(r => T(r.j, 'estado') === 'Pendiente' && !sb(T(r.j, 'ini') ?? '')).length

@@ -21,7 +21,7 @@ export async function pantallaCapacidad(ctx: Ctx, a: Obj, referencia = false): P
   const indexada = referencia || (persona && !suyas) ? undefined : ctx.uow.backend.capacidad?.bind(ctx.uow.backend);
   if (indexada) {
     const hoy = await ctx.hoy(), meses = mesesDesde(hoy), cfg = await ctx.cfg();
-    const d = await indexada({ ...(await alcance(ctx)), area, abierta, hoy, meses, cap: capmax, veMontos: await ctx.veMontos(), topeProyectos: TOPE_PROYECTOS, persona, inis: suyas });
+    const d = await indexada({ ...(await alcance(ctx)), area, abierta, hoy, meses, cap: capmax, veMontos: await ctx.veMontos(), topeProyectos: TOPE_PROYECTOS, persona, inis: suyas, capPers: isObj(cfg.capPers) ? cfg.capPers : {} });
     if (d) return { meses, candidatas: d.candidatas, gente: d.gente.map(p => ({ ...filaCapacidad(p.n, p.ns, isObj(cfg.capPers) ? cfg.capPers : {}, capmax), np: p.np, ps: p.n === abierta ? d.proyectos : [] })) };
   }
   const g = await filtroGlobal(ctx, area, persona, suyas);
@@ -35,7 +35,7 @@ export async function pantallaCapacidad(ctx: Ctx, a: Obj, referencia = false): P
     });
   const M: Record<string, Obj> = {}, ids = [...g.inis.keys()];
   for (const [id, i] of g.inis) M[id] = { ...i.j, _prop: i.prop };
-  const pun = puntajes(calc, M, ids, capmax);
+  const cfg = await ctx.cfg(), pun = puntajes(calc, M, ids, capmax, isObj(cfg.capPers) ? cfg.capPers : {});
   const punto = (id: string): number => Number(pun[id]) || 0;
   const candidatas = ids.filter(id => g.inis.get(id)!.prop && g.viva(id) && g.enFiltro(id) && t(id, 'estado') === 'Vigente' && (t(id, 'fase') === 'Aprobación' || (t(id, 'fase') === 'Evaluación' && punto(id) >= 70)))
     .sort((x, y) => punto(y) - punto(x)).slice(0, 4).map(id => ({ id, titulo: t(id, 'titulo'), fase: t(id, 'fase'), lider: t(id, 'lider'), puntaje: punto(id) }));
