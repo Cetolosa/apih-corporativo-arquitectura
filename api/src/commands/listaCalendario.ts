@@ -13,13 +13,14 @@ import type { FilaCalendario } from '../store/types.js';
 
 export const TIPOS_CAL = ['Hito', 'Entrega', 'Vencimiento'];
 const TOPE_DIA = 4, LIMITE = 100, LIMITE_MAX = 500, DIAS_MAX = 62;
-const ENTREGAN = ['Planificación', 'Ejecución', 'Transición', 'Cierre'];
 /** orden dentro de un mismo día: el de la pantalla */
 const ORDEN = { hito: 0, ent: 1, dec: 2, rsk: 3, acu: 4 } as const;
 export interface Evento { f: string; k: keyof typeof ORDEN; id: string; ini: string; l: string; s: string; resp: string; done?: boolean; rag?: string; comp?: boolean; comite?: string }
 
+/** entregan las iniciativas en cualquier fase de proyecto de la metodología, también las personalizadas */
 async function eventos(ctx: Ctx): Promise<{ ev: Evento[]; areas: Map<string, string[]>; lideres: Map<string, string> }> {
   const calc = (await calculosBase(ctx)).ini as Record<string, Obj>;
+  const entregan = await ctx.fases(false);
   const inis = new Map<string, Obj>(), areas = new Map<string, string[]>(), ev: Evento[] = [];
   const reg = await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Decisiones', 'APIH_Riesgos', 'APIH_Comites');
   const de = (l: string) => reg.filter(r => r.lista === l);
@@ -35,7 +36,7 @@ async function eventos(ctx: Ctx): Promise<{ ev: Evento[]; areas: Map<string, str
   }
   for (const r of [...de('APIH_Proyectos'), ...de('APIH_Propuestas')]) {
     const prop = esPropuesta(r.lista, r.j), c = calc[r.id] ?? {};
-    if (estaHecha(prop, t(r.j, 'estado')) || !ENTREGAN.includes(t(r.j, 'fase'))) continue;
+    if (estaHecha(prop, t(r.j, 'estado')) || !entregan.includes(t(r.j, 'fase'))) continue;
     ev.push({ f: String(c.forecast || t(r.j, 'finEst') || t(r.j, 'finPlan')), k: 'ent', id: r.id, ini: r.id, l: t(r.j, 'titulo'), s: t(r.j, 'fase'), resp: t(r.j, 'lider'), rag: t(r.j, 'rag') });
   }
   for (const r of de('APIH_Decisiones')) if (t(r.j, 'estado') === 'Pendiente' && !sb(t(r.j, 'ini')))
@@ -84,7 +85,7 @@ export async function listaCalendario(ctx: Ctx, a: Obj, referencia = false): Pro
   const indexada = referencia ? undefined : ctx.uow.backend.calendarioPagina?.bind(ctx.uow.backend);
   if (indexada) {
     const c = cur.split('|');
-    const r = await indexada({ ...(await alcance(ctx)), hoy: await ctx.hoy(), desde, hasta, listaDesde: ld, listaHasta: lh, tipos: tipos.filter(x => TIPOS_CAL.includes(x)), area, ini, persona, inis,
+    const r = await indexada({ ...(await alcance(ctx)), hoy: await ctx.hoy(), entregan: await ctx.fases(false), desde, hasta, listaDesde: ld, listaHasta: lh, tipos: tipos.filter(x => TIPOS_CAL.includes(x)), area, ini, persona, inis,
       cursor: c.length >= 4 ? [c[0], Number(c[1]), c.slice(2, -1).join('|'), c[c.length - 1]] : null, limite, tope: TOPE_DIA });
     if (r) {
       const dias: Record<string, { n: number; top: Evento[] }> = {};

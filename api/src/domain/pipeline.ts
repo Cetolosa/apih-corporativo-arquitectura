@@ -7,7 +7,7 @@ import { Ctx, jd, jraw } from './ctx.js';
 import { avanceCalc, avanceFila, fechaFaseOk, fuera, setRangoPlan } from './plan.js';
 import { randomBytes } from 'node:crypto';
 
-const FECHAS = ['inicioPlan', 'finPlan', 'finEst', 'inicioReal', 'finReal', 'fecha', 'fechaReal', 'limite', 'fResol', 'fDec', 'creada', 'actualizada', 'estadoRev', 'fIdent'];
+const FECHAS = ['inicioPlan', 'finPlan', 'finEst', 'inicioReal', 'finReal', 'fecha', 'fechaReal', 'limite', 'fResol', 'fDec', 'creada', 'actualizada', 'ultimoInforme', 'estadoRev', 'fIdent'];
 const LISTAS_LIBRES = ['APIH_Config', 'APIH_Roles', 'APIH_Claves'];
 const jdist = (a: any, b: any): boolean => (a === undefined && b === undefined ? false : a === undefined || b === undefined ? true : !jeq(a, b));
 const tdist = (a: string | null, b: string | null): boolean => (a === null && b === null ? false : a !== b);
@@ -175,6 +175,10 @@ export async function escribirFila(ctx: Ctx, lista: string, id: string, datos: s
   /* montos: quien no los ve no puede crearlos ni cambiarlos; se conservan los existentes */
   let toco = false;
   jn = { ...jn };
+  /* fecha del último informe de avance: la pone apih_actualizacion_semanal; lo que mande un cliente se ignora */
+  if ((lista === 'APIH_Proyectos' || lista === 'APIH_Propuestas') && !(ctx.interno || ctx.servicio)) {
+    if (has(jo, 'ultimoInforme')) jn.ultimoInforme = jo.ultimoInforme; else delete jn.ultimoInforme;
+  }
   for (const k of (await uow.meta()).claves_monto) {
     if (jdist(jn[k], jo[k])) {
       toco = true;

@@ -3,7 +3,8 @@ import { T, arr, num, rnd, isArr, isObj, vacio, type Obj } from '../lib/j.js';
 import { dia, fd, fechaDe, pct } from '../lib/fecha.js';
 import { CFG_DEF, Ctx } from '../domain/ctx.js';
 import { vis, en, noEn } from '../domain/lectura.js';
-import { fasesActivas, puntaje } from './calculos.js';
+import { fasesActivas, fasesIniciales, puntaje } from './calculos.js';
+import { referenciaAvance } from '../domain/resumen.js';
 import { capacidadDe } from '../domain/capacidad.js';
 
 /** concatenación SQL: si alguna parte es NULL el resultado es NULL */
@@ -48,7 +49,7 @@ export function reglaLineaBase(k: string, titulo: string | null, spi: number | n
 }
 export function reglaSinActualizar(k: string, j: Obj, du: number, thr: number): Obj {
   return hf('PMO', 'Sin actualización', du > thr * 2 ? 2 : 1, k, [k], cat(T(j, 'titulo'), ' sin actualización hace ', du, ' d'),
-    cat('Última actualización: ', fd(fechaDe(j, 'actualizada')), '. Responsable: ', T(j, 'lider') ?? '', '. Umbral: ', int(thr), ' d.'),
+    cat(vacio(j, 'ultimoInforme') ? 'Sin informes de avance desde ' : 'Último informe de avance: ', fd(referenciaAvance(j)), '. Responsable: ', T(j, 'lider') ?? '', '. Umbral: ', int(thr), ' d.'),
     [{ t: 'Solicitar actualización', a: 'fxnudge', id: k }]);
 }
 export function reglaPausaVencida(k: string, j: Obj, er: string): Obj {
@@ -152,6 +153,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   const esc = Math.round(await ctx.cfgNum('decEscalaDias'));
   const M: Record<string, Obj> = {}, ids: string[] = [];
   const activas = await fasesActivas(ctx), capPers: Obj = isObj(cfg.capPers) ? cfg.capPers : {};
+  const iniciales = await fasesIniciales(ctx);
   const capDe = (lider: string | null): number => capacidadDe(lider, capPers, cap);
   for (const r of await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas')) { M[r.id] = { ...r.j, _prop: T(r.j, 'tipo') === 'Propuesta' || r.lista === 'APIH_Propuestas' }; ids.push(r.id); }
   const out: Obj[] = [], pun: Obj = {}, evmm: Obj = {}, semm: Obj = {}, camm: Obj = {};
@@ -253,7 +255,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
         const dj = M[dep];
         if (en(T(dj, 'estado'), ['Finalizado', 'Cancelado', 'Aprobada', 'Rechazada', 'Retirada', 'Stand By'])) continue;
         const fe = c.ini?.[dep]?.forecast ?? null, ip = fechaDe(j, 'inicioPlan');
-        if (fe !== null && ip !== null && ip < fe && (T(dj, 'fase') !== null && T(dj, 'fase') !== 'Cierre') && T(j, 'estado') === 'En curso' && (T(j, 'fase') === 'Planificación' || ip > hoy))
+        if (fe !== null && ip !== null && ip < fe && (T(dj, 'fase') !== null && T(dj, 'fase') !== 'Cierre') && T(j, 'estado') === 'En curso' && (en(T(j, 'fase'), iniciales) || ip > hoy))
           out.push(reglaSecuencia(k, j, ip, T(dj, 'titulo'), fe));
       }
     }
@@ -287,7 +289,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   }
   for (const k of ids) {
     const j = M[k]; if (j._prop || en(T(j, 'estado'), FIN)) continue;
-    if (T(j, 'prioridad') === 'Baja' && T(j, 'fase') === 'Planificación' && (carga[T(j, 'lider') ?? '\u0000'] ?? []).length > capDe(T(j, 'lider')))
+    if (T(j, 'prioridad') === 'Baja' && en(T(j, 'fase'), iniciales) && (carga[T(j, 'lider') ?? '\u0000'] ?? []).length > capDe(T(j, 'lider')))
       out.push(reglaPausar(k, T(j, 'titulo')));
   }
   // cambios que quien llama puede resolver

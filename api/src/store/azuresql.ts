@@ -12,7 +12,7 @@ import type { CarteraTenedores, ConsultaTenedores, Audit, Backend, Cambio, Consu
 
 export interface OpcionesSql { servidor: string; base: string; usuario?: string; clave?: string; identidadAdministrada: boolean; clientId?: string; tamanoPool?: number; /** V9: reintentos y esperas (por defecto 2, [250, 750] ms, bloqueo 5000 ms) */ reintentos?: number; esperasMs?: number[]; esperaBloqueoMs?: number; /** solo pruebas con SQL Server de contenedor (certificado autofirmado) */ confiarCertificado?: boolean }
 /** número de la última migración que este código necesita; subirlo junto con cada migración nueva de la que dependa la API */
-export const ESQUEMA_MINIMO = 35;
+export const ESQUEMA_MINIMO = 36;
 const iso = (d: Date | string): string => (d instanceof Date ? d.toISOString() : new Date(d).toISOString());
 const j = (s: string | null): any => (s ? JSON.parse(s) : []);
 /** Errores transitorios de Azure SQL (documentados por Microsoft) y cortes de conexión: se pueden reintentar porque la transacción se revirtió completa. */
@@ -343,17 +343,15 @@ export class AzureSqlBackend implements Backend {
     if (c.inis) w.push('r.id IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@inis))');
     if (c.area) w.push('EXISTS (SELECT 1 FROM apih.iniciativa_areas g WHERE g.ini = r.id AND g.area = @area)');
     if (c.tipo) w.push(`r.es_prop = ${c.tipo === 'prop' ? 1 : 0}`);
-    // fase_n 0–3: propuestas (pipeline); 4–6: en ejecución
-    if (c.fases === 'act') w.push('r.fase_n BETWEEN 4 AND 6', 'r.hecho = 0');
-    else if (c.fases === 'pipe') w.push('r.fase_n BETWEEN 0 AND 3');
-    else if (c.fases === 'live') w.push('r.hecho = 0');
+    if (c.enFases) w.push('r.fase IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@enf))');
+    if (c.fases === 'act' || c.fases === 'live') w.push('r.hecho = 0');
     for (const k of busca.keys()) w.push(`r.id IN (SELECT w.id FROM apih.resumen_palabras w WHERE w.palabra LIKE @q${k})`);
     const g = c.grupo === 'area' ? 'r.area' : c.grupo === 'fase' ? 'r.fase_n' : '';
     const desde = `FROM apih.iniciativa_resumen r ${c.alcance.todo ? '' : 'JOIN apih.iniciativas i ON i.id = r.id '}WHERE ${w.join(' AND ')}`;
     const pedir = async (): Promise<sql.Request> => {
       const q = busca.reduce((r, t, k) => r.input(`q${k}`, sql.NVarChar(61), t + '%'), await this.req())
         .input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? [])).input('proy', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.proyectos ?? [])).input('areas', sql.NVarChar(sql.MAX), JSON.stringify(c.alcance.areas))
-        .input('area', sql.NVarChar(200), c.area).input('n', sql.Int, c.limite + 1);
+        .input('area', sql.NVarChar(200), c.area).input('enf', sql.NVarChar(sql.MAX), JSON.stringify(c.enFases ?? [])).input('n', sql.Int, c.limite + 1);
       if (c.cursor) q.input('cg', typeof c.cursor[0] === 'number' ? sql.Int : sql.NVarChar(400), c.cursor[0]).input('ci', sql.NVarChar(40), c.cursor[1]).input('cid', sql.NVarChar(100), c.cursor[2]);
       return q;
     };
@@ -439,7 +437,7 @@ export class AzureSqlBackend implements Backend {
         const fin = 'CASE WHEN r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date)) THEN CAST(@hoy AS date) ELSE r.fc END';
         const porFecha = rango ? ` AND ((r.fc >= CAST(@desde AS date) AND r.fc <= CAST(@hasta AS date)) OR (@hoy BETWEEN @desde AND @hasta AND r.sube = 1 AND (r.fc IS NULL OR r.fc < CAST(@hoy AS date))))` : '';
         partes.push(`SELECT CONVERT(nvarchar(10), ${fin}, 23) ${bin}, 1, ${txt('r.id')}, ${txt('r.id')}, ${txt('r.id')}, ${txt("N''")}, 0, ${txt('r.lista')}, ${c.persona ? `CASE WHEN r.lider ${bin} = @persona THEN 1 ELSE 0 END` : '1'}
-        FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id WHERE r.hecho = 0 AND r.fase_n BETWEEN 4 AND 7${porFecha} AND (${fin}) IS NOT NULL${rango ? ` AND (${fin}) BETWEEN CAST(@desde AS date) AND CAST(@hasta AS date)` : ''} AND ${veIni}${soloSi(`r.id IN (SELECT value ${bin} FROM OPENJSON(@inis))`)}`);
+        FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id WHERE r.hecho = 0 AND r.fase IN (SELECT value ${bin} FROM OPENJSON(@entregan))${porFecha} AND (${fin}) IS NOT NULL${rango ? ` AND (${fin}) BETWEEN CAST(@desde AS date) AND CAST(@hasta AS date)` : ''} AND ${veIni}${soloSi(`r.id IN (SELECT value ${bin} FROM OPENJSON(@inis))`)}`);
       }
       if (c.tipos.includes('Vencimiento')) {
         const clave = rango ? " AND h.clave >= CONCAT(N'0|', @desde) AND h.clave < CONCAT(N'0|', @tope)" : " AND h.clave < N'1|'";
@@ -459,7 +457,7 @@ export class AzureSqlBackend implements Backend {
       .input('hoy', sql.NVarChar(10), c.hoy).input('desde', sql.NVarChar(10), c.desde).input('hasta', sql.NVarChar(10), c.hasta).input('tope', sql.NVarChar(11), c.hasta + '~')
       .input('ld', sql.NVarChar(10), c.listaDesde).input('lh', sql.NVarChar(10), c.listaHasta).input('area', sql.NVarChar(200), c.area).input('ini', sql.NVarChar(100), c.ini)
       .input('n', sql.Int, c.limite + 1).input('max', sql.Int, c.tope)
-      .input('persona', sql.NVarChar(200), c.persona).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? []));
+      .input('persona', sql.NVarChar(200), c.persona).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? [])).input('entregan', sql.NVarChar(sql.MAX), JSON.stringify(c.entregan));
     if (c.cursor) q.input('cf', sql.NVarChar(10), c.cursor[0]).input('co', sql.Int, c.cursor[1]).input('cid', sql.NVarChar(100), c.cursor[2]).input('creg', sql.NVarChar(100), c.cursor[3]);
     const despues = c.cursor ? ' AND (e.f > @cf OR (e.f = @cf AND (e.o > @co OR (e.o = @co AND (e.id > @cid OR (e.id = @cid AND e.reg > @creg))))))' : '';
     const leer = (tabla: string) => `SELECT e.f, e.o, e.id, e.ini, e.reg, e.col, e.pos, x.datos, t.titulo FROM ${tabla} e
@@ -860,7 +858,7 @@ export class AzureSqlBackend implements Backend {
       .input('area', sql.NVarChar(200), c.area).input('hoy', sql.VarChar(10), c.hoy).input('tope', sql.Int, c.tope).input('cap', sql.Int, c.cap).input('montos', sql.Bit, c.veMontos).input('inis', sql.NVarChar(sql.MAX), JSON.stringify(c.inis ?? []))
       .input('deps', sql.Bit, c.dependencias).input('road', sql.Bit, c.roadmap)
       .input('org', sql.Float, c.tolerancia.org).input('aorg', sql.Float, c.amb.org).input('rorg', sql.Float, c.rojo.org)
-      .input('uorg', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios))
+      .input('uorg', sql.Int, c.umbral).input('um', sql.NVarChar(sql.MAX), JSON.stringify(c.propios)).input('iniciales', sql.NVarChar(sql.MAX), JSON.stringify(c.iniciales))
       .input('caps', sql.NVarChar(sql.MAX), await this.capsPorLider(c.capPers, c.cap));
     const rs = (await req.query(`
       ${lt.preparar}
@@ -899,7 +897,7 @@ export class AzureSqlBackend implements Backend {
           AND EXISTS (SELECT 1 FROM #b b WHERE b.lider = g.lider AND ${activa} AND b.cuenta_atraso = 1 AND ${enArea('b.id')});
         INSERT INTO #p WITH (TABLOCK) SELECT 2, b.id, d.sub, 2, d.dep, 0, 0 FROM #d d JOIN #b b ON b.id = d.id JOIN #b p ON p.id = d.dep
           WHERE p.estado NOT IN (N'Finalizado', N'Cancelado', N'Aprobada', N'Rechazada', N'Retirada', N'Stand By') AND p.fase <> N'' AND p.fase <> N'Cierre'
-            AND b.ip < CONVERT(char(10), p.fc, 23) AND b.estado = N'En curso' AND (b.fase = N'Planificación' OR b.ip > @hoy);
+            AND b.ip < CONVERT(char(10), p.fc, 23) AND b.estado = N'En curso' AND (b.fase IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@iniciales)) OR b.ip > @hoy);
         INSERT INTO #p WITH (TABLOCK) SELECT 2, b.id, 999999, 1, NULL, 0, 0 FROM #b b WHERE ${activa} AND b.cuenta_atraso = 1 AND b.fin_plan IS NOT NULL AND b.fc IS NOT NULL AND ${enArea('b.id')}
           AND DATEPART(year, b.fc) * 4 + DATEPART(quarter, b.fc) > DATEPART(year, b.fin_plan) * 4 + DATEPART(quarter, b.fin_plan);
         INSERT INTO #p WITH (TABLOCK) SELECT 3, t.id, 0, 1, NULL, 0, t.pt FROM (
@@ -915,7 +913,7 @@ export class AzureSqlBackend implements Backend {
         INSERT INTO #p WITH (TABLOCK) SELECT 4, q.id, 2, 1, NULL, 0, 0 FROM #q q WHERE q.estado = N'Vigente'
           AND (q.sin_sponsor = 1 OR (q.fase IN (N'Caso de Negocio', N'Aprobación') AND (q.sin_bc = 1 OR @montos = 0 OR NOT (q.presupuesto > 0) OR NOT (q.beneficio > 0))));
         INSERT INTO #p WITH (TABLOCK) SELECT 5, b.id, 0, 1, NULL, 0, 0 FROM #b b JOIN #carga g ON g.lider = b.lider LEFT JOIN OPENJSON(@caps) WITH (lider nvarchar(200), c float) k ON k.lider COLLATE DATABASE_DEFAULT = g.lider COLLATE DATABASE_DEFAULT
-          WHERE ${activa} AND b.prioridad = N'Baja' AND b.fase = N'Planificación' AND g.n > ISNULL(k.c, @cap) AND ${enArea('b.id')};
+          WHERE ${activa} AND b.prioridad = N'Baja' AND b.fase IN (SELECT value COLLATE Latin1_General_BIN2 FROM OPENJSON(@iniciales)) AND g.n > ISNULL(k.c, @cap) AND ${enArea('b.id')};
       END
 
       SELECT sev, CASE WHEN bloque = 0 THEN 1 ELSE 0 END AS dependencia, COUNT_BIG(*) AS n FROM #p GROUP BY sev, CASE WHEN bloque = 0 THEN 1 ELSE 0 END;

@@ -97,7 +97,9 @@ describe('9 y 12 · esquema de la base', () => {
   it('la migración mínima existe y la columna de auditoría admite las etiquetas largas', () => {
     const dir = new URL('../../db/azure-sql/migraciones/', import.meta.url);
     const f = fs.readdirSync(dir).find(x => x.startsWith(`V0${ESQUEMA_MINIMO}__`))!;
-    expect(fs.readFileSync(new URL(f, dir), 'utf8')).toMatch(/ALTER COLUMN accion nvarchar\(80\)/);
+    expect(f).toBeTruthy();
+    const v035 = fs.readdirSync(dir).find(x => x.startsWith('V035'))!;
+    expect(fs.readFileSync(new URL(v035, dir), 'utf8')).toMatch(/ALTER COLUMN accion nvarchar\(80\)/);
   });
 });
 

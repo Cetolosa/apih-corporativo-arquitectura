@@ -3,7 +3,7 @@
 import { T, isObj, num, vacio, type Obj } from '../lib/j.js';
 import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
-import { calculosBase, esperado, semaforo } from './calculos.js';
+import { calculosBase, esperado, fasesIniciales, semaforo } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
 import { hallazgos, reglaDecisionEscalada, reglaDecisionVencida, reglaHitoVencido, reglasRiesgo, reglaAtraso, reglaLineaBase, reglaSinActualizar, reglaPausaVencida, reglaDependencia, reglaDependenciaCancelada, reglaSobrecarga, reglaSecuencia, reglaDesfase, reglaCandidata, reglaEstancada, reglaEsperaVencida, reglaIncompleta, reglaPausar, faltaPropuesta, NOMBRADOS } from './hallazgos.js';
 import { CFG_DEF } from '../domain/ctx.js';
@@ -84,7 +84,7 @@ export async function hallazgosDeRoadmap(ctx: Ctx, area: string, inis: string[] 
     return { org: v(t.org), lideres: Object.fromEntries(Object.entries(t.lideres).map(([l, n]) => [l, v(n)])) };
   };
   const amb = await dias('propDiasAmb'), rojo = await dias('propDiasRojo');
-  const r = await leer({ ...(await alcance(ctx)), inis, ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, tope: TOPE_HALLAZGOS, cap, dependencias, roadmap, tolerancia: await tolerancias(ctx), amb, rojo, capPers });
+  const r = await leer({ ...(await alcance(ctx)), inis, ...(await umbrales(ctx)), veMontos: await ctx.veMontos(), area, hoy, iniciales: await fasesIniciales(ctx), tope: TOPE_HALLAZGOS, cap, dependencias, roadmap, tolerancia: await tolerancias(ctx), amb, rojo, capPers });
   if (!r) return null;
   const ve = await ctx.veMontos(), filas: Obj[] = [];
   for (const x of r.filas) {

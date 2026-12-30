@@ -2,7 +2,7 @@
 import { T, isArr, isObj, num, vacio, type Obj } from '../lib/j.js';
 import { dia, fechaDe } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
-import { calculosBase, esperado, fasesActivas, semaforo } from './calculos.js';
+import { calculosBase, esperado, fasesActivas, semaforo, diasSinActualizar } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
 import { inicio } from './inicio.js';
 import { alcance, inisDe, umbrales } from './listas.js';
@@ -26,7 +26,7 @@ async function indexado(ctx: Ctx, area: string, hoy: string, inis: string[] | nu
   const t = (j: Obj, c: string): string => T(j, c) ?? '';
   const foco: Obj[] = [];
   for (const f of x.foco) {
-    const j = JSON.parse(f.doc) as Obj, dsu = vacio(j, 'actualizada') ? 999 : (fechaDe(j, 'actualizada') === null ? 0 : dia(hoy) - dia(fechaDe(j, 'actualizada')!));
+    const j = JSON.parse(f.doc) as Obj, dsu = diasSinActualizar(j, hoy);
     const { why } = semaforo({ ds: f.desv, tol: await ctx.umbral(j, 'tolDesv'), hv: f.hv, rc: f.rc, atrasoAvance: esperado(j, hoy) - num(j, 'avance'), enFases: true, sinUpdate: dsu > (await ctx.umbral(j, 'diasSinUpdate')) * 2 });
     foco.push({ titulo: t(j, 'titulo'), rag: t(j, 'rag'), avance: Number(j.avance) || 0, desv: f.desv, why });
   }

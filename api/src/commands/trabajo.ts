@@ -7,6 +7,7 @@ import { visibles } from '../domain/registros.js';
 import type { Row } from '../store/types.js';
 import { calculosBase, diasSinActualizar, fasesActivas } from './calculos.js';
 import { cmdLectura } from './tipos.js';
+import { referenciaAvance } from '../domain/resumen.js';
 
 const MAX_SENALES = 200;
 const VENTANA_DIAS = 14;   // «Mi trabajo» muestra lo que vence en los próximos 14 días (y lo vencido)
@@ -87,8 +88,8 @@ export async function trabajo(ctx: Ctx, pedidas: string[] | null = null, referen
   const activas = await fasesActivas(ctx);
   for (const [id, j] of Object.entries(ini)) {
     if (T(j, 'lider') !== me || !vivo(j) || !activas.includes(T(j, 'fase') ?? '')) continue;
-    const umb = await ctx.umbral(j, 'diasSinUpdate'), dsu = diasSinActualizar(j, hoy);   // no depende de las señales pedidas
-    if (dsu > umb) items.push({ k: 'upd', id, t: 'Actualizar avance (hace ' + dsu + ' d)', s: T(j, 'titulo'), when: T(j, 'actualizada') ? add(T(j, 'actualizada')!.slice(0, 10), umb) : hoy, over: true, ic: 'refresh', ini: id, areaFiltro: true });
+    const umb = await ctx.umbral(j, 'diasSinUpdate'), dsu = diasSinActualizar(j, hoy), desde = referenciaAvance(j);   // no depende de las señales pedidas
+    if (dsu > umb) items.push({ k: 'upd', id, t: 'Actualizar avance (hace ' + dsu + ' d)', s: T(j, 'titulo'), when: desde ? add(desde, umb) : hoy, over: true, ic: 'refresh', ini: id, areaFiltro: true });
   }
   items.sort((a, b) => (String(a.when) < String(b.when) ? -1 : String(a.when) > String(b.when) ? 1 : 0));
   return { senales, trabajo: items };

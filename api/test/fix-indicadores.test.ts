@@ -19,7 +19,7 @@ const reglas = async (m: Mundo): Promise<any[]> => m.como(ADMIN, async c => (awa
 
 describe('indicadores', () => {
   it('H35: «Mi trabajo» no cambia al pedir ninguna señal', async () => {
-    const m = await mundo(ini('PRJ-001', { actualizada: d(0), finPlan: d(14) }));
+    const m = await mundo(ini('PRJ-001', { ultimoInforme: d(0), finPlan: d(14) }));
     const todo: any = await m.como(ED_TI, c => trabajo(c)), sin: any = await m.como(ED_TI, c => trabajo(c, []));
     expect(sin.trabajo).toEqual(todo.trabajo);
     expect(sin.trabajo.filter((x: any) => x.k === 'upd')).toEqual([]);
