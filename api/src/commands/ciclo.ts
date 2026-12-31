@@ -1,4 +1,6 @@
 /* Ciclo de vida de una iniciativa: compuertas, aprobación de propuestas, cambio de fase/estado, reapertura, línea base, notas de fase. */
+import { monedaDe } from '../domain/finanzas.js';
+import { claveHito } from '../domain/identidad.js';
 import { T, has, isArr, isObj, jeq, merge, omit, arr, objOr, rnd, err, deny, noExiste, num, vacio, type Obj, ApihError } from '../lib/j.js';
 import { ISO, add, dia, fechaValida, fmtFecha, horaChile, iso } from '../lib/fecha.js';
 import { Ctx, jd, objOf } from '../domain/ctx.js';
@@ -6,6 +8,7 @@ import { avanceCalc, avanceFila, distribuirFases, fasesError, fasesMaterializada
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura, cmdLectura, bool, strOrNull } from './tipos.js';
 import { compararConAntes, exigirSinCambios } from '../domain/concurrencia.js';
+import { estadosSinCompuerta, pideMotivo, pideRevision } from '../domain/estados.js';
 
 export const g = (t: string, falla: boolean): Obj => ({ t, ok: !falla });
 const prod = (x: Obj): number | null => { const a = T(x, 'prob'), b = T(x, 'imp'); return a === null || b === null || isNaN(Number(a)) || isNaN(Number(b)) ? null : Number(a) * Number(b); };
@@ -161,7 +164,7 @@ export async function aprobarPropuesta(ctx: Ctx, id: string, pNota = '', forzar 
         const base = T(j, 'inicioPlan') ? T(j, 'inicioPlan')! : hoy;
         for (const h of arr(tipo.hitos)) {
           if (!fasesprj.includes(T(h, 'fase') ?? '')) continue;
-          const dup = (await hitosDe(ctx, nuevo)).some(x => T(x, 'nombre') === T(h, 'n') && T(x, 'fase') === T(h, 'fase'));
+          const dup = (await hitosDe(ctx, nuevo)).some(x => claveHito(x.nombre, x.fase) === claveHito(h.n, h.fase));
           if (dup) continue;
           const hn = await siguiente(ctx, 'HIT', 'APIH_Hitos');
           await escribirFila(ctx, 'APIH_Hitos', hn, 'p1.' + JSON.stringify({ id: hn, ini: nuevo, nombre: T(h, 'n'), fase: T(h, 'fase'), fecha: add(base, Number.parseInt(T(h, 'dias') ?? '0', 10) || 0), completado: false, fechaReal: null, resp: T(j, 'lider') ?? '' }));
@@ -263,12 +266,12 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
     if (pFase === prevF) err(`ya está en la fase ${pFase}`, 'fase');
     hasta = pFase;
   } else {
-    const permitidos = esProp ? ['Vigente', 'En espera', 'Stand By', 'Rechazada', 'Retirada'] : ['En curso', 'Pausado', 'Stand By', 'Cancelado', 'Finalizado'];
+    const permitidos = esProp ? estadosSinCompuerta(true) : [...estadosSinCompuerta(false), 'Finalizado'];
     if (pEstado === 'Aprobada') err('para aprobar una propuesta usa «Aprobar y crear proyecto»', 'estado');
     if (!permitidos.includes(pEstado!)) err(`estado inválido para ${esProp ? 'una propuesta' : 'un proyecto'} (${pEstado})`, 'estado');
     if (pEstado === prevE) err(`ya está en el estado ${pEstado}`, 'estado');
-    necesitaMot = ['En espera', 'Pausado', 'Stand By', 'Rechazada', 'Retirada', 'Cancelado'].includes(pEstado!);
-    necesitaRev = ['En espera', 'Pausado'].includes(pEstado!);
+    necesitaMot = pideMotivo(pEstado!);
+    necesitaRev = pideRevision(pEstado!);
     if (necesitaMot && motivo === '') err(`indica el motivo del estado ${pEstado}`, 'motivo');
     if (necesitaRev && pRev === null) err('indica la fecha de revisión', 'rev');
     if (pEstado === 'Finalizado') {
@@ -302,7 +305,7 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
         if (i.base === undefined || i.base === null) {
           if ((T(i, 'inicioPlan') ?? '') !== '' && (T(i, 'finPlan') ?? '') !== '') {
             const hs = (await hitosDe(ctx, id)).map(x => ({ id: T(x, 'id'), nombre: T(x, 'nombre'), fecha: T(x, 'fecha') }));
-            i = merge(i, { base: { fecha: hoy, inicio: T(i, 'inicioPlan'), fin: T(i, 'finPlan'), pres: Number(T(i, 'presupuesto')) || 0, por: (per!.nombre ?? null) ?? per!.email, hitos: hs } });
+            i = merge(i, { base: { fecha: hoy, inicio: T(i, 'inicioPlan'), fin: T(i, 'finPlan'), pres: Number(T(i, 'presupuesto')) || 0, moneda: monedaDe(i), por: (per!.nombre ?? null) ?? per!.email, hitos: hs } });
             await bitacora(ctx, id, 'Cambio', `Línea base congelada · fin ${T(i, 'finPlan')} · ${hs.length} hitos`);
           }
         }
@@ -392,7 +395,7 @@ export async function congelarBase(ctx: Ctx, id: string, rebase: boolean): Promi
   if (vacio(j, 'inicioPlan') || vacio(j, 'finPlan')) err('define inicio y fin plan primero');
   if (isObj(j.base) && !rebase) err('el proyecto ya tiene línea base');
   const hs = (await hitosDe(ctx, id)).sort((a, b) => ((T(a, 'fecha') ?? '') < (T(b, 'fecha') ?? '') ? -1 : (T(a, 'fecha') ?? '') > (T(b, 'fecha') ?? '') ? 1 : (T(a, 'id') ?? '') < (T(b, 'id') ?? '') ? -1 : 1)).map(h => ({ id: T(h, 'id'), nombre: T(h, 'nombre'), fecha: T(h, 'fecha') }));
-  const b = { fecha: hoy, inicio: j.inicioPlan ?? null, fin: j.finPlan ?? null, pres: num(j, 'presupuesto'), por: per!.nombre ? per!.nombre : per!.email, hitos: hs };
+  const b = { fecha: hoy, inicio: j.inicioPlan ?? null, fin: j.finPlan ?? null, pres: num(j, 'presupuesto'), moneda: monedaDe(j), por: per!.nombre ? per!.nombre : per!.email, hitos: hs };
   if (isObj(j.base) && rebase) j = merge(j, { baseHist: [...arr(j.baseHist), j.base] });
   j = merge(j, { base: b });
   await conInterno(ctx, () => escribirFila(ctx, 'APIH_Proyectos', id, 'p1.' + JSON.stringify(j)));

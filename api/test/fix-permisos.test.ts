@@ -11,7 +11,7 @@ const cmd = (email: string, n: string, a: any = {}): Promise<any> => m.como(emai
 const foto = () => JSON.stringify([[...m.backend.rows].map(([k, v]) => [k, v.datos]), m.backend.auditoria]);
 const alta = async (area = 'TI', extra: any = {}): Promise<string> =>
   (await cmd(ADMIN, 'apih_guardar_iniciativa', { p_tipo: 'Proyecto', p_datos: { titulo: 'Secreto ' + area, lider: 'Eva TI', area, motivoAlta: 'x', ...extra } })).id;
-const congelar = (v: boolean) => cmd(ADMIN, 'apih_guardar_ajuste', { p_clave: 'cfg', p_valor: v ? { readOnly: true } : {} });
+const congelar = (v: boolean) => cmd(ADMIN, 'apih_guardar_ajuste', { p_clave: 'cfg', p_valor: v ? { readOnly: true } : {}, p_version: m.backend.rows.get('APIH_Config\u0001cfg')?.actualizado ?? '' });
 
 beforeEach(() => {
   m = new Mundo();

@@ -1,4 +1,5 @@
-/* Decisiones, cambios, riesgos y compromisos: apih_guardar_decision, apih_resolver_decision, apih_solicitar_cambio, apih_resolver_cambio, apih_guardar_riesgo, apih_guardar_compromiso. */
+/* Decisiones, cambios, riesgos y compromisos: apih_guardar_decision, apih_resolver_decision, apih_solicitar_cambio, apih_guardar_cambio, apih_resolver_cambio, apih_guardar_riesgo, apih_guardar_compromiso. */
+import { monedaDe } from '../domain/finanzas.js';
 import { ApihError, T, arr, deny, err, isObj, merge, noExiste, omit, txt, limpiar, type Obj } from '../lib/j.js';
 import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { ISO, add, dia, fechaValida, fmtFecha } from '../lib/fecha.js';
@@ -117,27 +118,78 @@ export async function resolverDecision(ctx: Ctx, id: string, estado: string, res
   });
 }
 
+/** Regla única de una solicitud de cambio, al registrarla y al editarla */
+function validarTextoCambio(tipo: string, desc: string, motivo: string, fnue: string | null, pnue: number): void {
+  if (!['Alcance', 'Fecha', 'Presupuesto', 'Recursos', 'Otro'].includes(tipo)) err(`tipo de cambio inválido (${tipo})`, 'tipo');
+  if (desc.trim() === '') err('indica qué cambia', 'desc');
+  if (motivo.trim() === '') err('indica por qué (motivo)', 'motivo');
+  if (!(pnue >= 0)) err('el presupuesto no puede ser negativo', 'pNue');
+  if (fnue !== null) fechaOk(fnue, 'fNue');
+}
+async function iniDeCambio(ctx: Ctx, pIni: string) {
+  const ir = await ctx.ini(pIni);
+  if (!ir) noExiste(`la iniciativa ${pIni} no existe`, 'ini');
+  if (!(await ctx.editaArea(ir!.area))) deny('sin permiso sobre el área de la iniciativa');
+  return ir!;
+}
+async function validarEfectoCambio(ctx: Ctx, lista: string, i: Obj, fnue: string | null, pnue: number): Promise<void> {
+  if (fnue === null) return;
+  if (fnue === txt({ x: T(i, 'finPlan') }, 'x') && pnue === 0) err('la nueva fecha es igual a la actual', 'fNue');
+  if ((T(i, 'inicioPlan') ?? '') !== '' && fnue < T(i, 'inicioPlan')!) err(`la nueva fecha de fin no puede ser anterior al inicio plan (${T(i, 'inicioPlan')})`, 'fNue');
+  if (lista === 'APIH_Proyectos') { const e = errorMoverFin(i, fnue, await ctx.fases(false)); if (e !== '') err(e, 'fNue'); }
+}
+
+/** apih_guardar_cambio: edita una solicitud pendiente. La referencia (fAnt/pAnt) solo se vuelve a tomar si cambia lo que se propone */
+export async function guardarCambio(ctx: Ctx, id: string, pDatos: Obj): Promise<Obj> {
+  if (!(await ctx.perfil())) deny('sin perfil');
+  const r = await ctx.uow.row('APIH_Cambios', id);
+  if (!r) noExiste(`el cambio ${id} no existe`);
+  if (!(await ctx.editaArea(r!.area))) deny('sin permiso sobre el área de la solicitud');
+  const c0 = jd(r)!;
+  if (T(c0, 'estado') !== 'Solicitado') err(`una solicitud de cambio ya resuelta no se edita (${T(c0, 'estado')})`, 'estado');
+  await exigirCampos(ctx, 'APIH_Cambios', pDatos);
+  const d: Obj = {};
+  for (const k of ['ini', 'tipo', 'desc', 'motivo', 'impacto', 'fNue', 'pNue']) if (k in pDatos) d[k] = pDatos[k];
+  const montos = await ctx.veMontos();
+  if (!montos && 'pNue' in d) { if (Number(d.pNue || 0) !== 0) deny('sin permiso para proponer montos', 'pNue'); delete d.pNue; }   // no ve el monto: se conserva
+  for (const k of ['desc', 'motivo']) if (k in d) d[k] = String(d[k] ?? '').trim();
+  if ('impacto' in d) d.impacto = String(d.impacto ?? '');
+  if ('fNue' in d) d.fNue = txt(d, 'fNue');
+  if ('pNue' in d) d.pNue = Number(d.pNue || 0);
+  let c = merge(c0, d);
+  const fnue = txt(c, 'fNue'), pnue = Number(c.pNue) || 0;
+  validarTextoCambio(T(c, 'tipo') ?? '', T(c, 'desc') ?? '', T(c, 'motivo') ?? '', fnue, pnue);
+  const ir = await iniDeCambio(ctx, T(c, 'ini') ?? ''), i = jd(ir)!;
+  const otraIni = T(c, 'ini') !== T(c0, 'ini'), otraFecha = otraIni || fnue !== txt(c0, 'fNue'), otroMonto = otraIni || pnue !== (Number(c0.pNue) || 0);
+  if (otraFecha || otroMonto) await validarEfectoCambio(ctx, ir.lista, i, fnue, pnue);
+  if (otraFecha) c = merge(c, { fAnt: txt({ x: T(i, 'finPlan') }, 'x') });
+  if (otroMonto) c = merge(c, { pAnt: Number(T(i, 'presupuesto')) || 0 });
+  // el monto queda en la moneda en que se escribió: nunca se reetiqueta un número de otra moneda
+  if (otraIni && pnue > 0 && pnue === (Number(c0.pNue) || 0)) {
+    const antes = c0.moneda ? String(c0.moneda) : monedaDe(jd((await ctx.ini(String(c0.ini ?? '')))) ?? i);
+    if (antes !== monedaDe(i)) err(`el presupuesto se pidió en ${antes} y esa iniciativa está en ${monedaDe(i)}: ingresa el monto en ${monedaDe(i)}`, 'pNue');
+  }
+  if (otroMonto) c = merge(c, { moneda: monedaDe(i) });
+  return conInterno(ctx, async () => {
+    await escribirFila(ctx, 'APIH_Cambios', id, 'p1.' + JSON.stringify(c));
+    await bitacora(ctx, T(c, 'ini'), 'Cambio', `Solicitud de cambio ${id} editada (${T(c, 'tipo')}): ${T(c, 'desc')}`);
+    return { id };
+  });
+}
+
 export async function solicitarCambio(ctx: Ctx, a: Obj): Promise<Obj> {
   const per = await ctx.perfil();
   if (!per) deny('sin perfil');
   const hoy = ctx.hoyReal, pIni = String(a.p_ini ?? ''), tipo = String(a.p_tipo ?? ''), desc = (a.p_desc ?? '').toString(), motivo = (a.p_motivo ?? '').toString();
   const impacto = (a.p_impacto ?? '').toString(), fnue = strOrNull(a.p_fnue), pnue = a.p_pnue == null || a.p_pnue === '' ? 0 : Number(a.p_pnue);
-  if (!['Alcance', 'Fecha', 'Presupuesto', 'Recursos', 'Otro'].includes(tipo)) err(`tipo de cambio inválido (${tipo})`, 'tipo');
-  if (desc.trim() === '') err('indica qué cambia', 'desc');
-  if (motivo.trim() === '') err('indica por qué (motivo)', 'motivo');
-  if (pnue < 0) err('el presupuesto no puede ser negativo', 'pNue');
-  if (fnue !== null) fechaOk(fnue, 'fNue');
-  const ir = await ctx.ini(pIni);
-  if (!ir) noExiste(`la iniciativa ${pIni} no existe`, 'ini');
-  if (!(await ctx.editaArea(ir!.area))) deny('sin permiso sobre el área de la iniciativa');
+  validarTextoCambio(tipo, desc, motivo, fnue, pnue);
+  const ir = await iniDeCambio(ctx, pIni);
   if (pnue > 0 && !(await ctx.veMontos())) deny('sin permiso para proponer montos', 'pNue');
   const i = jd(ir)!, fant = txt({ x: T(i, 'finPlan') }, 'x');
-  if (fnue !== null && fnue === fant && pnue === 0) err('la nueva fecha es igual a la actual', 'fNue');
-  if (fnue !== null && (T(i, 'inicioPlan') ?? '') !== '' && fnue < T(i, 'inicioPlan')!) err(`la nueva fecha de fin no puede ser anterior al inicio plan (${T(i, 'inicioPlan')})`, 'fNue');
-  if (fnue !== null && ir!.lista === 'APIH_Proyectos') { const e = errorMoverFin(i, fnue, await ctx.fases(false)); if (e !== '') err(e, 'fNue'); }
+  await validarEfectoCambio(ctx, ir.lista, i, fnue, pnue);
   return conInterno(ctx, async () => {
     const id = await siguiente(ctx, 'CHG', 'APIH_Cambios');
-    const c = { id, ini: pIni, tipo, desc: desc.trim(), motivo: motivo.trim(), impacto, fNue: fnue, pNue: pnue, solicita: (per!.nombre ?? null) ?? per!.email, fAnt: fant, pAnt: Number(T(i, 'presupuesto')) || 0, estado: 'Solicitado', aprobador: '', fDec: null, nota: '', creada: hoy };
+    const c = { id, ini: pIni, tipo, desc: desc.trim(), motivo: motivo.trim(), impacto, fNue: fnue, pNue: pnue, moneda: monedaDe(i), solicita: (per!.nombre ?? null) ?? per!.email, fAnt: fant, pAnt: Number(T(i, 'presupuesto')) || 0, estado: 'Solicitado', aprobador: '', fDec: null, nota: '', creada: hoy };
     await escribirFila(ctx, 'APIH_Cambios', id, 'p1.' + JSON.stringify(c));
     const efecto: string[] = [];
     if (fnue !== null) efecto.push(`Fin plan ${fant ?? '—'} → ${fnue}`);
@@ -165,6 +217,8 @@ export async function resolverCambio(ctx: Ctx, id: string, estado: string, pNota
   if (!(await ctx.editaArea(ir!.area))) deny('sin permiso sobre el área de la iniciativa');
   const pNue = Number(T(c, 'pNue')) || 0;
   if (ap && pNue > 0 && !(await ctx.veMontos())) deny('aprobar un cambio de presupuesto requiere permiso de montos', 'pNue');
+  if (ap && pNue > 0 && T(c, 'moneda') && T(c, 'moneda') !== monedaDe(i))
+    err(`el presupuesto se pidió en ${T(c, 'moneda')} y la iniciativa hoy está en ${monedaDe(i)}; rechaza la solicitud y pide una nueva`, 'pNue');
   if (ap) {
     // la solicitud se evaluó contra fAnt/pAnt: si la referencia cambió, hay que reevaluarla
     const cambiados: string[] = [];
@@ -250,11 +304,18 @@ export async function guardarCompromiso(ctx: Ctx, pId: string | null, pDatos: Ob
   return { id: id_ };
 }
 
+/** quien no ve montos no envía ni compara el monto propuesto */
+async function cambioSinAjenos(ctx: Ctx, id: unknown, antes: unknown, datos: unknown): Promise<void> {
+  if (!isObj(datos)) return;
+  await sinCambiosAjenos(ctx, 'APIH_Cambios', { p_id: id, p_antes: antes, p_datos: (await ctx.veMontos()) ? datos : omit(datos, 'pNue') });
+}
+
 export const gestion = {
   apih_guardar_decision: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Decisiones', a); return guardarDecision(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_resolver_decision: cmdEscritura(async (ctx, a) => resolverDecision(ctx, a.p_id, a.p_estado, a.p_resolucion ?? '', strOrNull(a.p_fecha), a.p_aplicar === undefined ? true : bool(a.p_aplicar))),
   apih_solicitar_cambio: cmdEscritura(async (ctx, a) => solicitarCambio(ctx, a)),
-  apih_resolver_cambio: cmdEscritura(async (ctx, a) => resolverCambio(ctx, a.p_id, a.p_estado, a.p_nota ?? '')),
+  apih_guardar_cambio: cmdEscritura(async (ctx, a) => { await cambioSinAjenos(ctx, a.p_id, a.p_antes, a.p_datos); return guardarCambio(ctx, String(a.p_id ?? ''), isObj(a.p_datos) ? a.p_datos : {}); }),
+  apih_resolver_cambio: cmdEscritura(async (ctx, a) => { await cambioSinAjenos(ctx, a.p_id, a.p_antes, a.p_antes); return resolverCambio(ctx, a.p_id, a.p_estado, a.p_nota ?? ''); }),   // no se resuelve algo distinto de lo que se veía
   apih_guardar_riesgo: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Riesgos', a); return guardarRiesgo(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_guardar_compromiso: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Compromisos', a); return guardarCompromiso(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
 };

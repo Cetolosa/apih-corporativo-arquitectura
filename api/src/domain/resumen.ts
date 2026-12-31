@@ -13,6 +13,7 @@ export const CATALOGO: Record<'fase' | 'estado' | 'rag' | 'prio', string[]> = {
   rag: ['Verde', 'Ámbar', 'Rojo'], prio: ['Alta', 'Media', 'Baja'],
 };
 export const MONEDAS = ['CLP', 'USD', 'UF'];
+const monedaResumen = (j: Obj): string => (MONEDAS.includes(T(j, 'moneda') ?? '') ? T(j, 'moneda')! : 'CLP');
 export const esPropuesta = (lista: string, j: Obj): boolean => lista === 'APIH_Propuestas' || T(j, 'tipo') === 'Propuesta';
 export const estaHecha = (prop: boolean, estado: string): boolean => (prop ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado']).includes(estado);
 const fecha = (s: string | null): string | null => (s && fechaValida(s) ? s : null);
@@ -55,14 +56,14 @@ export async function resumenDe(ctx: Ctx, lista: string, j: Obj, id: string): Pr
     desde: fecha(fechaDe(j, 'faseDesde') ?? fechaDe(j, 'actualizada') ?? fechaDe(j, 'creada')), sin_sponsor: vacio(j, 'sponsor'), sin_bc: vacio(j, 'bc'),
     categoria: t('categoria').slice(0, 100), avance_reg: num(j, 'avance'),
     fin_real: fecha(fechaDe(j, 'finReal')), beneficio: num(j, 'beneficio'), area: t('area').slice(0, 400), cuenta_atraso: !hecho && estado !== 'Stand By' && enFases,
-    moneda: MONEDAS.includes(t('moneda')) ? t('moneda') : 'CLP', texto: [id, t('titulo'), t('lider'), t('sponsor'), t('proveedor'), t('desc')].join(' '),
+    moneda: monedaResumen(j), texto: [id, t('titulo'), t('lider'), t('sponsor'), t('proveedor'), t('desc')].join(' '),
   };
 }
 
 /* línea base para comparar valor ganado: solo cuenta completa (presupuesto, inicio y fin) */
 function lineaBase(j: Obj): Pick<Resumen, 'base_pres' | 'base_ini' | 'base_fin'> {
   const b = j.base;
-  if (!isObj(b) || !(num(b, 'pres') > 0) || vacio(b, 'inicio') || vacio(b, 'fin')) return { base_pres: 0, base_ini: null, base_fin: null };
+  if (!isObj(b) || !(num(b, 'pres') > 0) || (T(b, 'moneda') ?? monedaResumen(j)) !== monedaResumen(j) || vacio(b, 'inicio') || vacio(b, 'fin')) return { base_pres: 0, base_ini: null, base_fin: null };
   return { base_pres: num(b, 'pres'), base_ini: fecha(fechaDe(b, 'inicio')), base_fin: fecha(fechaDe(b, 'fin')) };
 }
 

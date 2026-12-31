@@ -324,7 +324,7 @@ Acts.resmail = d => { const t = $('#txtcopy').value; location.href = 'mailto:' +
    4) CONTROL DE CAMBIOS
    ------------------------------------------------------------------ */
 const CHG_TIPOS = ['Alcance', 'Fecha', 'Presupuesto', 'Recursos', 'Otro'], CHG_C = { Solicitado: '#CA5010', Aprobado: '#107C10', Rechazado: '#D13438' };
-const chgEfecto = c => { const p = []; if (c.fNue) p.push(`Fin plan ${fmtD(c.fAnt)} → ${fmtD(c.fNue)}${c.fAnt ? ' (' + (diffD(c.fNue, c.fAnt) >= 0 ? '+' : '') + diffD(c.fNue, c.fAnt) + ' d)' : ''}`); if (+c.pNue > 0) p.push(`Presupuesto ${fmtN(c.pAnt)} → ${fmtMon(c.pNue, monOf(byId(c.ini)))}`); return p.join(' · ') || 'Sin efecto en fecha ni presupuesto'; };
+const chgEfecto = c => { const p = []; if (c.fNue) p.push(`Fin plan ${fmtD(c.fAnt)} → ${fmtD(c.fNue)}${c.fAnt ? ' (' + (diffD(c.fNue, c.fAnt) >= 0 ? '+' : '') + diffD(c.fNue, c.fAnt) + ' d)' : ''}`); if (+c.pNue > 0) p.push(`Presupuesto ${fmtN(c.pAnt)} → ${fmtMon(c.pNue, monOf(c.moneda ? c : byId(c.ini)))}`); return p.join(' · ') || 'Sin efecto en fecha ni presupuesto'; };
 function chgForm(c, pre) {
   const nw = !c, me = miUsuario();
   const v = c ? clone(c) : Object.assign({ ini: '', tipo: 'Fecha', desc: '', motivo: '', impacto: '', fNue: '', pNue: 0 }, pre || {});
@@ -342,8 +342,7 @@ function chgForm(c, pre) {
       if (o.fNue && o.fNue === i.finPlan && !+o.pNue) { toast('La nueva fecha es igual a la actual', 'err'); return false; }
       if (o.fNue && i.inicioPlan && o.fNue < i.inicioPlan) { toast('La nueva fecha de fin no puede ser anterior al inicio plan (' + fmtD(i.inicioPlan) + ')', 'err'); return false; }   // N-F-05
       if (nw) { return cmdServidor('apih_solicitar_cambio', { p_ini: o.ini, p_tipo: o.tipo, p_desc: o.desc, p_motivo: o.motivo, p_impacto: o.impacto || '', p_fnue: o.fNue || null, p_pnue: +o.pNue || 0 }, 'Solicitud registrada: queda pendiente de aprobación', true).then(r => r !== null); }
-      else { Object.assign(c, o, { pNue: +o.pNue || 0, fAnt: i.finPlan || null, pAnt: i.presupuesto || 0 }); toast('Solicitud actualizada'); }
-      refresh();
+      else return (0, ENLACES.guardarEnServidor)('apih_guardar_cambio', c.id, o, 'Solicitud actualizada').then(r => r !== null);
     }
   });
 }
@@ -353,12 +352,13 @@ Acts.chgdec = d => {
   const c = St.cambios.find(x => x.id === d.id), i = c && byId(c.ini); if (!c || !i || c.estado !== 'Solicitado') return;
   if ((0, ENLACES.soloLectura)() || !puedeResolver(c)) return (0, ENLACES.NO_PERM)('Solo el sponsor del proyecto, el administrador o Administra pueden resolver cambios');
   const ap = d.e === 'Aprobado';
+  const visto = (0, ENLACES.alAbrir)({ ini: c.ini, tipo: c.tipo, desc: c.desc, motivo: c.motivo, impacto: c.impacto, fNue: c.fNue, pNue: c.pNue });   // no se resuelve algo distinto de lo mostrado
   openForm({
     title: (ap ? 'Aprobar' : 'Rechazar') + ' cambio ' + c.id, values: { aprobador: miUsuario(), nota: '' }, saveLabel: ap ? 'Aprobar y aplicar' : 'Rechazar',
     fields: [{ k: 'aprobador', l: 'Resuelve', list: people(), req: true }, { k: 'nota', l: ap ? 'Nota de aprobación' : 'Motivo del rechazo', t: 'textarea', req: !ap, w: 3 }],
     extra: `<div class="note ${ap ? '' : 'warn'}" style="margin-top:8px"><span><b>${esc(i.titulo)}</b> · ${esc(c.tipo)}: ${esc(c.desc)}<br>${ap ? '<b>Se aplicará:</b> ' : 'Efecto solicitado: '}${esc(chgEfecto(c))}</span></div>`,
     onSave(o) {
-      return cmdServidor('apih_resolver_cambio', { p_id: c.id, p_estado: d.e, p_nota: o.nota || '' }, 'Cambio ' + (ap ? 'aprobado y aplicado al plan vigente' : 'rechazado'), true).then(r => r !== null);
+      return cmdServidor('apih_resolver_cambio', { p_id: c.id, p_estado: d.e, p_nota: o.nota || '', ...visto }, 'Cambio ' + (ap ? 'aprobado y aplicado al plan vigente' : 'rechazado'), true).then(r => r !== null);
     }
   });
 };

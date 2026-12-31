@@ -202,11 +202,14 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
         St.cfg.areaGlobal = area; FL.resp = persona; ppInval(); go('dashboard');
         const s = await DataService.svc.rpc('apih_inicio', { p_filtros: { area, persona } });
         const K = kpis(), L = scope(), live = L.filter(isLive), P = scopeP();
+        // los montos no se calculan en el navegador: el conjunto de la pantalla se pide a apih_finanzas y debe coincidir con apih_inicio
+        const fa = await DataService.svc.finanzas(L.map(i => i.id), ''), fb = await DataService.svc.finanzas(P.filter(isLive).map(i => i.id), '');
+        const M = { pres: fa.montos.pres, gas: fa.montos.gas, beneficio: fa.montos.beneficio, fin: fa.montos.fin, presPipe: fb.montos.pres, valorPipe: fb.montos.beneficio, finPipe: fb.montos.fin };
         const ids = q => [...document.querySelectorAll(q)].map(x => x.dataset.id);
         const txt = v => JSON.stringify(v, (k, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(e => e[1] !== 0).sort()) : x);
         const par = (n, a, b) => { if (txt(a) !== txt(b)) malos.push(area + '/' + persona + ' ' + n + ' ' + txt(a) + ' ≠ ' + txt(b)); };
         for (const k of Object.keys(s.kpis)) par(k, s.kpis[k], K[k]);
-        for (const k of Object.keys(s.montos)) par(k, s.montos[k], K.M[k]);
+        for (const k of Object.keys(s.montos)) par(k, s.montos[k], M[k]);
         for (const e of new Set([...L, ...P].map(i => i.estado))) par('estado ' + e, (s.estados.proyectos[e] || 0) + (s.estados.propuestas[e] || 0), [...L, ...P].filter(i => i.estado === e).length);
         for (const f of new Set(live.map(i => i.fase))) par('fase ' + f, s.fases.proyectos[f] || 0, live.filter(i => i.fase === f).length);
         par('abiertos', s.riesgos.abiertos, RIESGOS().filter(r => riesgoAbierto(r) && (!byId(r.ini) || (isLive(byId(r.ini)) && inArea(byId(r.ini))))).length);

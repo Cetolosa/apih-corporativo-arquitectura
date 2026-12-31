@@ -1,6 +1,6 @@
 /* 10a-extensiones-ficha-encabezados — continuación de 10-extensiones.js (se partió por tamaño; sin cambios de comportamiento). */
 import { ENLACES } from './00-registro.js';
-import { $, CALC, APIH_CONFIG, FL, MESES, MONEDAS, St, _audSt, audSnap, byId, desv, diasSinUpd, diffD, esAdmin, esProp, esc, fmtD, fmtMon, forecast, hoy, icon, miUsuario, monOf, pD, pad, ppInval } from './01-nucleo.js';
+import { $, CALC, APIH_CONFIG, FL, MESES, MONEDAS, St, _audSt, audSnap, byId, desv, diasSinUpd, diffD, esAdmin, esProp, esc, fmtD, fmtMon, forecast, hoy, icon, miUsuario, monOf, pD, pad, ppInval, pctTxt, ejecucion } from './01-nucleo.js';
 import { AuthService } from './02-datos.js';
 import { pedirFicha, Acts, F, UI, Views, banner, btn, closePops, confirmBox, fasePill, fitMain, go, navBadge, openForm, render, renderChrome, syncPop } from './03-interfaz.js';
 import { faseTag, pasosDe, planFichaHTML } from './05b-vistas-portafolio-fases.js';
@@ -418,7 +418,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     { k: 'Presupuesto', t: 'Presupuesto al día', d: 'Confirma cuánto se ha consumido del presupuesto de cada proyecto. Así el costo real queda actualizado para el comité del mes.',
       aplica: i => i.presupuesto > 0,
       hecho: i => { const b = bitMes(i, 'Presupuesto'); return b ? 'Registrado el ' + fmtD(String(b.ts).slice(0, 10)) : null; },
-      estado: i => 'Presupuesto ' + fmtMon(i.presupuesto, monOf(i)) + ' · consumido ' + fmtMon(i.gastado || 0, monOf(i)) + ' (' + Math.round((i.gastado || 0) / i.presupuesto * 100) + '%)',
+      estado: i => 'Presupuesto ' + fmtMon(i.presupuesto, monOf(i)) + ' · consumido ' + fmtMon(i.gastado || 0, monOf(i)) + ' (ejecución: ' + pctTxt(ejecucion(i)) + ')',
       btn: i => [{ l: 'Registrar consumo', a: 'misgasto', d: { id: i.id }, pri: true }, { l: 'Está al día, sin cambios', a: 'misgastook', d: { id: i.id } }] }
   ];
   function mesResumen(me, foco) {
@@ -446,7 +446,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
   Acts.misgastook = d => {
     const i = byId(d.id); if (!i) return;
     if (soloLectura() || !puedeEditarIni(i)) return NO_PERM('Tu rol o el modo solo lectura no permiten editar');
-    (0, ENLACES.cmdServidor)('apih_confirmar_consumo', { p_id: i.id }, 'Confirmado: presupuesto al día');
+    (0, ENLACES.cmdServidor)('apih_confirmar_consumo', { p_id: i.id, ...(0, ENLACES.alAbrir)({ gastado: i.gastado ?? null, presupuesto: i.presupuesto ?? null }) }, 'Confirmado: presupuesto al día');
   };
   const insignias0 = insignias;
   ENLACES.insignias = function (me) {

@@ -1,5 +1,6 @@
 /* Inicio (docs/contrato-lectura.md): las cifras y listas cortas de la pantalla, calculadas en el servidor sobre lo que la persona ve.
  * Azure SQL lo resuelve desde el resumen por iniciativa; el cálculo sobre las listas es la referencia y atiende el filtro por persona. No incluye «Mi trabajo» (apih_trabajo) ni las alertas (apih_hallazgos). */
+import { finanzasDe } from '../domain/finanzas.js';
 import { T, isObj, type Obj } from '../lib/j.js';
 import { Ctx } from '../domain/ctx.js';
 import { CATALOGO, MONEDAS } from '../domain/resumen.js';
@@ -41,6 +42,7 @@ export async function inicio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj>
     if (v) m[mon] = (m[mon] ?? 0) + v;
     return m;
   }, {});
+  const ve = await ctx.veMontos();
   const contar = (lista: typeof L, campo: string): Record<string, number> => lista.reduce<Record<string, number>>((m, x) => { m[t(x, campo)] = (m[t(x, campo)] ?? 0) + 1; return m; }, {});
   const sana = (id: string): boolean => !g.inis.has(id) || (g.viva(id) && g.enFiltro(id));
   // H37: las tres cifras y la lista de riesgos comparten alcance: filtro de pantalla y sin cancelados ni finalizados
@@ -65,7 +67,8 @@ export async function inicio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj>
       ontrack: act.filter(x => ontrack[x.id]).length, live: live.length, pipe: pl.length, propAprob: pl.filter(x => t(x, 'fase') === 'Aprobación' && t(x, 'estado') === 'Vigente').length,
       cerradas: L.filter(x => t(x, 'estado') === 'Finalizado').length
     },
-    montos: { pres: suma(L.filter(x => t(x, 'estado') !== 'Cancelado'), 'presupuesto'), gas: suma(L.filter(x => t(x, 'estado') !== 'Cancelado'), 'gastado'),
+    montos: { fin: ve ? finanzasDe(L.filter(x => t(x, 'estado') !== 'Cancelado').map(x => x.j)) : {}, finPipe: ve ? finanzasDe(pl.map(x => x.j)) : {},
+      pres: suma(L.filter(x => t(x, 'estado') !== 'Cancelado'), 'presupuesto'), gas: suma(L.filter(x => t(x, 'estado') !== 'Cancelado'), 'gastado'),
       presPipe: suma(pl, 'presupuesto'), valorPipe: suma(pl, 'beneficio'),
       beneficio: suma(L.filter(x => t(x, 'estado') !== 'Cancelado'), 'beneficio') },   // H49: mismo conjunto que `pres`, para que el ROI cuadre
     fases: { proyectos: contar(live, 'fase'), propuestas: contar(pl, 'fase'), activos: contar(act, 'fase') },

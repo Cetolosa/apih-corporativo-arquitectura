@@ -1,5 +1,6 @@
 /* Contrato de la tabla de Iniciativas por página (docs/contrato-lectura.md). Cálculo de REFERENCIA: recorre toda la cartera.
  * Sirve para fijar la respuesta y comparar contra él la lectura con resumen guardado; no escala por sí solo. */
+import { finanzasDe, finanzasConjunto } from '../domain/finanzas.js';
 import { T, num, isArr, isObj, type Obj } from '../lib/j.js';
 import { vis } from '../domain/lectura.js';
 import { palabras, terminos } from '../domain/palabras.js';
@@ -66,7 +67,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
   const s = (k: string): string => (typeof f[k] === 'string' ? (f[k] as string) : '');
   const limite = Math.min(LIMITE_MAX, Math.max(1, Math.trunc(Number(a.p_limite ?? LIMITE_DEF) || LIMITE_DEF)));
-  const nada: Obj = { filas: [], cursor: null, total: 0, universo: { proyectos: 0, propuestas: 0, responsables: [] }, totales: { presupuesto: {}, gastado: {}, beneficio: {}, avance: 0, atrasados: 0 } };
+  const nada: Obj = { filas: [], cursor: null, total: 0, universo: { proyectos: 0, propuestas: 0, responsables: [] }, totales: { presupuesto: {}, gastado: {}, beneficio: {}, avance: 0, atrasados: 0, fin: {} } };
   if ((await ctx.rol()) === null) return nada;
   const clave = Object.hasOwn(ORDEN, s('orden')) ? s('orden') : 'id', dir = Number(f.dir) === -1 ? -1 : 1;
   const grupo = Object.hasOwn(GRUPOS, s('group')) ? s('group') as keyof typeof GRUPOS : '';
@@ -94,6 +95,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
   const antes = (a: Clave, b: Clave): number => ((a[2] ?? '') < (b[2] ?? '') ? -1 : (a[2] ?? '') > (b[2] ?? '') ? 1 : comparar([a[0], a[1]], [b[0], b[1]], dir));
   const ordenadas = filtradas.map(x => ({ x, p: (grupo ? [...par(x), grupoDe(x.registro, grupo)] : par(x)) as Clave })).sort((a, b) => antes(a.p, b.p));
   const resto = cur ? ordenadas.filter(o => antes(o.p, cur) > 0) : ordenadas;
+  const fin = (await ctx.veMontos()) ? finanzasDe(filtradas.filter(x => !x.prop && T(x.registro, 'estado') !== 'Cancelado').map(x => x.registro)) : {};
   const vistas = resto.slice(0, limite);
   const suma = (lista: Fila[], campo: string) => lista.reduce<Record<string, number>>((m, x) => {
     const v = num(x.registro, campo), mon = MONEDAS.includes(T(x.registro, 'moneda') ?? '') ? T(x.registro, 'moneda')! : 'CLP';
@@ -109,7 +111,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
       responsables: [...new Set(universo.map(x => T(x.registro, 'lider') ?? ''))].filter(Boolean).sort() },
     totales: {
       presupuesto: suma(filtradas, 'presupuesto'), gastado: suma(filtradas.filter(x => !x.prop), 'gastado'), beneficio: suma(filtradas, 'beneficio'),
-      avance: promedio(filtradas.filter(x => !x.prop).map(x => x.calc.avance)), atrasados: filtradas.filter(x => !x.prop && x.atrasado).length,
+      avance: promedio(filtradas.filter(x => !x.prop).map(x => x.calc.avance)), atrasados: filtradas.filter(x => !x.prop && x.atrasado).length, fin,
     },
   };
 }
@@ -293,4 +295,12 @@ export async function listaRoadmap(ctx: Ctx, a: Obj, referencia = false): Promis
     carriles: [...carriles.values()].sort((a, b) => (a.carril < b.carril ? -1 : 1)), entregas, antes, despues };
 }
 
-export const listasPortafolio = { apih_lista_roadmap: cmdLectura(listaRoadmap), apih_lista_cronograma: cmdLectura(listaCronograma), apih_lista_portafolio: cmdLectura(listaPortafolio), apih_lista_tablero: cmdLectura(listaTablero) };
+/** apih_finanzas: indicadores de un conjunto que la pantalla ya tiene (propuestas, presentaciones). Excluye canceladas; respeta visibilidad y montos */
+async function finanzas(ctx: Ctx, a: Obj): Promise<Obj> {
+  if ((await ctx.rol()) === null) return {};
+  const ids = new Set(Array.isArray(a.p_ids) ? a.p_ids.map(String) : []);
+  return finanzasConjunto((await filasCartera(ctx)).filter(x => ids.has(x.id)).map(x => ({ id: x.id, ...x.registro })), String(a.p_grupo ?? ''), await ctx.veMontos());
+}
+
+export const listasPortafolio = {
+  apih_finanzas: cmdLectura(finanzas), apih_lista_roadmap: cmdLectura(listaRoadmap), apih_lista_cronograma: cmdLectura(listaCronograma), apih_lista_portafolio: cmdLectura(listaPortafolio), apih_lista_tablero: cmdLectura(listaTablero) };

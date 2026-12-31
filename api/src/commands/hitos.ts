@@ -1,4 +1,5 @@
 /* Hitos y subfases: apih_guardar_hito, apih_hito_estado, apih_plantilla_hitos, apih_guardar_subfase, apih_eliminar_subfase. */
+import { claveHito } from '../domain/identidad.js';
 import { T, arr, deny, err, isArr, isObj, jeq, merge, noExiste, norm, num, omit, txt, limpiar, type Obj } from '../lib/j.js';
 import { compararConAntes, sinCambiosAjenos } from '../domain/concurrencia.js';
 import { ISO, fechaValida, fmtFecha, add } from '../lib/fecha.js';
@@ -114,7 +115,7 @@ export async function plantillaHitos(ctx: Ctx, ini: string, tipo: string, fases:
   let n = 0;
   for (const h of arr(t.hitos)) {
     if (!fases.includes(T(h, 'fase') ?? '')) continue;
-    if ((await hitosDe(ctx, ini)).some(x => T(x, 'nombre') === T(h, 'n') && T(x, 'fase') === T(h, 'fase'))) continue;
+    if ((await hitosDe(ctx, ini)).some(x => claveHito(x.nombre, x.fase) === claveHito(h.n, h.fase))) continue;
     const hid = await nuevoId(ctx, 'APIH_Hitos', 'HIT');
     await escribirPlano(ctx, 'APIH_Hitos', hid, { ini, nombre: T(h, 'n'), fase: T(h, 'fase'), fecha: add(base, Math.trunc(num(h, 'dias'))), completado: false, fechaReal: null, resp: resp ?? '' });
     n++;
@@ -144,7 +145,8 @@ export async function guardarSubfase(ctx: Ctx, pIni: string, pId: string | null,
   ini_ = ini_ ?? w!.ini; fin_ = fin_ ?? w!.fin;
   if (fin_! < ini_!) err('el fin de la subfase no puede ser anterior a su inicio', 'fin');
   if (ini_! < w!.ini || fin_! > w!.fin) err(`la subfase debe quedar dentro de ${fase} (${fmtFecha(w!.ini)} → ${fmtFecha(w!.fin)})`, 'inicio');
-  if (subs.some(e => T(e, 'id') !== pId && T(e, 'fase') === fase && norm(T(e, 'nombre')) === norm(nom))) err(`ya existe una subfase «${nom}» en ${fase}`, 'nombre');
+  const cambiaIdentidad = !ex || T(ex, 'fase') !== fase || norm(T(ex, 'nombre')) !== norm(nom);   // datos ya repetidos siguen siendo editables
+  if (cambiaIdentidad && subs.some(e => T(e, 'id') !== pId && T(e, 'fase') === fase && norm(T(e, 'nombre')) === norm(nom))) err(`ya existe una subfase «${nom}» en ${fase}`, 'nombre');
   const sf: Obj = { nombre: nom, fase, inicio: ini_, fin: fin_, resp };
   if (de !== '') sf.desc = de;
   let sid: string;

@@ -92,12 +92,15 @@ export async function comiteMarcar(ctx: Ctx, pId: string, col: string, ref: stri
   const a = coleccion(x, col).map(v => (isObj(v) ? { ...v } : v));
   if (col === 'participantes') {
     if (!/^\d+$/.test(ref ?? '') || Number(ref) >= a.length) noExiste(`el participante ${ref} no existe`);
+    if (!!(a[Number(ref)] as Obj).asistio === !!valor) return {};   // ya está así: no se repite la escritura
     a[Number(ref)] = merge(a[Number(ref)], { asistio: !!valor });
   } else {
     const n = a.findIndex(v => T(v, 'id') === ref);
     if (n < 0) noExiste(`${ref} no existe`);
     const it = a[n];
-    a[n] = merge(it, { estado: valor ? (col === 'acciones' ? 'Cerrada' : 'Cumplido') : col === 'acciones' ? 'Abierta' : 'Abierto' });
+    const estado = valor ? (col === 'acciones' ? 'Cerrada' : 'Cumplido') : col === 'acciones' ? 'Abierta' : 'Abierto';
+    if (T(it, 'estado') === estado) return {};   // lo dejó así otra persona: ni escritura ni bitácora repetidas
+    a[n] = merge(it, { estado });
     await bitacora(ctx, T(it, 'ini'), 'Actualización', (col === 'acciones' ? 'Acción ' : 'Compromiso ') + (valor ? 'cumplido/a: ' : 'reabierto/a: ') + (T(it, 'texto') ?? ''));
   }
   await escribirPlano(ctx, 'APIH_Comites', pId, merge(x, { [col]: a }));

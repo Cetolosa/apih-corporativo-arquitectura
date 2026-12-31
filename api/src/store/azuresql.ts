@@ -1,6 +1,7 @@
 /* Almacén Azure SQL. Las escrituras corren en una transacción SERIALIZABLE (V3) y además se serializan con un bloqueo de aplicación (sp_getapplock): vale entre instancias de la API.
    V9: sin esperas largas dentro de la petición. Tiempo máximo por sentencia 15 s, espera del bloqueo 5 s y, ante un error transitorio de Azure SQL,
    a lo más 2 reintentos cortos (250 ms y 750 ms) de la transacción completa; los errores de negocio nunca se reintentan. */
+import { porMoneda, type Sumas } from '../domain/finanzas.js';
 import sql from 'mssql';
 import { ApihError } from '../lib/j.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -294,7 +295,8 @@ export class AzureSqlBackend implements Backend {
     const tipos = (await (await pedir()).query(`SELECT r.es_prop AS p, COUNT_BIG(*) AS n ${desde}${universo.join(' AND ')} GROUP BY r.es_prop OPTION (RECOMPILE)`)).recordset;
     const responsables = (await (await pedir()).query(`SELECT DISTINCT r.lider AS l ${desde}${[...universo, "r.lider <> N''"].join(' AND ')} ORDER BY r.lider OPTION (RECOMPILE)`)).recordset.map((x: any) => x.l as string);
     const sumas = (await (await pedir()).query(`SELECT r.moneda, COUNT_BIG(*) AS n, SUM(r.presupuesto) AS p, SUM(CASE WHEN r.es_prop = 0 THEN r.gastado ELSE 0 END) AS g,
-      SUM(r.beneficio) AS b, SUM(CASE WHEN r.es_prop = 0 THEN 1 ELSE 0 END) AS np, SUM(CASE WHEN r.es_prop = 0 THEN r.avance ELSE 0 END) AS av ${desde}${tabla.join(' AND ')} GROUP BY r.moneda OPTION (RECOMPILE)`)).recordset;
+      SUM(r.beneficio) AS b, SUM(CASE WHEN r.es_prop = 0 THEN 1 ELSE 0 END) AS np, SUM(CASE WHEN r.es_prop = 0 THEN r.avance ELSE 0 END) AS av,
+      SUM(CASE WHEN r.es_prop = 0 AND r.estado <> N'Cancelado' AND r.presupuesto > 0 THEN r.presupuesto ELSE 0 END) AS cp, SUM(CASE WHEN r.es_prop = 0 AND r.estado <> N'Cancelado' AND r.presupuesto > 0 THEN r.gastado ELSE 0 END) AS cg, SUM(CASE WHEN r.es_prop = 0 AND r.estado <> N'Cancelado' AND r.presupuesto > 0 THEN r.beneficio ELSE 0 END) AS cb ${desde}${tabla.join(' AND ')} GROUP BY r.moneda OPTION (RECOMPILE)`)).recordset;
     // atrasados: la desviación depende del día y la tolerancia de quien lidera
     const atrasados = (await (await pedir()).input('org', sql.Float, c.tolerancia.org).input('tol', sql.NVarChar(sql.MAX), JSON.stringify(c.tolerancia.lideres)).query(
       `SELECT COUNT_BIG(*) AS n ${desde.replace(/WHERE $/, "LEFT JOIN OPENJSON(@tol) t ON t.[key] COLLATE DATABASE_DEFAULT = LOWER(LTRIM(RTRIM(r.lider))) COLLATE DATABASE_DEFAULT WHERE ")}${[...tabla, 'r.es_prop = 0', 'r.cuenta_atraso = 1', `${desv} > ISNULL(CAST(t.value AS float), @org)`].join(' AND ')} OPTION (RECOMPILE)`)).recordset[0].n;
@@ -307,6 +309,7 @@ export class AzureSqlBackend implements Backend {
       universo: { proyectos: deTipo(false), propuestas: deTipo(true), responsables }, totales: {
         presupuesto: por('p'), gastado: por('g'), beneficio: por('b'),
         avance: n('np') ? Math.round(n('av') / n('np') * 100) / 100 : 0, atrasados: Number(atrasados),
+        fin: c.veMontos ? porMoneda(Object.fromEntries(sumas.map((x: any) => [x.moneda, { p: Number(x.cp), g: Number(x.cg), b: Number(x.cb) }]))) : {},
       },
     };
   }
@@ -627,7 +630,8 @@ export class AzureSqlBackend implements Backend {
       FROM apih.iniciativa_resumen r JOIN apih.iniciativas i ON i.id = r.id
       WHERE r.estado <> N'Stand By' AND ${veIni} AND ${enArea('r')} OPTION (RECOMPILE);
 
-      SELECT es_prop, estado, fase, cuenta_atraso, rag, hecho, moneda, atrasado, COUNT_BIG(*) AS n, SUM(presupuesto) AS p, SUM(gastado) AS g, SUM(beneficio) AS b
+      SELECT es_prop, estado, fase, cuenta_atraso, rag, hecho, moneda, atrasado, COUNT_BIG(*) AS n, SUM(presupuesto) AS p, SUM(gastado) AS g, SUM(beneficio) AS b,
+        SUM(CASE WHEN presupuesto > 0 THEN presupuesto ELSE 0 END) AS cp, SUM(CASE WHEN presupuesto > 0 THEN gastado ELSE 0 END) AS cg, SUM(CASE WHEN presupuesto > 0 THEN beneficio ELSE 0 END) AS cb
       FROM #b GROUP BY es_prop, estado, fase, cuenta_atraso, rag, hecho, moneda, atrasado;
 
       -- puntaje de atención de cada proyecto vivo (misma fórmula que apih_calculos)
@@ -672,6 +676,7 @@ export class AzureSqlBackend implements Backend {
       const m = grupos.filter(f).reduce((a: Record<string, number>, x) => { a[x.moneda] = (a[x.moneda] ?? 0) + Number(x[k]); return a; }, {});
       return Object.fromEntries(Object.entries(m).filter(([, v]) => v));
     };
+    const fin = (f: (x: any) => boolean) => c.veMontos ? porMoneda(grupos.filter(f).reduce((a: Record<string, Sumas>, x) => { const s = a[x.moneda] ??= { p: 0, g: 0, b: 0 }; s.p += Number(x.cp); s.g += Number(x.cg); s.b += Number(x.cb); return a; }, {})) : {};
     const ids = (l: any[]): string[] => l.map(x => x.id as string);
     const vivos = n(x => L(x) && vivo(x));
     return {
@@ -680,7 +685,7 @@ export class AzureSqlBackend implements Backend {
         ontrack: n(x => act(x) && x.rag === 'Verde' && !x.atrasado), live: vivos, pipe: n(x => P(x) && vivo(x)),
         propAprob: n(x => P(x) && vivo(x) && x.fase === 'Aprobación' && x.estado === 'Vigente'), cerradas: n(x => L(x) && x.estado === 'Finalizado'),
       },
-      montos: { pres: suma(x => L(x) && x.estado !== 'Cancelado', 'p'), gas: suma(x => L(x) && x.estado !== 'Cancelado', 'g'),
+      montos: { fin: fin(x => L(x) && x.estado !== 'Cancelado'), finPipe: fin(x => P(x) && vivo(x)), pres: suma(x => L(x) && x.estado !== 'Cancelado', 'p'), gas: suma(x => L(x) && x.estado !== 'Cancelado', 'g'),
         presPipe: suma(x => P(x) && vivo(x), 'p'), valorPipe: suma(x => P(x) && vivo(x), 'b'), beneficio: suma(x => L(x) && x.estado !== 'Cancelado', 'b') },
       fases: { proyectos: contar(x => L(x) && vivo(x), 'fase'), propuestas: contar(x => P(x) && vivo(x), 'fase'), activos: contar(act, 'fase') },
       estados: { proyectos: contar(L, 'estado'), propuestas: contar(P, 'estado') },

@@ -34,7 +34,7 @@ async function esperarSync() {
   if (DataService.busy || DataService.dirty) throw new Error('Aún hay cambios sin sincronizar: espera un momento y vuelve a intentarlo');
 }
 /* Tras escribir: si la relectura falla, lo guardado queda guardado; solo se reintenta leer */
-const PARCIALES = ['apih_guardar_hito', 'apih_hito_estado', 'apih_guardar_riesgo', 'apih_guardar_compromiso', 'apih_guardar_decision', 'apih_solicitar_cambio', 'apih_resolver_decision', 'apih_resolver_cambio', 'apih_guardar_iniciativa'];   // si una iniciativa cambia de área (quién ve qué), releerEscritos lo detecta y se relee todo
+const PARCIALES = ['apih_guardar_hito', 'apih_hito_estado', 'apih_guardar_riesgo', 'apih_guardar_compromiso', 'apih_guardar_decision', 'apih_solicitar_cambio', 'apih_guardar_cambio', 'apih_resolver_decision', 'apih_resolver_cambio', 'apih_guardar_iniciativa'];   // si una iniciativa cambia de área (quién ve qué), releerEscritos lo detecta y se relee todo
 async function releer(cmd) {
   const svc = DataService.svc;
   if (PARCIALES.includes(cmd) && svc.paginas && await DataService.releerEscritos(svc.escritos)) return;
@@ -108,7 +108,8 @@ export async function cmdServidor(nombre, params, msg, enForm) {
     deshacer = null; if (oculto) oculto.restaurar();
     const cerrado = enForm && Modal.cur && Modal.cur.form && Modal.cur.form.guardando;   // el servidor ya confirmó: el formulario no espera la relectura
     if (cerrado) { Modal.close(); toast(msg || 'Guardado'); }
-    await releer(nombre); medir(nombre, t0, ack);
+    if (!(params && params.p_simular)) await releer(nombre);   // una vista previa no escribe: no hay nada que releer
+    medir(nombre, t0, ack);
     if (msg && !cerrado) toast(msg);
     return r === null || r === undefined ? {} : r;
   }
