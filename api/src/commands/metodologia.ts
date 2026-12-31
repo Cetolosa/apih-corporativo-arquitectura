@@ -74,12 +74,58 @@ async function ajustarMetodo(ctx: Ctx, accion: string, de: string, a: string | n
     m.faseDesc = accion === 'renombrar' ? claveFase(m.faseDesc, de, a!) ?? m.faseDesc
       : accion === 'eliminar' ? omit(m.faseDesc, de) : Object.fromEntries(Object.entries(m.faseDesc).filter(([k]) => BASE.includes(k)));
   }
+  await guardarCfg(ctx, merge(cfg, { metodo: m }));
+}
+
+/** Tipo de iniciativa: las iniciativas lo referencian por nombre, así que renombrarlo las arrastra a todas en la misma operación */
+async function renombrarTipo(ctx: Ctx, de: string, a: string): Promise<Obj> {
+  const cfg = await ctx.cfg(), m: Obj = objOr(cfg.metodo), tipos = arr(m.tipos);
+  if (tipos.some(t => T(t, 'nombre') !== de && String(T(t, 'nombre') ?? '').toLowerCase() === a.toLowerCase())) err('ya existe un tipo con ese nombre', 'nombre');
+  let ini = 0;
+  await conInterno(ctx, async () => {
+    if (tipos.some(t => T(t, 'nombre') === de)) await guardarCfg(ctx, merge(cfg, { metodo: merge(m, { tipos: tipos.map(t => (T(t, 'nombre') === de ? merge(t, { nombre: a }) : t)) }) }));
+    for (const lista of INI) for (const r of await ctx.uow.rows(lista)) {
+      const j = jd(r);
+      if (j && T(j, 'tipoIni') === de) { await escribirPlano(ctx, lista, r.id, merge(j, { tipoIni: a })); ini++; }
+    }
+    await bitacora(ctx, null, 'Cambio', `Metodología: tipo «${de}» → «${a}» (${ini} iniciativas)`);
+  });
+  return { iniciativas: ini, hitos: 0 };
+}
+
+async function guardarCfg(ctx: Ctx, cfg: Obj): Promise<void> {
   for (const r of await ctx.uow.rows('APIH_Config')) if (r.id.startsWith('cfg#')) await borrarFilaCmd(ctx, 'APIH_Config', r.id);
-  await escribirFila(ctx, 'APIH_Config', 'cfg', 'p1.' + JSON.stringify(merge(cfg, { metodo: m })));
+  await escribirFila(ctx, 'APIH_Config', 'cfg', 'p1.' + JSON.stringify(cfg));
+}
+
+/** Al guardar la configuración no se puede quitar de un catálogo algo que todavía está en uso (las referencias quedarían sueltas) */
+export async function exigirCatalogosEnUso(ctx: Ctx, antes: Obj, ahora: Obj): Promise<void> {
+  const nombres = (v: any): string[] => arr(v).map(x => String(isObj(x) ? T(x, 'n') ?? '' : x));
+  const quitados = (x: any, y: any): string[] => (isArr(x) && isArr(y) ? nombres(x).filter(n => !nombres(y).includes(n)) : []);
+  const am = objOr(antes.metodo), bm = objOr(ahora.metodo);
+  const fases = (m: Obj) => (isArr(m.fasesProp) && isArr(m.fasesPrj) ? [...m.fasesProp, ...m.fasesPrj] : null);
+  const q = {
+    area: quitados(antes.areas, ahora.areas), categoria: quitados(antes.categorias, ahora.categorias), atencion: quitados(antes.atencion, ahora.atencion),
+    cat: quitados(antes.hitoCats, ahora.hitoCats), fase: quitados(fases(am), fases(bm)),
+  };
+  if (!Object.values(q).some(l => l.length)) return;
+  const inis: Obj[] = [], hitos: Obj[] = [];
+  for (const lista of INI) for (const r of await ctx.uow.rows(lista)) { const j = jd(r); if (j) inis.push(j); }
+  for (const r of await ctx.uow.rows('APIH_Hitos')) { const j = jd(r); if (j) hitos.push(j); }
+  const exigir = (n: number, que: string, como: string, campo: string) => { if (n > 0) err(`no se puede quitar ${que}: la usan ${n} registro(s); ${como}`, campo); };
+  for (const [k, que, campo] of [['area', 'el área', 'cfg.areas'], ['categoria', 'la categoría', 'cfg.categorias'], ['atencion', 'el nivel de atención', 'cfg.atencion']] as const)
+    for (const v of q[k]) exigir(inis.filter(j => T(j, k) === v).length, `${que} «${v}»`, 'cámbialos antes', campo);
+  for (const v of q.cat) exigir(hitos.filter(h => T(h, 'cat') === v).length, `la categoría de hito «${v}»`, 'cámbialos antes', 'cfg.hitoCats');
+  for (const v of q.fase) exigir(inis.filter(j => T(j, 'fase') === v || arr(j.subfases).some(s => T(s, 'fase') === v) || v in objOr(j.faseNota) || v in objOr(j.fasesFechas)).length + hitos.filter(h => T(h, 'fase') === v).length,
+    `la fase «${v}»`, 'usa «Eliminar fase» en Metodología', 'fase');
 }
 
 export async function faseCascada(ctx: Ctx, accion: string, de: string, a: string | null): Promise<Obj> {
   if ((await ctx.rol()) !== 'admin') deny('solo Administra cambia la metodología');
+  if (accion === 'renombrar_tipo') {
+    if (de === '' || (a ?? '').trim() === '') err('indica el nombre actual y el nuevo', 'nombre');
+    return renombrarTipo(ctx, de, a!.trim());
+  }
   if (!['renombrar', 'eliminar', 'restablecer'].includes(accion)) err('acción inválida', 'accion');
   if (accion !== 'restablecer' && (de === '' || a === null || a === '')) err('indica la fase actual y la nueva', 'fase');
   let ini = 0, hit = 0;

@@ -966,6 +966,15 @@
                       "null"
                     ],
                     "maxItems": 2000
+                  },
+                  "p_simular": {
+                    "type": [
+                      "boolean",
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }
@@ -4069,6 +4078,15 @@
                       "null"
                     ],
                     "maxItems": 2000
+                  },
+                  "p_simular": {
+                    "type": [
+                      "boolean",
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 5,
+                    "pattern": "^(true|false|t|f)$"
                   }
                 }
               }

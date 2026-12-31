@@ -1,5 +1,6 @@
 /* Ciclo de vida de una iniciativa: compuertas, aprobación de propuestas, cambio de fase/estado, reapertura, línea base, notas de fase. */
 import { monedaDe } from '../domain/finanzas.js';
+import { claveHito } from '../domain/identidad.js';
 import { T, has, isArr, isObj, jeq, merge, omit, arr, objOr, rnd, err, deny, noExiste, num, vacio, type Obj, ApihError } from '../lib/j.js';
 import { ISO, add, dia, fechaValida, fmtFecha, horaChile, iso } from '../lib/fecha.js';
 import { Ctx, jd, objOf } from '../domain/ctx.js';
@@ -162,7 +163,7 @@ export async function aprobarPropuesta(ctx: Ctx, id: string, pNota = '', forzar 
         const base = T(j, 'inicioPlan') ? T(j, 'inicioPlan')! : hoy;
         for (const h of arr(tipo.hitos)) {
           if (!fasesprj.includes(T(h, 'fase') ?? '')) continue;
-          const dup = (await hitosDe(ctx, nuevo)).some(x => T(x, 'nombre') === T(h, 'n') && T(x, 'fase') === T(h, 'fase'));
+          const dup = (await hitosDe(ctx, nuevo)).some(x => claveHito(x.nombre, x.fase) === claveHito(h.n, h.fase));
           if (dup) continue;
           const hn = await siguiente(ctx, 'HIT', 'APIH_Hitos');
           await escribirFila(ctx, 'APIH_Hitos', hn, 'p1.' + JSON.stringify({ id: hn, ini: nuevo, nombre: T(h, 'n'), fase: T(h, 'fase'), fecha: add(base, Number.parseInt(T(h, 'dias') ?? '0', 10) || 0), completado: false, fechaReal: null, resp: T(j, 'lider') ?? '' }));

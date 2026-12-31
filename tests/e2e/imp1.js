@@ -3,7 +3,7 @@ const { chromium, launchOpts } = require('./_pw');
 await p.goto('http://localhost:8765/demo/index.html');await p.waitForTimeout(1500);
 const r=await p.evaluate(async()=>{celebrar=()=>{};const out={};out.admin=esAdmin();out.gasto=esAdministra();
  const pl=JSON.stringify(INI_PLANTILLA());const f=new File([pl],'x.json',{type:'application/json'});
- const el={files:[f],value:''};const n0=St.ini.length;Chg.impinifile(el);await new Promise(r=>setTimeout(r,400));
+ const el={files:[f],value:''};const n0=St.ini.length;Chg.impinifile(el);await new Promise(r=>setTimeout(r,400));for(let k=0;k<80&&![...document.querySelectorAll('button')].some(x=>x.textContent.trim()==='Importar');k++)await new Promise(r=>setTimeout(r,100));
  out.confirm=!!document.querySelector('.modal,.cbox,[class*=confirm]');
  const ok=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Importar');ok&&ok.click();await new Promise(r=>setTimeout(r,300));
  out.add=St.ini.length-n0;out.ids=St.ini.slice(-2).map(i=>i.id+':'+i.titulo+':'+i.fase);

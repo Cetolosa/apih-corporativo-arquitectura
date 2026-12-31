@@ -9,7 +9,7 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     // 1) Importar la plantilla (trae subfases, categorías y hitos con subfase; una subfase inválida a propósito)
     const pl = INI_PLANTILLA(); pl.iniciativas = pl.iniciativas.filter(x => x.subfases); pl.iniciativas[0].titulo = 'Importada con subfases ' + Date.now();
     pl.iniciativas[0].subfases.push({ nombre: 'Fuera', fase: 'Ejecución', fin: addD(hoy(), 400) }); pl.iniciativas[0].hitos.push({ nombre: 'Hito cruzado', fase: 'Transición', fecha: addD(hoy(), 150), subfase: 'Piloto' });
-    Chg.impinifile({ files: [new File([JSON.stringify(pl)], 'x.json')], value: '' }); await espera(400); clic('Importar'); await espera(400);
+    Chg.impinifile({ files: [new File([JSON.stringify(pl)], 'x.json')], value: '' }); for (let k = 0; k < 80 && ![...document.querySelectorAll('button')].some(x => x.textContent.trim() === 'Importar'); k++) await espera(100); clic('Importar'); for (let k = 0; k < 80 && !St.ini.some(x => x.titulo === pl.iniciativas[0].titulo && hitosDe(x.id).length >= 4); k++) await espera(100); await espera(400);
     const i = St.ini.find(x => x.titulo === pl.iniciativas[0].titulo); out.id = i.id;
     out.subs = subfasesDe(i).map(s => s.nombre + '>' + s.fase).join(',');
     out.hitosSub = hitosDe(i.id).filter(h => h.subfase).map(h => h.nombre + '@' + subfasesDe(i).find(s => s.id === h.subfase).nombre).join(',');
