@@ -4,44 +4,78 @@ import { add, dia, fechaValida, fmtFecha, fmtN } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { ventanas } from '../domain/plan.js';
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
-import { cmdEscritura } from './tipos.js';
+import { cmdEscritura, bool } from './tipos.js';
 import { compararConAntes, exigirSinCambios, sinCambiosAjenos } from '../domain/concurrencia.js';
 import { guardarIniciativa } from './iniciativa.js';
 import { guardarHito, catsHito, cierreAutomatico } from './hitos.js';
 import { guardarRiesgo } from './gestion.js';
+import { claveHito, hitoRepetido, riesgoRepetido } from '../domain/identidad.js';
 
 const sinPrefijo = (e: any): string => String(e?.detalle ?? e?.message ?? e).replace(/^APIH:\s*/, '');
 
-/** apih_cargar_lote: aplica filas de hitos, riesgos y fichas; lo inválido se informa sin frenar el resto */
-export async function cargarLote(ctx: Ctx, origen: string | null, ini: string | null, items: any): Promise<Obj> {
+const ver = (x: any): string => (x === '' || x == null ? '—' : String(x).slice(0, 70));
+const escalar = (v: any) => v === null || ['string', 'number', 'boolean'].includes(typeof v);
+const mismo = (a: any, b: any) => (a ?? '') === (b ?? '') || String(a ?? '') === String(b ?? '');
+
+/** apih_cargar_lote: aplica filas de hitos, riesgos y fichas; lo inválido o repetido se informa sin frenar el resto.
+ *  Con p_simular=true hace lo mismo y lo deshace: la vista previa es exactamente lo que pasaría al aplicar. */
+export async function cargarLote(ctx: Ctx, origen: string | null, ini: string | null, items: any, simular = false): Promise<Obj> {
   if ((await ctx.rol()) === null) deny('sin perfil');
   if (!isArr(items)) err('la carga debe ser una lista');
   if (items.length > 2000) err('la carga supera 2000 filas');
-  let n = 0, nh = 0, nr = 0, np = 0; const errs: string[] = [], avs: any[] = [], cerrar = new Set<string>();
+  let n = 0, nh = 0, nr = 0, np = 0; const errs: string[] = [], om: string[] = [], avs: any[] = [], cerrar = new Set<string>();
+  const tocados = new Map<string, Set<string>>();
+  const inicio = ctx.uow.mark();
   for (const it of items) {
     const mark = ctx.uow.mark();
+    const k = T(it, 'k'), id = txt(it, 'id'), datos: Obj = isObj(it?.datos) ? { ...it.datos } : {};
+    const rot = `${k ?? '?'} ${id ?? T(datos, 'nombre') ?? T(datos, 'desc') ?? 'nuevo'}`;
+    const lista = k === 'hito' ? 'APIH_Hitos' : 'APIH_Riesgos';
+    const leer = async (): Promise<Obj | null> => (id === null ? null : jd(k === 'ini' ? await ctx.ini(id) : await ctx.uow.row(lista, id)) ?? null);
     try {
-      const k = T(it, 'k'), id = txt(it, 'id'), datos = isObj(it?.datos) ? it.datos : {};
-      if (isObj(it?.antes) && id !== null && (k === 'ini' || k === 'hito' || k === 'riesgo')) await sinCambiosAjenos(ctx, k === 'ini' ? null : k === 'hito' ? 'APIH_Hitos' : 'APIH_Riesgos', { p_id: id, p_antes: it.antes, p_datos: datos });
+      if (k !== 'ini' && k !== 'hito' && k !== 'riesgo') throw new Error(`tipo de fila desconocido (${k})`);
+      if (id !== null) {   // la segunda fila del mismo registro no pisa en silencio a la primera
+        const prev = tocados.get(`${k}:${id}`) ?? new Set<string>(), ks = Object.keys(datos);
+        if (ks.some(x => prev.has(x))) { om.push(`${rot}: fila repetida en la carga (se omite)`); continue; }
+        ks.forEach(x => prev.add(x)); tocados.set(`${k}:${id}`, prev);
+      }
+      const antes = await leer();
+      if (k !== 'ini') await ctx.puedeIni(T(antes ?? datos, 'ini'));   // nada se informa sobre lo que no se puede editar
+      if (k === 'hito' && 'fechaReal' in datos) {
+        if (!mismo(antes?.fechaReal, datos.fechaReal)) om.push(`${rot}: fechaReal ${ver(datos.fechaReal)} no se importa (la registra el sistema al completar el hito)`);
+        delete datos.fechaReal;
+        if (id !== null && !Object.keys(datos).length) continue;
+      }
+      if (id === null && k !== 'ini' && (k === 'hito' ? await hitoRepetido(ctx, T(datos, 'ini') ?? '', datos.nombre, datos.fase) : await riesgoRepetido(ctx, T(datos, 'ini') ?? '', datos.desc))) {
+        om.push(`${rot}: ya existe (se omite)`); continue;
+      }
+      if (isObj(it?.antes) && id !== null) await sinCambiosAjenos(ctx, k === 'ini' ? null : lista, { p_id: id, p_antes: it.antes, p_datos: datos });
       let r: Obj;
-      if (k === 'ini') { r = await guardarIniciativa(ctx, id, null, datos); np++; }
-      else if (k === 'hito') { r = await guardarHito(ctx, id, datos, true); nh++; if (r.cierrePendiente) cerrar.add(r.cierrePendiente); }
-      else if (k === 'riesgo') { r = await guardarRiesgo(ctx, id, datos); nr++; }
-      else throw new Error(`tipo de fila desconocido (${k})`);
-      n++;
+      if (k === 'ini') r = await guardarIniciativa(ctx, id, null, datos);
+      else if (k === 'hito') { r = await guardarHito(ctx, id, datos, true); if (r.cierrePendiente) cerrar.add(r.cierrePendiente); }
+      else r = await guardarRiesgo(ctx, id, datos);
+      if (antes) {   // lo informado es lo que quedó guardado, no lo pedido
+        const despues = (await leer())!;
+        const pedidos = Object.keys(datos).filter(x => escalar(datos[x]) && !mismo(antes[x], datos[x]));
+        const sinEfecto = pedidos.filter(x => mismo(antes[x], despues[x]));
+        if (sinEfecto.length && sinEfecto.length === Object.keys(datos).length) { ctx.uow.rollback(mark); om.push(`${rot}: no produjo cambios`); continue; }
+        om.push(...sinEfecto.map(x => `${rot}: ${x} no se aplica`));
+      }
+      n++; if (k === 'ini') np++; else if (k === 'hito') nh++; else nr++;
       if (isArr(r.avisos)) avs.push(...r.avisos);
     } catch (e: any) {
       ctx.uow.rollback(mark);
-      const d = isObj(it?.datos) ? it.datos : null;
-      errs.push(`${T(it, 'k') ?? '?'} ${txt(it, 'id') ?? T(d, 'nombre') ?? T(d, 'desc') ?? 'nuevo'}: ${sinPrefijo(e)}`);
+      errs.push(`${rot}: ${sinPrefijo(e)}`);
     }
   }
   for (const p of cerrar) await cierreAutomatico(ctx, p);
+  if (simular) { ctx.uow.rollback(inicio); return { vistaPrevia: true, ok: n, errores: errs, omitidos: om, avisos: avs }; }
   if (n > 0) {
-    const cuerpo = `${n} cambio(s) aplicados${errs.length > 0 ? `, ${errs.length} omitidos` : ''} (${np} ficha(s), ${nh} hito(s), ${nr} riesgo(s))`;
+    const nOm = errs.length + om.length;
+    const cuerpo = `${n} cambio(s) aplicados${nOm > 0 ? `, ${nOm} omitidos` : ''} (${np} ficha(s), ${nh} hito(s), ${nr} riesgo(s))`;
     await bitacora(ctx, txt({ x: ini }, 'x') ?? null, 'Cambio', [...((origen ?? '') !== '' ? origen! : 'Carga')].slice(0, 120).join('') + ': ' + cuerpo);
   }
-  return { ok: n, errores: errs, avisos: avs };
+  return { vistaPrevia: false, ok: n, errores: errs, omitidos: om, avisos: avs };
 }
 
 /* ---- depuración de datos importados ---- */
@@ -53,10 +87,19 @@ const impNum = (v: any, lo: number, hi: number): number | undefined => {
   return n >= lo && n <= hi ? n : undefined;
 };
 const impFec = (v: any): string | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && fechaValida(v) && v >= '1900-01-01' && v <= '2100-12-31' ? v : undefined);
+/* lo que la depuración descarta o recorta se informa: el archivo no pierde datos en silencio */
+const TEXTOS: [string, number][] = [['titulo', 200], ...['desc', 'logros', 'proximos', 'bc', 'resumen', 'issue', 'riesgoTxt'].map(k => [k, 500] as [string, number])];
+const OTROS = ['lider', 'sponsor', 'negocio', 'proveedor', 'area', 'categoria', 'prioridad', 'moneda', 'rag', 'fase', 'avance', 'presupuesto', 'gastado', 'beneficio', 'inicioPlan', 'finPlan', 'finEst', 'creada', 'faseDesde', 'inicioReal', 'finReal'];
+const trae = (v: any) => v !== undefined && v !== null && v !== '';
+const depurado = (tit: string, x: Obj, san: Obj): string[] => [
+  ...TEXTOS.filter(([k, mx]) => typeof x[k] === 'string' && [...x[k].trim()].length > mx).map(([k, mx]) => `${tit}: «${k}» se recorta a ${mx} caracteres`),
+  ...[...TEXTOS.map(t => t[0]), ...OTROS].filter(k => trae(x[k]) && san[k] === undefined).map(k => `${tit}: «${k}» con un valor no válido (se ignora)`),
+];
+const conDatos = (o: any, sin: string): boolean => !isObj(o) || Object.entries(o).some(([k, v]) => k !== sin && trae(v));
 const def = <T extends Obj>(o: T): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
 
 /** apih_importar_iniciativas */
-export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
+export async function importarIniciativas(ctx: Ctx, items: any, simular = false): Promise<Obj> {
   const per = await ctx.uow.perfil(ctx.real);
   if (!per || per.rol !== 'admin' || !per.activo || (await ctx.impersonando())) deny('solo el rol Administra puede importar iniciativas');
   if (await ctx.congelado()) deny('la organización está en modo solo lectura');
@@ -65,7 +108,8 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
   const cats = await catsHito(ctx);
   const fall = [...(await ctx.fases(false)), ...(await ctx.fases(true))];
   const creadas: Obj[] = [], omitidas: string[] = []; let avisos: string[] = []; let nh = 0, nr = 0, ns = 0, nini = 0;
-  return conInterno(ctx, async () => {
+  const inicio = ctx.uow.mark();
+  const res = await conInterno(ctx, async () => {
     for (const x of items) {
       const sNh = nh, sNr = nr, sNs = ns, sNini = nini, sAv = avisos.length, mark = ctx.uow.mark();
       try {
@@ -83,6 +127,13 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
           deps: isArr(x.deps) ? x.deps.filter((d: any) => typeof d === 'string' && /^[A-Za-z0-9_-]{1,20}$/.test(d)) : undefined,
           tags: isArr(x.tags) ? x.tags.filter((t: any) => typeof t === 'string' && t.trim() !== '').map((t: string) => [...t.trim()].slice(0, 40).join('')) : undefined,
         });
+        const tt0 = T(x, 'titulo')!.trim();
+        avisos.push(...depurado(tt0, x, san));
+        if (isArr(san.deps)) {
+          const hay: string[] = [];
+          for (const d of san.deps) { if (await ctx.ini(d)) hay.push(d); else avisos.push(`${tt0}: la dependencia ${d} no existe (se ignora)`); }
+          san.deps = hay;
+        }
         const nid = await siguiente(ctx, pre, lst);
         let n: Obj = merge({
           tipo: pr ? 'Propuesta' : 'Proyecto', legacy: '', creada: hoy, faseDesde: hoy, origen: 'importación', est: [], hist: [[hoy, san.avance ?? 0]], tags: [], rec: null, folio: '', oc: '', ahorroReal: 0, inicioReal: null,
@@ -95,16 +146,25 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
         // hitos
         const hids: string[] = [];
         if (isArr(x.hitos)) {
-          let k = 0;
+          let k = 0; const vistos = new Set<string>();
           for (const h of x.hitos) {
             hids[k] = ''; const kk = k++;
-            if (!isObj(h) || typeof h.nombre !== 'string' || h.nombre.trim() === '') continue;
+            if (!isObj(h) || typeof h.nombre !== 'string' || h.nombre.trim() === '') {
+              if (conDatos(h, 'nombre')) avisos.push(`${tt0}: fila ${kk + 1} de hitos sin nombre (se omite)`);
+              continue;
+            }
+            const nom = [...h.nombre.trim()].slice(0, 200).join(''), faseH = fall.includes(T(h, 'fase') ?? '\u0000') ? h.fase : n.fase;
+            if (vistos.has(claveHito(nom, faseH))) { avisos.push(`${tt0}: hito «${nom}» repetido en ${faseH} (se omite)`); continue; }
+            vistos.add(claveHito(nom, faseH));
+            if (trae(h.fase) && h.fase !== faseH) avisos.push(`${tt0}: hito «${nom}»: fase «${h.fase}» no válida (queda en ${faseH})`);
+            if (trae(h.fecha) && !impFec(h.fecha)) avisos.push(`${tt0}: hito «${nom}»: fecha «${h.fecha}» no válida (se calcula)`);
+            if (trae(h.cat) && !cats.includes(impEnm(h.cat) ?? '')) avisos.push(`${tt0}: hito «${nom}»: categoría «${h.cat}» no válida (se ignora)`);
             const base = typeof n.inicioPlan === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.inicioPlan) ? n.inicioPlan : hoy;
             const hf = impFec(h.fecha) ?? add(base, Math.round(impNum(h.dias, -3650, 3650) ?? 0));
             const ok = T(h, 'completado') === 'true';
             const hid = await siguiente(ctx, 'HIT', 'APIH_Hitos');
             let hq: Obj = def({
-              id: hid, ini: nid, nombre: [...h.nombre.trim()].slice(0, 200).join(''), fase: fall.includes(T(h, 'fase') ?? '\u0000') ? h.fase : n.fase, fecha: hf, completado: ok,
+              id: hid, ini: nid, nombre: nom, fase: faseH, fecha: hf, completado: ok,
               fechaReal: ok ? (impFec(h.fechaReal) ?? hf) : undefined,
               resp: impEnm(h.resp) || (T(n, 'lider') ?? '') || '',
               cat: cats.includes(impEnm(h.cat) ?? '') ? impEnm(h.cat) : undefined,
@@ -139,7 +199,7 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
             if (iniSf < T(w, 'ini')! || finSf > T(w, 'fin')!) { avisos.push(`${tit}: Subfase «${m}»: debe quedar dentro de ${faseSf} (${fmtFecha(T(w, 'ini'))} → ${fmtFecha(T(w, 'fin'))})`); continue; }
             const ya = subs.findIndex(e => ((impEnm(s.id) ?? '') !== '' && T(e, 'id') === T(s, 'id')) || (T(e, 'fase') === faseSf && norm(T(e, 'nombre')) === norm(m)));
             const sfx = def({ nombre: m, fase: faseSf, inicio: iniSf, fin: finSf, resp: impEnm(s.resp) ?? '', desc: (T(s, 'desc') ?? '').trim() !== '' ? impTxt(s.desc, 500) : undefined });
-            if (ya >= 0) subs[ya] = merge(subs[ya], sfx);
+            if (ya >= 0) avisos.push(`${tit}: Subfase «${m}» repetida en ${faseSf} (se omite)`);
             else {
               if (subs.length >= 60) { avisos.push(`${tit}: Subfase «${m}»: máximo 60 por iniciativa`); continue; }
               const mxn = subs.reduce((a, e) => Math.max(a, Number(/SF(\d+)$/.exec(T(e, 'id') ?? '')?.[1] ?? 0)), 0);
@@ -164,8 +224,16 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
         }
         // riesgos
         if (isArr(x.riesgos)) {
-          for (const r of x.riesgos) {
-            if (!isObj(r) || typeof r.desc !== 'string' || r.desc.trim() === '') continue;
+          const abiertos = new Set<string>();
+          for (const [kr, r] of x.riesgos.entries()) {
+            if (!isObj(r) || typeof r.desc !== 'string' || r.desc.trim() === '') {
+              if (conDatos(r, 'desc')) avisos.push(`${tt0}: fila ${kr + 1} de riesgos sin descripción (se omite)`);
+              continue;
+            }
+            if (impEnm(r.estado) !== 'Cerrado') {
+              if (abiertos.has(norm(r.desc))) { avisos.push(`${tt0}: riesgo «${r.desc.trim().slice(0, 60)}» repetido (se omite)`); continue; }
+              abiertos.add(norm(r.desc));
+            }
             const rq = def({ desc: impTxt(r.desc, 500), cat: impEnm(r.cat), dueno: impEnm(r.dueno), mit: impTxt(r.mit, 500), estado: impEnm(r.estado), prob: impNum(r.prob, 1, 5), imp: impNum(r.imp, 1, 5), fIdent: impFec(r.fIdent), fRev: impFec(r.fRev) });
             const hid = await siguiente(ctx, 'RSK', 'APIH_Riesgos');
             await escribirFila(ctx, 'APIH_Riesgos', hid, 'p1.' + JSON.stringify(merge({ id: hid, ini: nid, cat: 'Técnico', prob: 3, imp: 3, estado: 'Abierto', dueno: T(n, 'lider') ?? '', fIdent: hoy, fRev: add(hoy, 30), mit: '' }, rq)));
@@ -173,7 +241,7 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
           }
         }
         await bitacora(ctx, nid, 'Cambio', (pr ? 'Propuesta importada: ' : 'Proyecto importado: ') + T(n, 'titulo')
-          + (isArr(x.hitos) ? ` (${x.hitos.length} hitos${isArr(x.riesgos) ? `, ${x.riesgos.length} riesgos` : ''})` : ''));
+          + (isArr(x.hitos) ? ` (${nh - sNh} hitos${isArr(x.riesgos) ? `, ${nr - sNr} riesgos` : ''})` : ''));
         if (hids.some(Boolean)) await cierreAutomatico(ctx, nid);
         creadas.push({ id: nid, titulo: T(n, 'titulo') });
       } catch (e: any) {
@@ -185,6 +253,8 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
     for (const av of avisos) await bitacora(ctx, null, 'Cambio', 'Importación: ' + av);
     return { creadas, omitidas, avisos, hitos: nh, riesgos: nr, subfases: ns };
   });
+  if (simular) ctx.uow.rollback(inicio);
+  return { ...res, vistaPrevia: simular };
 }
 
 /** apih_registrar_consumo */
@@ -212,8 +282,8 @@ export async function confirmarConsumo(ctx: Ctx, id: string, antes?: Obj): Promi
 }
 
 export const importacion = {
-  apih_cargar_lote: cmdEscritura(async (ctx, a) => cargarLote(ctx, a.p_origen ?? null, a.p_ini ?? null, a.p_items)),
-  apih_importar_iniciativas: cmdEscritura(async (ctx, a) => importarIniciativas(ctx, a.p_items)),
+  apih_cargar_lote: cmdEscritura(async (ctx, a) => cargarLote(ctx, a.p_origen ?? null, a.p_ini ?? null, a.p_items, bool(a.p_simular))),
+  apih_importar_iniciativas: cmdEscritura(async (ctx, a) => importarIniciativas(ctx, a.p_items, bool(a.p_simular))),
   apih_registrar_consumo: cmdEscritura(async (ctx, a) => registrarConsumo(ctx, a.p_id, a.p_gastado, a.p_nota ?? null, isObj(a.p_antes) ? a.p_antes : undefined)),
   apih_confirmar_consumo: cmdEscritura(async (ctx, a) => confirmarConsumo(ctx, a.p_id, isObj(a.p_antes) ? a.p_antes : undefined)),
 };

@@ -10,6 +10,7 @@ import { cmdEscritura, bool } from './tipos.js';
 import { guardarIniciativa } from './iniciativa.js';
 import { cierreAutomatico, guardarHito, guardarSubfase } from './hitos.js';
 import { guardarRiesgo } from './gestion.js';
+import { hitoRepetido, riesgoRepetido } from '../domain/identidad.js';
 
 const FICHA = ['titulo', 'desc', 'bc', 'sponsor', 'lider', 'negocio', 'categoria', 'resumen', 'logros', 'proximos', 'issue', 'riesgoTxt', 'avance', 'presupuesto', 'gastado', 'beneficio', 'inicioPlan', 'finPlan', 'finEst', 'rag', 'prioridad', 'moneda'];
 const HITO = ['nombre', 'fase', 'resp', 'fecha', 'cat', 'desc', 'subfase', 'completado'];
@@ -100,8 +101,19 @@ export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simul
   // 2) subfases (antes que los hitos que las referencian)
   const subsDe = async (): Promise<Obj[]> => { const r = await ctx.ini(id); const j = jd(r) ?? {}; return isArr(j.subfases) ? j.subfases : []; };
   const subs0 = isArr(i.subfases) ? i.subfases : [];
+  const vistos = new Set<string>(), subsVistas = new Set<string>();
+  // una sola fila por registro existente: la segunda no puede pisar a la primera sin aviso
+  const repetida = (tipo: string, rid: unknown): boolean => {
+    const k = `${tipo}:${rid}`;
+    if (vistos.has(k)) { omitidos.push(`${tipo} ${rid}: fila repetida en el archivo (se omite)`); return true; }
+    vistos.add(k); return false;
+  };
   for (const x of isArr(o.subfases) ? o.subfases : []) {
     if (!isObj(x) || typeof x.nombre !== 'string') { omitidos.push('Subfase sin nombre válido'); continue; }
+    if (x.id && repetida('Subfase', x.id)) continue;
+    const firma = JSON.stringify([x.id ?? '', x.fase, norm(x.nombre), x.inicio ?? '', x.fin ?? '', x.resp ?? '', x.desc ?? '']);
+    if (subsVistas.has(firma)) { omitidos.push(`Subfase «${x.nombre}»: fila repetida en el archivo (se omite)`); continue; }
+    subsVistas.add(firma);
     const ex = subs0.find((s: Obj) => (x.id && s.id === x.id) || (s.fase === x.fase && norm(s.nombre) === norm(x.nombre)));
     const d = sub(x, ['nombre', 'fase', 'inicio', 'fin', 'resp', 'desc']);
     if (ex && ['nombre', 'fase', 'inicio', 'fin', 'resp', 'desc'].every(k => d[k] === undefined || igual(ex[k], d[k]))) continue;
@@ -119,7 +131,8 @@ export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simul
     return s.id;
   };
   for (const [n, h] of (isArr(o.hitos) ? o.hitos : []).entries()) {
-    if (!isObj(h)) continue;
+    if (!isObj(h)) { omitidos.push(`Fila ${n + 1} de hitos: no es un registro (se omite)`); continue; }
+    if (h.id && repetida('Hito', h.id)) continue;
     const d = sub(h, HITO);
     const x = h.id ? hitos0.find(y => y.id === h.id) : undefined;
     if (h.id && !x) { omitidos.push(`Hito ${h.id} no pertenece a este proyecto`); continue; }
@@ -136,9 +149,8 @@ export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simul
     } else {
       const nw: Obj = { ini: id, fase: i.fase, resp: i.lider ?? '', completado: false, ...d };
       pasos.push({ tx: `hito nuevo «${ver(h.nombre)}»`, cam: [`Hito NUEVO: ${ver(h.nombre)} · ${nw.fase} · ${ver(h.fecha)}`], run: async () => {
-        // identidad: proyecto + nombre (+ fase si el archivo la trae), contra lo guardado y lo ya aplicado de este archivo
-        const ya = typeof h.nombre === 'string' && (await ctx.uow.rows('APIH_Hitos')).some(r => { const y = jd(r); return !!y && T(y, 'ini') === id && norm(T(y, 'nombre')) === norm(h.nombre) && (vacio(h.fase) || y.fase === h.fase); });
-        if (ya) return { cam: [], om: [`Fila ${n + 1} de hitos: «${ver(h.nombre)}» ya existe (se omite)`] };
+        // contra lo guardado y lo ya aplicado de este archivo
+        if (await hitoRepetido(ctx, id, h.nombre, h.fase)) return { cam: [], om: [`Fila ${n + 1} de hitos: «${ver(h.nombre)}» ya existe (se omite)`] };
         if (nw.subfase !== undefined) nw.subfase = await sfRef(nw.subfase, nw.fase);
         const g = await fila('APIH_Hitos', await hito(null, nw));
         return { cam: [`Hito NUEVO: ${ver(g.nombre)} · ${g.fase} · ${ver(g.fecha)}`] };
@@ -148,8 +160,9 @@ export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simul
 
   // 4) riesgos
   const riesgos0 = (await ctx.uow.rows('APIH_Riesgos')).map(r => jd(r)).filter((r): r is Obj => !!r && T(r, 'ini') === id);
-  for (const q of isArr(o.riesgos) ? o.riesgos : []) {
-    if (!isObj(q)) continue;
+  for (const [n, q] of (isArr(o.riesgos) ? o.riesgos : []).entries()) {
+    if (!isObj(q)) { omitidos.push(`Fila ${n + 1} de riesgos: no es un registro (se omite)`); continue; }
+    if (q.id && repetida('Riesgo', q.id)) continue;
     const d = sub(q, RIESGO);
     if (q.id) {
       const x = riesgos0.find(y => y.id === q.id);
@@ -164,9 +177,7 @@ export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simul
     } else {
       const nw: Obj = { ini: id, dueno: i.lider ?? '', fIdent: hoy, fRev: add(hoy, 30), ...d };
       pasos.push({ tx: `riesgo nuevo «${ver(q.desc).slice(0, 30)}»`, cam: [`Riesgo NUEVO: ${ver(q.desc)} · ${ver(q.prob ?? 3)}×${ver(q.imp ?? 3)}`], run: async () => {
-        // identidad: proyecto + descripción, entre los riesgos no cerrados (guardados y ya aplicados de este archivo)
-        const ya = typeof q.desc === 'string' && (await ctx.uow.rows('APIH_Riesgos')).some(r => { const y = jd(r); return !!y && T(y, 'ini') === id && T(y, 'estado') !== 'Cerrado' && norm(T(y, 'desc')) === norm(q.desc); });
-        if (ya) return { cam: [], om: [`Riesgo «${ver(q.desc).slice(0, 60)}» ya existe (se omite)`] };
+        if (await riesgoRepetido(ctx, id, q.desc)) return { cam: [], om: [`Riesgo «${ver(q.desc).slice(0, 60)}» ya existe (se omite)`] };
         await guardarRiesgo(ctx, null, nw);
       } });
     }
