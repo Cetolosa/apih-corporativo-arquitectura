@@ -1,7 +1,7 @@
 /* Metodología (fases): cuando Administra renombra, elimina o restablece una fase, el servidor mueve las iniciativas, subfases, notas y hitos que la usan.
    El orden y los nombres de las fases viven en la configuración (cfg.metodo); aquí solo se arrastran los registros. apih_fase_cascada. */
-import { T, arr, deny, err, isArr, isObj, merge, objOr, omit, type Obj } from '../lib/j.js';
-import { Ctx, jd } from '../domain/ctx.js';
+import { T, arr, deny, err, isArr, isObj, merge, norm, objOr, omit, type Obj } from '../lib/j.js';
+import { Ctx, areas, jd } from '../domain/ctx.js';
 import { bitacora, borrarFilaCmd, escribirFila, escribirPlano, conInterno } from '../domain/pipeline.js';
 import { fechaFaseOk } from '../domain/plan.js';
 import { cmdEscritura } from './tipos.js';
@@ -17,6 +17,10 @@ const BASE = [...BASE_PROP, ...BASE_PRJ];
 
 /** Todo lo que la iniciativa guarda bajo la fase `de` (subfases, nota, fechas) pasa a `a`; la ventana de `a` absorbe la de `de` */
 function migrarFase(j: Obj, de: string, a: string): Obj {
+  // dos subfases con el mismo nombre no pueden quedar en una fase: serían indistinguibles (identidad = iniciativa + fase + nombre)
+  const enDestino = new Set(arr(j.subfases).filter(s => T(s, 'fase') === a).map(s => norm(T(s, 'nombre'))));
+  const choca = arr(j.subfases).find(s => T(s, 'fase') === de && enDestino.has(norm(T(s, 'nombre'))));
+  if (choca) err(`en «${T(j, 'titulo') || T(j, 'id')}» hay una subfase «${T(choca, 'nombre')}» en «${de}» y otra en «${a}»: renombra una antes de continuar`, 'fase');
   if (arr(j.subfases).some(s => isObj(s) && T(s, 'fase') === de)) j = merge(j, { subfases: arr(j.subfases).map(s => (isObj(s) && T(s, 'fase') === de ? merge(s, { fase: a }) : s)) });
   const fn = objOr(j.faseNota);
   if (de in fn) {
@@ -113,7 +117,15 @@ export async function exigirCatalogosEnUso(ctx: Ctx, antes: Obj, ahora: Obj): Pr
   for (const lista of INI) for (const r of await ctx.uow.rows(lista)) { const j = jd(r); if (j) inis.push(j); }
   for (const r of await ctx.uow.rows('APIH_Hitos')) { const j = jd(r); if (j) hitos.push(j); }
   const exigir = (n: number, que: string, como: string, campo: string) => { if (n > 0) err(`no se puede quitar ${que}: la usan ${n} registro(s); ${como}`, campo); };
-  for (const [k, que, campo] of [['area', 'el área', 'cfg.areas'], ['categoria', 'la categoría', 'cfg.categorias'], ['atencion', 'el nivel de atención', 'cfg.atencion']] as const)
+  // una iniciativa puede tener varias áreas («A,B») y los perfiles activos también las referencian
+  if (q.area.length) {
+    const perfiles = (await ctx.uow.perfiles()).filter(p => p.activo);
+    for (const v of q.area) {
+      const n = inis.filter(j => areas(T(j, 'area')).includes(v)).length, p = perfiles.filter(x => (x.areas ?? []).includes(v)).length;
+      if (n + p > 0) err(`no se puede quitar el área «${v}»: la usan ${[n ? `${n} registro(s)` : '', p ? `${p} persona(s) con esa área asignada` : ''].filter(Boolean).join(' y ')}; cámbialos antes`, 'cfg.areas');
+    }
+  }
+  for (const [k, que, campo] of [['categoria', 'la categoría', 'cfg.categorias'], ['atencion', 'el nivel de atención', 'cfg.atencion']] as const)
     for (const v of q[k]) exigir(inis.filter(j => T(j, k) === v).length, `${que} «${v}»`, 'cámbialos antes', campo);
   for (const v of q.cat) exigir(hitos.filter(h => T(h, 'cat') === v).length, `la categoría de hito «${v}»`, 'cámbialos antes', 'cfg.hitoCats');
   for (const v of q.fase) exigir(inis.filter(j => T(j, 'fase') === v || arr(j.subfases).some(s => T(s, 'fase') === v) || v in objOr(j.faseNota) || v in objOr(j.fasesFechas)).length + hitos.filter(h => T(h, 'fase') === v).length,

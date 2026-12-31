@@ -8,6 +8,7 @@ import { avanceCalc, avanceFila, distribuirFases, fasesError, fasesMaterializada
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura, cmdLectura, bool, strOrNull } from './tipos.js';
 import { compararConAntes, exigirSinCambios } from '../domain/concurrencia.js';
+import { estadosSinCompuerta, pideMotivo, pideRevision } from '../domain/estados.js';
 
 export const g = (t: string, falla: boolean): Obj => ({ t, ok: !falla });
 const prod = (x: Obj): number | null => { const a = T(x, 'prob'), b = T(x, 'imp'); return a === null || b === null || isNaN(Number(a)) || isNaN(Number(b)) ? null : Number(a) * Number(b); };
@@ -265,12 +266,12 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
     if (pFase === prevF) err(`ya está en la fase ${pFase}`, 'fase');
     hasta = pFase;
   } else {
-    const permitidos = esProp ? ['Vigente', 'En espera', 'Stand By', 'Rechazada', 'Retirada'] : ['En curso', 'Pausado', 'Stand By', 'Cancelado', 'Finalizado'];
+    const permitidos = esProp ? estadosSinCompuerta(true) : [...estadosSinCompuerta(false), 'Finalizado'];
     if (pEstado === 'Aprobada') err('para aprobar una propuesta usa «Aprobar y crear proyecto»', 'estado');
     if (!permitidos.includes(pEstado!)) err(`estado inválido para ${esProp ? 'una propuesta' : 'un proyecto'} (${pEstado})`, 'estado');
     if (pEstado === prevE) err(`ya está en el estado ${pEstado}`, 'estado');
-    necesitaMot = ['En espera', 'Pausado', 'Stand By', 'Rechazada', 'Retirada', 'Cancelado'].includes(pEstado!);
-    necesitaRev = ['En espera', 'Pausado'].includes(pEstado!);
+    necesitaMot = pideMotivo(pEstado!);
+    necesitaRev = pideRevision(pEstado!);
     if (necesitaMot && motivo === '') err(`indica el motivo del estado ${pEstado}`, 'motivo');
     if (necesitaRev && pRev === null) err('indica la fecha de revisión', 'rev');
     if (pEstado === 'Finalizado') {
