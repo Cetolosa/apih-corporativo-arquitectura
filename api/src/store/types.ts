@@ -96,7 +96,7 @@ export interface PaginaPortafolio {
 export interface GrupoPortafolio { g: string; n: number; presupuesto: Record<string, number>; avance: number }
 
 /** Pie de la tabla: montos por moneda, avance promedio de proyectos y cuántos están atrasados */
-export interface TotalesPortafolio { presupuesto: Record<string, number>; gastado: Record<string, number>; beneficio: Record<string, number>; avance: number; atrasados: number }
+export interface TotalesPortafolio { presupuesto: Record<string, number>; gastado: Record<string, number>; beneficio: Record<string, number>; avance: number; atrasados: number; fin: Obj }
 
 /** Tablero por fase: `limites` son las tarjetas pedidas por fase, en el orden del catálogo */
 export interface ConsultaTablero { inis: string[] | null; alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; resp: string; hideDone: boolean; limites: number[] }

@@ -1,6 +1,6 @@
 /* 05b-vistas-portafolio-fases — continuación de 05-vistas.js (se partió por tamaño; sin cambios de comportamiento). */
 import { ENLACES } from './00-registro.js';
-import { $, CALC, ESTADOS, ESTADOS_PRJ, ESTADOS_PROP, FASES, FASES_PRJ, FASES_PROP, FASE_COLOR, FL, PLAN_TIPOS, PRIOS, RAGS, St, _nrm, addD, atrasado, avatar, avg, by, byId, clone, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtD, fmtMon, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, iniHead, respSel, isDone, isLive, miUsuario, monKeys, monMain, monOf, nivelRiesgo, pct, pctMon, planSeg, planTipo, porTipo, riesgoAbierto, riesgosDe, scopeAll, scopeTT, sumM, tipoLbl, tipoPF, uniq } from './01-nucleo.js';
+import { $, CALC, ESTADOS, ESTADOS_PRJ, ESTADOS_PROP, FASES, FASES_PRJ, FASES_PROP, FASE_COLOR, FL, PLAN_TIPOS, PRIOS, RAGS, St, _nrm, addD, atrasado, avatar, avg, by, byId, clone, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtD, fmtMon, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, iniHead, respSel, isDone, isLive, miUsuario, monKeys, monMain, monOf, nivelRiesgo, pct, planSeg, planTipo, porTipo, riesgoAbierto, riesgosDe, scopeAll, scopeTT, tipoLbl, tipoPF, uniq, indTxt } from './01-nucleo.js';
 import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, kv, confirmBox, download, empty, estPill, estTag, fasePill, openForm, pageHead, prioPill, prog, ragPill, refresh, render, selOpts, tipoPill, toCSV, toast } from './03-interfaz.js';
 import { people } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor, diasEnFase, nextHito, priorScore, semFase } from './04-flujos.js';
@@ -90,6 +90,7 @@ Views.portfolio = {
     HITOS_FILA.clear(); if (d) d.filas.forEach(x => { if (x.hitos) HITOS_FILA.set(x.id, x.hitos); });
     const rows = !p ? portfolioRows() : d ? d.filas.map(x => byId(x.id) || Object.assign({ id: x.id }, x.registro)) : [], cols = pcols().filter(c => !(['tini', 'sponsor'].includes(c.k) && rows.length && rows.every(i => !c.f(i)))), all = scopeTT(f.tipo), nPrj = scopeTT('Proyecto').length, nProp = scopeTT('Propuesta').length;
     const grp = f.group; let body = '';
+    const porGrupo = grp && !(d && d.grupos) ? (0, ENLACES.finanzas)(rows.map(i => i.id), grp).d : null;
     const rowH = i => `<tr data-act="sel" data-t="ini" data-id="${i.id}" class="${UI.sel && UI.sel.id === i.id ? 'sel' : ''}">${cols.map(c => `<td class="${c.num ? 'n' : ''} c-${c.k}">${PCELL(c, i)}</td>`).join('')}</tr>`;
     const cab = (g, n, pres, av) => `<tr class="grp" data-act="pgrp" data-g="${esc(g)}"><td colspan="${cols.length}"><span class="gcar ${f.col[g] ? '' : 'o'}">${icon('chev', 12)}</span><b>${esc(g || '—')}</b><small>${n} registros · ${fmtTot(pres)} · avance prom. ${pct(av)}</small></td></tr>`;
     if (!grp) body = rows.map(rowH).join('');
@@ -106,14 +107,15 @@ Views.portfolio = {
     } else {
       const gs = uniq(rows.map(i => grp === 'area' ? i.area : i[grp])).sort(); gs.forEach(g => {
         const gr = rows.filter(i => (grp === 'area' ? i.area : i[grp]) === g);
-        body += cab(g, gr.length, sumM(gr, i => i.presupuesto), avg(gr, i => i.avance));
+        body += cab(g, gr.length, ((porGrupo && porGrupo.grupos[g]) || {}).pres || {}, avg(gr, i => i.avance));
         if (!f.col[g]) body += gr.map(rowH).join('');
       });
     }
     const resp = d ? d.universo.responsables : uniq(all.map(i => i.lider)).sort(); const nAdv = ['fase', 'estado', 'rag', 'prio', 'resp', 'tini'].filter(k => f[k]).length + (f.hideDone ? 1 : 0);
     const T = d && d.totales, total = d ? d.total : rows.length;
-    const tot = T ? { p: T.presupuesto, g: T.gastado, b: T.beneficio, av: T.avance, atr: T.atrasados }
-      : { p: sumM(rows, i => i.presupuesto), g: sumM(rows.filter(i => !esProp(i)), i => i.gastado), b: sumM(rows, i => i.beneficio), av: avg(rows.filter(i => !esProp(i)), i => i.avance), atr: rows.filter(i => !esProp(i) && atrasado(i)).length };
+    const fzT = T ? null : (0, ENLACES.finanzas)(rows.map(i => i.id)).d, fzP = T ? null : (0, ENLACES.finanzas)(rows.filter(i => !esProp(i)).map(i => i.id)).d;   // los montos los suma el servidor
+    const tot = T ? { p: T.presupuesto, g: T.gastado, b: T.beneficio, fin: T.fin, av: T.avance, atr: T.atrasados }
+      : { p: (fzT && fzT.montos && fzT.montos.pres) || {}, g: (fzP && fzP.montos && fzP.montos.gas) || {}, b: (fzT && fzT.montos && fzT.montos.beneficio) || {}, fin: fzP && fzP.montos && fzP.montos.fin, av: avg(rows.filter(i => !esProp(i)), i => i.avance), atr: rows.filter(i => !esProp(i) && atrasado(i)).length };
     const cuenta = d ? { total, todo: total === d.universo.proyectos + d.universo.propuestas, ...d.universo } : null;
     return iniHead(rows, `${btn('Excel', 'pxlsx', { ic: 'down', cls: 'pri' })}${btn('JSON', 'pjson', { ic: 'down' })}${btn('CSV', 'pcsv', { ic: 'down' })}`, cuenta) + `
     <div class="toolbar">${planSeg()}
@@ -136,7 +138,7 @@ Views.portfolio = {
     <tbody>${body || `<tr><td colspan="${cols.length}">${p && !d ? `<p class="mut">${p.error ? 'Sin datos' : 'Cargando…'}</p>` : empty('Sin resultados con los filtros actuales')}</td></tr>`}</tbody>
     <tfoot><tr>${cols.map(c => `<td class="${c.num ? 'n' : ''} c-${c.k}">${c.k === 'titulo' ? `<b>Total (${total})</b>` : c.k === 'presupuesto' ? `<b>${fmtTot(tot.p, '<br>')}</b>` : c.k === 'beneficio' ? `<b>${fmtTot(tot.b, '<br>')}</b>` : c.k === 'avance' ? `<b>${pct(tot.av)}</b>` : c.k === 'desv' ? `<b>${tot.atr} atras.</b>` : ''}</td>`).join('')}</tr></tfoot></table></div>
     ${p && (0, ENLACES.conPie)(p, (0, ENLACES.deLaPersona)() || {}) ? (0, ENLACES.piePagina)(p) : ''}
-    <div class="tbl-note"><span class="mut">Consumido: ${fmtTot(tot.g)} (${pctMon(tot.g, tot.p)}%${monKeys(tot.p).length > 1 ? ' en ' + monMain(tot.p) : ''}). Clic en una fila abre el panel contextual. <button class="lnk" data-act="pdens">${f.dens === 'c' ? 'Densidad normal' : 'Densidad compacta'}</button></span></div>`;
+    <div class="tbl-note"><span class="mut">Consumido: ${fmtTot(tot.g)} (ejecución del presupuesto: ${indTxt(tot.fin, 'ejec', tot.p)}). Clic en una fila abre el panel contextual. <button class="lnk" data-act="pdens">${f.dens === 'c' ? 'Densidad normal' : 'Densidad compacta'}</button></span></div>`;
   }
 };
 Chg.pcol = el => { const f = F('portfolio', {}); f.cols = PCOLS.map(c => c.k).filter(k => k === el.dataset.k ? el.checked : f.cols.includes(k)); render(); UI.pop = null; const p = $('#pop-cols'); if (p) { p.classList.add('open'); UI.pop = 'pop-cols'; } };

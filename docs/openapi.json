@@ -2757,6 +2757,95 @@
         }
       }
     },
+    "/api/v1/comandos/apih_finanzas": {
+      "post": {
+        "summary": "Comando apih_finanzas",
+        "description": "Solo lectura.",
+        "security": [
+          {
+            "entra": [
+              "api.acceso"
+            ]
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {
+                  "p_ids": {
+                    "type": [
+                      "array",
+                      "null"
+                    ],
+                    "maxItems": 2000,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    }
+                  },
+                  "p_grupo": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 20
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "resultado"
+          },
+          "400": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Error de negocio o de permiso",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/comandos/apih_guardar_ajuste": {
       "post": {
         "summary": "Comando apih_guardar_ajuste",

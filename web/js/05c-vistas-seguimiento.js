@@ -158,6 +158,22 @@ function cifras(nombre) {
   }
   return p;
 }
+/* Indicadores financieros de un conjunto que la pantalla ya tiene: los pide al servidor (apih_finanzas). d = null mientras llega o sin servidor. */
+const FIN = new Map();
+export function finanzas(ids, grupo = '') {
+  const svc = DataService.svc; if (!svc || !svc.finanzas) return { d: null, error: 'sin servidor' };
+  const l = [...ids].sort(), clave = grupo + '|' + l.join(','), v = version(); let p = FIN.get(clave);
+  if (!p || p.v !== v) {
+    p = { v, d: p ? p.d : null, error: '' }; FIN.delete(clave); FIN.set(clave, p); if (FIN.size > 40) FIN.delete(FIN.keys().next().value);
+    (async q => {
+      const antes = JSON.stringify(q.d);
+      try { q.d = await svc.finanzas(l, grupo); } catch (e) { q.error = e.detalle || e.message; q.d = null; }
+      if (FIN.get(clave) === q && (q.error || JSON.stringify(q.d) !== antes)) render();
+    })(p);
+  }
+  return p;
+}
+ENLACES.finanzas = finanzas;
 ENLACES.cifrasAnalisis = () => (porPagina() ? cifras('analisis') : null);
 ENLACES.cifrasResumenEj = () => (porPagina() ? cifras('resumenEj') : null);
 ENLACES.cifrasHojaruta = () => (porPagina() ? cifras('hojaruta') : null);

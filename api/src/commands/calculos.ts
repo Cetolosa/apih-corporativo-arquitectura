@@ -1,4 +1,5 @@
 /* Cálculos del portafolio: apih_calculos_base, apih_estado_hito, apih_puntaje, apih_nivel_riesgo, apih_resumen, apih_capacidad, apih_personas_dir, apih_mision. */
+import { indicadoresIni } from '../domain/finanzas.js';
 import { T, arr, num, rnd, isArr, isObj, vacio, type Obj } from '../lib/j.js';
 import { dia, iso, fechaDe, rel } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
@@ -125,12 +126,11 @@ export async function calculosBase(ctx: Ctx, leer: typeof vis = vis): Promise<Ob
     const cc2 = esProp ? 0 : await avanceCalc(ctx, j, i.id);
     const m2 = !esProp && typeof j.avanceManual === 'number' ? Math.max(0, Math.min(100, Math.round(j.avanceManual))) : null;
     const ef2 = esProp ? num(j, 'avance') : estado === 'Finalizado' ? 100 : m2 ?? cc2;
-    const pres = num(j, 'presupuesto');
     ini[i.id] = {
       sig, avance: ef2, avanceCalc: cc2, avanceManual: m2,
       fasesFechas: j.fasesFechas ?? null, inicioPlan: j.inicioPlan ?? null, finPlan: j.finPlan ?? null,
       ventanas: await ventanas(ctx, j, i.id, esProp), forecast: fc, desv: ds, atrasado: vivo && enFases && ds > tol, esperado: esp,
-      roi: pres > 0 ? ((num(j, 'beneficio') - pres) / pres) * 100 : null,
+      ...indicadoresIni(j),
       rag: { rag, why }, crit, dsu, hv, umbral: umb, tol, compl: completitud(j, hs.length > 0),
     };
   }
