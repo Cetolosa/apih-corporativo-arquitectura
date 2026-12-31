@@ -72,6 +72,18 @@ export async function guardarAjuste(ctx: Ctx, clave: any, valor: any, version?: 
   return { clave: k, version: nueva };
 }
 
+/* Los pendientes (sem.t) y la importancia de los pasos (sem.aj) los escriben sus propios comandos: el guardado de preferencias que
+   envía la pantalla no puede pisarlos con una copia anterior (otra pestaña o sesión de la misma persona). */
+async function conPendientesGuardados(ctx: Ctx, clave: any, valor: any): Promise<any> {
+  const k = String(clave ?? '').trim();
+  if (!k.startsWith('cfgU:') || !isObj(valor) || !isObj(valor.v) || !(await puedeConfig(ctx, k))) return valor;
+  const cur = jd(await ctx.uow.row('APIH_Config', k)), sem = isObj(cur?.v) && isObj(cur!.v.sem) ? cur!.v.sem : null;
+  if (!sem) return valor;
+  const mio: Obj = isObj(valor.v.sem) ? { ...valor.v.sem } : {};
+  for (const c of ['t', 'aj']) { if (c in sem) mio[c] = sem[c]; else delete mio[c]; }
+  return { ...valor, v: { ...valor.v, sem: mio } };
+}
+
 /** apih_sem_leer / apih_sem_poner: preferencias semanales de quien llama (pasos ajustados, pendientes, ocultos) */
 async function semLeer(ctx: Ctx): Promise<Obj> {
   const u = jd(await ctx.uow.row('APIH_Config', 'cfgU:' + (await ctx.email())));
@@ -137,7 +149,7 @@ export async function tareaEstado(ctx: Ctx, id: any, accion: any): Promise<Obj> 
 }
 
 export const ajustes = {
-  apih_guardar_ajuste: cmdEscritura((ctx, a) => guardarAjuste(ctx, a.p_clave, a.p_valor, a.p_version)),
+  apih_guardar_ajuste: cmdEscritura(async (ctx, a) => guardarAjuste(ctx, a.p_clave, await conPendientesGuardados(ctx, a.p_clave, a.p_valor), a.p_version)),
   apih_ajustar_paso: cmdEscritura((ctx, a) => ajustarPaso(ctx, a.p_k, a.p_aj)),
   apih_guardar_tarea: cmdEscritura((ctx, a) => guardarTarea(ctx, a.p_tarea ?? {})),
   apih_tarea_estado: cmdEscritura((ctx, a) => tareaEstado(ctx, a.p_id, a.p_accion)),

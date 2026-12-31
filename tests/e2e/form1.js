@@ -14,7 +14,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
     if (!ok) { motivos.push(n + ': ' + await p.evaluate(() => [...document.querySelectorAll('.toast, #toasts > *')].map(e => e.textContent).join(' | '))); await p.click('#modal [data-act="mclose"]'); }
     await p.waitForTimeout(300); return ok;
   };
-  const ult = (lista) => p.evaluate(l => St[l][St[l].length - 1], lista);
+  // la lista se vuelve a leer del servidor después de cerrar el formulario: se espera el registro creado, no un tiempo fijo
+  const ult = async (lista, campo, valor) => (await p.waitForFunction(([l, k, v]) => St[l].find(x => x[k] === v), [lista, campo, valor], { timeout: 10000 })).jsonValue();
   // Proyecto: crear, marcar un avance manual, y editar solo el título
   await abrir('new', { t: 'ini' }); await poner('titulo', 'Desde el formulario'); await poner('lider', 'Christian Tolosa'); await poner('motivoAlta', 'prueba'); r.creaProyecto = await guardar('crea proyecto');
   const id = await p.evaluate(() => (St.ini.find(x => x.titulo === 'Desde el formulario') || {}).id);
@@ -29,11 +30,11 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   await abrir('edit', { t: 'ini', id: pid }); await poner('titulo', 'Propuesta cambiada'); r.editaPropuesta = await guardar('edita propuesta');
   // Riesgo, hito y decisión
   await abrir('new', { t: 'risk', ini: id }); await poner('desc', 'Riesgo desde el formulario'); r.creaRiesgo = await guardar('crea riesgo');
-  await abrir('edit', { t: 'risk', id: (await ult('riesgos')).id }); await poner('desc', 'Riesgo cambiado'); r.editaRiesgo = await guardar('edita riesgo');
+  await abrir('edit', { t: 'risk', id: (await ult('riesgos', 'desc', 'Riesgo desde el formulario')).id }); await poner('desc', 'Riesgo cambiado'); r.editaRiesgo = await guardar('edita riesgo');
   await abrir('new', { t: 'hito', ini: id }); await poner('nombre', 'Hito desde el formulario'); r.creaHito = await guardar('crea hito');
-  await abrir('edit', { t: 'hito', id: (await ult('hitos')).id }); await poner('nombre', 'Hito cambiado'); r.editaHito = await guardar('edita hito');
+  await abrir('edit', { t: 'hito', id: (await ult('hitos', 'nombre', 'Hito desde el formulario')).id }); await poner('nombre', 'Hito cambiado'); r.editaHito = await guardar('edita hito');
   await abrir('new', { t: 'dec', ini: id }); await poner('tipo', 'Mantener'); await poner('titulo', 'Decisión desde el formulario'); r.creaDecision = await guardar('crea decisión');
-  await abrir('edit', { t: 'dec', id: (await ult('decisiones')).id }); await poner('titulo', 'Decisión cambiada'); r.editaDecision = await guardar('edita decisión');
+  await abrir('edit', { t: 'dec', id: (await ult('decisiones', 'titulo', 'Decisión desde el formulario')).id }); await poner('titulo', 'Decisión cambiada'); r.editaDecision = await guardar('edita decisión');
   const malos = Object.entries(r).filter(([, v]) => !v).map(([k]) => k);
   console.log(JSON.stringify(r), motivos.join(' · '), errs.join(' · '));
   console.log(malos.length || errs.length ? 'FALLA form1: ' + malos.join(', ') : 'OK form1'); await b.close(); process.exit(malos.length || errs.length ? 1 : 0);

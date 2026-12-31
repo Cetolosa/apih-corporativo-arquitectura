@@ -5,7 +5,7 @@ import { Ctx, jd } from '../domain/ctx.js';
 import { ventanas } from '../domain/plan.js';
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura } from './tipos.js';
-import { exigirSinCambios, sinCambiosAjenos } from '../domain/concurrencia.js';
+import { compararConAntes, exigirSinCambios, sinCambiosAjenos } from '../domain/concurrencia.js';
 import { guardarIniciativa } from './iniciativa.js';
 import { guardarHito, catsHito, cierreAutomatico } from './hitos.js';
 import { guardarRiesgo } from './gestion.js';
@@ -202,10 +202,11 @@ export async function registrarConsumo(ctx: Ctx, id: string, gastado: any, nota:
   await bitacora(ctx, id, a !== g ? 'Cambio' : 'Comentario', `[Misión del mes · Presupuesto] Consumido ${fmtN(a)} → ${fmtN(g)} de ${fmtN(pres)}` + (nt !== '' ? '. ' + nt : ''));
   return { id, gastado: g };
 }
-export async function confirmarConsumo(ctx: Ctx, id: string): Promise<Obj> {
+export async function confirmarConsumo(ctx: Ctx, id: string, antes?: Obj): Promise<Obj> {
   const ir = await ctx.puedeIni(id), i = jd(ir)!;
   const f = (k: string) => ((T(i, k) ?? '') === '' ? null : Number(T(i, k)));
   if (!(await ctx.veMontos())) deny('tu rol no registra montos');
+  if (antes) compararConAntes(i, antes, antes);   // no se confirma una cifra distinta de la que la persona veía
   await bitacora(ctx, id, 'Comentario', `[Misión del mes · Presupuesto] Consumo confirmado sin cambios (${fmtN(f('gastado'))} de ${fmtN(f('presupuesto'))})`);
   return { id };
 }
@@ -214,6 +215,6 @@ export const importacion = {
   apih_cargar_lote: cmdEscritura(async (ctx, a) => cargarLote(ctx, a.p_origen ?? null, a.p_ini ?? null, a.p_items)),
   apih_importar_iniciativas: cmdEscritura(async (ctx, a) => importarIniciativas(ctx, a.p_items)),
   apih_registrar_consumo: cmdEscritura(async (ctx, a) => registrarConsumo(ctx, a.p_id, a.p_gastado, a.p_nota ?? null, isObj(a.p_antes) ? a.p_antes : undefined)),
-  apih_confirmar_consumo: cmdEscritura(async (ctx, a) => confirmarConsumo(ctx, a.p_id)),
+  apih_confirmar_consumo: cmdEscritura(async (ctx, a) => confirmarConsumo(ctx, a.p_id, isObj(a.p_antes) ? a.p_antes : undefined)),
 };
 void num; void vacio; void dia; void arr; void ApihError;

@@ -163,7 +163,12 @@ export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simul
       } });
     } else {
       const nw: Obj = { ini: id, dueno: i.lider ?? '', fIdent: hoy, fRev: add(hoy, 30), ...d };
-      pasos.push({ tx: `riesgo nuevo «${ver(q.desc).slice(0, 30)}»`, cam: [`Riesgo NUEVO: ${ver(q.desc)} · ${ver(q.prob ?? 3)}×${ver(q.imp ?? 3)}`], run: async () => { await guardarRiesgo(ctx, null, nw); } });
+      pasos.push({ tx: `riesgo nuevo «${ver(q.desc).slice(0, 30)}»`, cam: [`Riesgo NUEVO: ${ver(q.desc)} · ${ver(q.prob ?? 3)}×${ver(q.imp ?? 3)}`], run: async () => {
+        // identidad: proyecto + descripción, entre los riesgos no cerrados (guardados y ya aplicados de este archivo)
+        const ya = typeof q.desc === 'string' && (await ctx.uow.rows('APIH_Riesgos')).some(r => { const y = jd(r); return !!y && T(y, 'ini') === id && T(y, 'estado') !== 'Cerrado' && norm(T(y, 'desc')) === norm(q.desc); });
+        if (ya) return { cam: [], om: [`Riesgo «${ver(q.desc).slice(0, 60)}» ya existe (se omite)`] };
+        await guardarRiesgo(ctx, null, nw);
+      } });
     }
   }
 

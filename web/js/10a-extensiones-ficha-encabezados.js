@@ -446,7 +446,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
   Acts.misgastook = d => {
     const i = byId(d.id); if (!i) return;
     if (soloLectura() || !puedeEditarIni(i)) return NO_PERM('Tu rol o el modo solo lectura no permiten editar');
-    (0, ENLACES.cmdServidor)('apih_confirmar_consumo', { p_id: i.id }, 'Confirmado: presupuesto al día');
+    (0, ENLACES.cmdServidor)('apih_confirmar_consumo', { p_id: i.id, ...(0, ENLACES.alAbrir)({ gastado: i.gastado ?? null, presupuesto: i.presupuesto ?? null }) }, 'Confirmado: presupuesto al día');
   };
   const insignias0 = insignias;
   ENLACES.insignias = function (me) {

@@ -19,7 +19,11 @@ const BASE = [...BASE_PROP, ...BASE_PRJ];
 function migrarFase(j: Obj, de: string, a: string): Obj {
   if (arr(j.subfases).some(s => isObj(s) && T(s, 'fase') === de)) j = merge(j, { subfases: arr(j.subfases).map(s => (isObj(s) && T(s, 'fase') === de ? merge(s, { fase: a }) : s)) });
   const fn = objOr(j.faseNota);
-  if (de in fn) j = merge(j, { faseNota: merge(omit(fn, de), { [a]: [...[T(fn, a), T(fn, de)].filter(Boolean).join(' · ')].slice(0, 500).join('') }) });
+  if (de in fn) {
+    const texto = [T(fn, a), T(fn, de)].filter(Boolean).join(' · ');
+    if ([...texto].length > 500) err(`en «${T(j, 'titulo') || T(j, 'id')}» las notas de «${de}» y «${a}» juntas pasan de 500 caracteres: acórtalas antes de continuar`, 'fase');
+    j = merge(j, { faseNota: merge(omit(fn, de), { [a]: texto }) });
+  }
   const ff = objOr(j.fasesFechas);
   if (de in ff) {
     const x = ff[de], y = ff[a];
@@ -62,7 +66,8 @@ async function ajustarMetodo(ctx: Ctx, accion: string, de: string, a: string | n
     const otras = [...arr((cfg.metodo as Obj).fasesProp), ...arr((cfg.metodo as Obj).fasesPrj)].map(x => String(x)).filter(f => f !== de);
     if (otras.some(f => f.toLowerCase() === a!.toLowerCase())) err('ya existe una fase con ese nombre', 'fase');
   }
-  const destino = (f: string | null, h: any) => (accion !== 'restablecer' ? (f === de ? merge(h, { fase: a! }) : h) : (f && !BASE.includes(f) ? merge(h, { fase: 'Ejecución' }) : h));
+  const dePropuesta = new Set(arr((cfg.metodo as Obj).fasesProp).map(x => String(x)));
+  const destino = (f: string | null, h: any) => (accion !== 'restablecer' ? (f === de ? merge(h, { fase: a! }) : h) : (f && !BASE.includes(f) ? merge(h, { fase: dePropuesta.has(f) ? 'Evaluación' : 'Ejecución' }) : h));
   if (isArr(m.tipos)) m.tipos = m.tipos.map((t: any) => (isObj(t) && isArr(t.hitos)
     ? merge(t, { hitos: t.hitos.map((h: any) => destino(T(h, 'fase'), h)) }) : t));
   if (isObj(m.faseDesc)) {
