@@ -11,6 +11,8 @@ import { guardarIniciativa } from './iniciativa.js';
 import { cierreAutomatico, guardarHito, guardarSubfase } from './hitos.js';
 import { guardarRiesgo } from './gestion.js';
 import { hitoRepetido, riesgoRepetido } from '../domain/identidad.js';
+import { conflicto } from '../domain/concurrencia.js';
+import { createHash } from 'node:crypto';
 
 const FICHA = ['titulo', 'desc', 'bc', 'sponsor', 'lider', 'negocio', 'categoria', 'resumen', 'logros', 'proximos', 'issue', 'riesgoTxt', 'avance', 'presupuesto', 'gastado', 'beneficio', 'inicioPlan', 'finPlan', 'finEst', 'rag', 'prioridad', 'moneda'];
 const HITO = ['nombre', 'fase', 'resp', 'fecha', 'cat', 'desc', 'subfase', 'completado'];
@@ -37,12 +39,21 @@ function leerArchivo(a: any): Obj {
   return err('el archivo no es un JSON válido');
 }
 
-export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simular: boolean): Promise<Obj> {
+/** Versión de lo que la vista previa comparó: la ficha y sus hitos y riesgos tal como están guardados */
+async function huella(ctx: Ctx, id: string): Promise<string> {
+  const filas = [(await ctx.ini(id))?.datos ?? ''];
+  for (const l of ['APIH_Hitos', 'APIH_Riesgos']) filas.push(...(await ctx.uow.rowsDe1(l, id)).map(r => r.datos).sort());
+  return createHash('md5').update(filas.join('\n')).digest('hex');
+}
+
+export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simular: boolean, version?: any): Promise<Obj> {
   const ir = await ctx.puedeIni(id), i = jd(ir)!;
   if (await ctx.soloLectura()) deny('tu rol no permite editar este proyecto');
   const o = leerArchivo(archivo);
   if (T(o, 'formato') !== 'apih-proyecto-archivo') err('no es un archivo apih-proyecto-archivo');
   if (T(o, 'proyecto_id') !== id) err(`el archivo es de ${T(o, 'proyecto_id')}, no de ${id}`);
+  const actual = await huella(ctx, id);
+  if (!simular && typeof version === 'string' && version !== actual) conflicto('el proyecto');   // cambió después de la vista previa: se revisa de nuevo
   const esProp = ir.lista === 'APIH_Propuestas', fs = await ctx.fases(esProp), hoy = await ctx.hoy();
   const omitidos: string[] = [], notas: string[] = [], pasos: Paso[] = [];
   let cerrar = false;
@@ -196,11 +207,11 @@ export async function importarProyecto(ctx: Ctx, id: string, archivo: any, simul
   }
   // con todas las filas aplicadas (hitos y riesgos), la misma regla de cierre del formulario
   if (cerrar && (await cierreAutomatico(ctx, id))) cambios.push('Estado: En curso → Finalizado (cierre automático)');
-  if (simular) { ctx.uow.rollback(inicio); return { vistaPrevia: true, bloqueo: null, cambios, omitidos: [...omitidos, ...errores], ok, errores: [] }; }
+  if (simular) { ctx.uow.rollback(inicio); return { vistaPrevia: true, bloqueo: null, cambios, omitidos: [...omitidos, ...errores], ok, errores: [], version: actual }; }
   if (ok > 0) await bitacora(ctx, id, 'Cambio', `Completado con archivo: ${ok} cambio(s) aplicados${errores.length + omitidos.length ? `, ${errores.length + omitidos.length} omitidos` : ''}`);
   return { vistaPrevia: false, bloqueo: null, cambios, omitidos, ok, errores };
 }
 
 export const archivo = {
-  apih_importar_proyecto: cmdEscritura(async (ctx, a) => importarProyecto(ctx, a.p_ini, a.p_archivo, bool(a.p_simular))),
+  apih_importar_proyecto: cmdEscritura(async (ctx, a) => importarProyecto(ctx, a.p_ini, a.p_archivo, bool(a.p_simular), a.p_version)),
 };

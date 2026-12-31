@@ -346,7 +346,7 @@ export class ApiService {
     for (const [nombre, val] of Object.entries(v || {})) {
       const sig = JSON.stringify(val); if ((this._cfgUsig || {})[nombre] === sig) continue;
       const key = this._cfgUKey(nombre); if (key !== mio && !esAdminReal()) continue;   // la preferencia de otra persona solo la escribe el admin
-      await this._guardarAjuste(key, { n: nombre, v: val }); (this._cfgUsig = this._cfgUsig || {})[nombre] = sig;
+      await this._guardarAjuste(key, { n: nombre, v: val }, ver); (this._cfgUsig = this._cfgUsig || {})[nombre] = sig;
     }
   }
 }

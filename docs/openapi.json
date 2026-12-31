@@ -4191,6 +4191,13 @@
                     ],
                     "maxLength": 5,
                     "pattern": "^(true|false|t|f)$"
+                  },
+                  "p_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 40
                   }
                 }
               }
