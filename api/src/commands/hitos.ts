@@ -145,7 +145,8 @@ export async function guardarSubfase(ctx: Ctx, pIni: string, pId: string | null,
   ini_ = ini_ ?? w!.ini; fin_ = fin_ ?? w!.fin;
   if (fin_! < ini_!) err('el fin de la subfase no puede ser anterior a su inicio', 'fin');
   if (ini_! < w!.ini || fin_! > w!.fin) err(`la subfase debe quedar dentro de ${fase} (${fmtFecha(w!.ini)} → ${fmtFecha(w!.fin)})`, 'inicio');
-  if (subs.some(e => T(e, 'id') !== pId && T(e, 'fase') === fase && norm(T(e, 'nombre')) === norm(nom))) err(`ya existe una subfase «${nom}» en ${fase}`, 'nombre');
+  const cambiaIdentidad = !ex || T(ex, 'fase') !== fase || norm(T(ex, 'nombre')) !== norm(nom);   // datos ya repetidos siguen siendo editables
+  if (cambiaIdentidad && subs.some(e => T(e, 'id') !== pId && T(e, 'fase') === fase && norm(T(e, 'nombre')) === norm(nom))) err(`ya existe una subfase «${nom}» en ${fase}`, 'nombre');
   const sf: Obj = { nombre: nom, fase, inicio: ini_, fin: fin_, resp };
   if (de !== '') sf.desc = de;
   let sid: string;

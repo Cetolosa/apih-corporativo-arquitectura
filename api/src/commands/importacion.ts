@@ -10,6 +10,7 @@ import { guardarIniciativa } from './iniciativa.js';
 import { guardarHito, catsHito, cierreAutomatico } from './hitos.js';
 import { guardarRiesgo } from './gestion.js';
 import { claveHito, hitoRepetido, riesgoRepetido } from '../domain/identidad.js';
+import { estadosSinCompuerta, pideMotivo, pideRevision } from '../domain/estados.js';
 
 const sinPrefijo = (e: any): string => String(e?.detalle ?? e?.message ?? e).replace(/^APIH:\s*/, '');
 
@@ -88,12 +89,41 @@ const impNum = (v: any, lo: number, hi: number): number | undefined => {
 };
 const impFec = (v: any): string | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && fechaValida(v) && v >= '1900-01-01' && v <= '2100-12-31' ? v : undefined);
 /* lo que la depuración descarta se informa: el archivo no pierde datos en silencio (lo que no cabe, exigirTextos) */
-const TEXTOS = ['titulo', 'desc', 'logros', 'proximos', 'bc', 'resumen', 'issue', 'riesgoTxt'];
-const OTROS = ['lider', 'sponsor', 'negocio', 'proveedor', 'area', 'categoria', 'prioridad', 'moneda', 'rag', 'fase', 'avance', 'presupuesto', 'gastado', 'beneficio', 'inicioPlan', 'finPlan', 'finEst', 'creada', 'faseDesde', 'inicioReal', 'finReal'];
+const TEXTOS = ['titulo', 'desc', 'logros', 'proximos', 'bc', 'resumen', 'issue', 'riesgoTxt', 'problema', 'objetivos', 'resultadoNota', 'motivoAlta'];
+const OTROS = ['lider', 'sponsor', 'negocio', 'proveedor', 'area', 'categoria', 'prioridad', 'moneda', 'rag', 'fase', 'avance', 'presupuesto', 'gastado', 'beneficio', 'inicioPlan', 'finPlan', 'finEst', 'creada', 'faseDesde', 'inicioReal', 'finReal', 'clasif', 'gasto', 'contrato', 'usuarios', 'solicitante', 'ahorroReal', 'tipoIni', 'score'];
+const OPCIONES: Record<string, string[]> = { clasif: ['Táctico', 'Estratégico'], gasto: ['OPEX', 'CAPEX'], contrato: ['Sin contrato', 'Con contrato', 'En negociación'] };
+/* lo que cada fila admite: cualquier otro dato del archivo se informa, nunca se descarta en silencio */
+const ADMITE = {
+  ini: [...TEXTOS, ...OTROS, 'deps', 'tags', 'tipo', 'estado', 'estadoMotivo', 'estadoRev', 'hitos', 'riesgos', 'subfases', 'faseNota'],
+  hito: ['nombre', 'fase', 'fecha', 'dias', 'completado', 'fechaReal', 'resp', 'cat', 'desc', 'subfase', 'peso'],
+  riesgo: ['desc', 'cat', 'dueno', 'mit', 'estado', 'prob', 'imp', 'fIdent', 'fRev'],
+  subfase: ['id', 'nombre', 'fase', 'inicio', 'fin', 'resp', 'desc'],
+};
+const noAdmitidos = (rot: string, o: Obj, clase: keyof typeof ADMITE): string[] =>
+  Object.keys(o).filter(k => !k.startsWith('_') && !ADMITE[clase].includes(k) && trae(o[k])).map(k => `${rot}: «${k}» no se importa (no se admite por esta vía)`);
+const impOpc = (k: string, v: any): string | undefined => (OPCIONES[k].includes(impEnm(v) ?? '') ? impEnm(v) : undefined);
+const impScore = (v: any): Obj | undefined => {
+  if (!isObj(v)) return undefined;
+  const o = def(Object.fromEntries(['estrategia', 'valor', 'esfuerzo', 'riesgo'].map(k => [k, impNum((v as Obj)[k], 1, 5)])));
+  return Object.keys(o).length === Object.keys(v).length && Object.keys(o).length ? o : undefined;
+};
+/** El estado del archivo se respeta o la iniciativa no entra: entrar como activa una pausada o cerrada alteraría las cifras */
+function estadoImportado(x: Obj, esProp: boolean): Obj {
+  const e = String(x.estado ?? '').trim(), inicial = esProp ? 'Vigente' : 'En curso';
+  if (e === '' || e === inicial) return {};
+  if (!estadosSinCompuerta(esProp).includes(e)) err(`el estado «${e.slice(0, 40)}» no se puede fijar al importar: quita «estado» y cámbialo en la app, que valida sus condiciones`);
+  const motivo = String(x.estadoMotivo ?? '').trim(), rev = impFec(x.estadoRev);
+  if (pideMotivo(e) && motivo === '') err(`el estado «${e}» necesita «estadoMotivo»: agrégalo y vuelve a importar`);
+  if (pideRevision(e) && !rev) err(`el estado «${e}» necesita «estadoRev» (fecha de revisión AAAA-MM-DD): agrégala y vuelve a importar`);
+  return def({ estado: e, estadoMotivo: motivo || undefined, estadoRev: pideRevision(e) ? rev : undefined });
+}
 const trae = (v: any) => v !== undefined && v !== null && v !== '';
 const noValido = (k: string) => `«${k}» con un valor no válido (se ignora)`;
 const depurado = (tit: string, x: Obj, san: Obj): string[] => [
   ...[...TEXTOS, ...OTROS].filter(k => trae(x[k]) && san[k] === undefined).map(k => `${tit}: ${noValido(k)}`),
+  ...(trae(x.tipo) && !['Proyecto', 'Propuesta'].includes(x.tipo) ? [`${tit}: ${noValido('tipo')}`] : []),
+  ...['estadoMotivo', 'estadoRev'].filter(k => trae(x[k]) && san[k] === undefined).map(k => `${tit}: «${k}» no se importa (el estado de la iniciativa no lo usa o no es válido)`),
+  ...noAdmitidos(tit, x, 'ini'),
   ...['deps', 'tags'].filter(k => trae(x[k])).flatMap(k => !isArr(x[k]) ? [`${tit}: ${noValido(k)}`] : x[k].length > (san[k]?.length ?? 0) ? [`${tit}: «${k}» trae elementos no válidos (se ignoran)`] : []),
 ];
 /** campos de una fila (hito, subfase, riesgo) que no superan la depuración: se informan uno a uno */
@@ -106,7 +136,7 @@ const def = <T extends Obj>(o: T): Obj => Object.fromEntries(Object.entries(o).f
 function exigirTextos(x: Obj): void {
   const cabe = (v: any, mx: number, que: string) => { const n = typeof v === 'string' ? [...v.trim()].length : 0; if (n > mx) err(`${que} tiene ${n} caracteres y admite ${mx}: acórtalo y vuelve a importar`); };
   cabe(x.titulo, 200, 'el título');
-  for (const k of ['desc', 'logros', 'proximos', 'bc', 'resumen', 'issue', 'riesgoTxt']) cabe(x[k], 500, `«${k}»`);
+  for (const k of [...TEXTOS.slice(1), 'estadoMotivo']) cabe(x[k], 500, `«${k}»`);
   for (const t of arr(x.tags)) cabe(t, 40, 'una etiqueta');
   for (const v of Object.values(objOr(x.faseNota))) cabe(v, 500, 'una nota de fase');
   for (const h of arr(x.hitos)) if (isObj(h)) { cabe(h.nombre, 200, 'el nombre de un hito'); cabe(h.desc, 500, 'la descripción de un hito'); }
@@ -122,6 +152,7 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
   if (!isArr(items) || items.length === 0) err('el archivo no trae iniciativas');
   const hoy = await ctx.hoy();
   const cats = await catsHito(ctx);
+  const met = (await ctx.cfg()).metodo, tipos = arr(isObj(met) ? met.tipos : null).map(t => T(t, 'nombre'));
   const fall = [...(await ctx.fases(false)), ...(await ctx.fases(true))];
   const creadas: Obj[] = [], omitidas: string[] = []; let avisos: string[] = []; let nh = 0, nr = 0, ns = 0, nini = 0;
   const inicio = ctx.uow.mark();
@@ -136,6 +167,10 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
         const fs = await ctx.fases(pr);
         exigirTextos(x);
         const san = def({
+          problema: impTxt(x.problema, 500), objetivos: impTxt(x.objetivos, 500), resultadoNota: impTxt(x.resultadoNota, 500), motivoAlta: impTxt(x.motivoAlta, 500),
+          clasif: impOpc('clasif', x.clasif), gasto: impOpc('gasto', x.gasto), contrato: impOpc('contrato', x.contrato), usuarios: impEnm(x.usuarios), solicitante: impEnm(x.solicitante),
+          ahorroReal: impNum(x.ahorroReal, 0, 1e12), tipoIni: tipos.includes(impEnm(x.tipoIni) ?? '') ? impEnm(x.tipoIni) : undefined, score: impScore(x.score),
+          ...estadoImportado(x, pr),
           titulo: impTxt(x.titulo, 200), desc: impTxt(x.desc, 500), logros: impTxt(x.logros, 500), proximos: impTxt(x.proximos, 500), bc: impTxt(x.bc, 500), resumen: impTxt(x.resumen, 500), issue: impTxt(x.issue, 500), riesgoTxt: impTxt(x.riesgoTxt, 500),
           lider: impEnm(x.lider), sponsor: impEnm(x.sponsor), negocio: impEnm(x.negocio), proveedor: impEnm(x.proveedor), area: impEnm(x.area), categoria: impEnm(x.categoria), prioridad: impEnm(x.prioridad), moneda: impEnm(x.moneda), rag: impEnm(x.rag),
           fase: fs.includes(T(x, 'fase') ?? '\u0000') ? x.fase : undefined,
@@ -179,7 +214,10 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
             const base = typeof n.inicioPlan === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.inicioPlan) ? n.inicioPlan : hoy;
             const hf = impFec(h.fecha) ?? add(base, Math.round(impNum(h.dias, -3650, 3650) ?? 0));
             const ok = T(h, 'completado') === 'true';
-            avisos.push(...descartes(`${tt0}: hito «${nom}»`, h, { resp: impEnm, dias: v => impNum(v, -3650, 3650), fechaReal: impFec }));
+            avisos.push(...noAdmitidos(`${tt0}: hito «${nom}»`, h, 'hito'));
+            if (trae(h.completado) && !['true', 'false'].includes(T(h, 'completado') ?? '')) avisos.push(`${tt0}: hito «${nom}»: ${noValido('completado')}`);
+            if (!ok && impFec(h.fechaReal)) avisos.push(`${tt0}: hito «${nom}»: «fechaReal» no se importa (el hito no está completado)`);
+            avisos.push(...descartes(`${tt0}: hito «${nom}»`, h, { resp: impEnm, dias: v => impNum(v, -3650, 3650), fechaReal: impFec, peso: v => impNum(v, 0, 100) }));
             const hid = await siguiente(ctx, 'HIT', 'APIH_Hitos');
             let hq: Obj = def({
               id: hid, ini: nid, nombre: nom, fase: faseH, fecha: hf, completado: ok,
@@ -187,6 +225,7 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
               resp: impEnm(h.resp) || (T(n, 'lider') ?? '') || '',
               cat: cats.includes(impEnm(h.cat) ?? '') ? impEnm(h.cat) : undefined,
               desc: (T(h, 'desc') ?? '').trim() !== '' ? impTxt(h.desc, 500) : undefined,
+              peso: impNum(h.peso, 0, 100),
             });
             hq.completado = ok;
             if (!ok) hq = merge(hq, { fechaReal: null });
@@ -216,6 +255,7 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
             if (faseSf === null || !fs.includes(faseSf)) { avisos.push(`${tit}: Subfase «${m}»: fase inválida para ${pr ? 'propuesta' : 'proyecto'}`); continue; }
             const w = v.find(e => T(e, 'fase') === faseSf);
             if (!w || T(w, 'ini') === null || T(w, 'fin') === null) { avisos.push(`${tit}: Subfase «${m}»: la fase ${faseSf} no tiene fechas`); continue; }
+            avisos.push(...noAdmitidos(`${tt0}: Subfase «${m}»`, s, 'subfase'));
             avisos.push(...descartes(`${tt0}: Subfase «${m}»`, s, { resp: impEnm, inicio: impFec, fin: impFec }));
             const iniSf = impFec(s.inicio) ?? T(w, 'ini')!, finSf = impFec(s.fin) ?? T(w, 'fin')!;
             if (finSf < iniSf) { avisos.push(`${tit}: Subfase «${m}»: fechas inválidas`); continue; }
@@ -257,6 +297,7 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
               if (abiertos.has(norm(r.desc))) { avisos.push(`${tt0}: riesgo «${r.desc.trim().slice(0, 60)}» repetido (se omite)`); continue; }
               abiertos.add(norm(r.desc));
             }
+            avisos.push(...noAdmitidos(`${tt0}: riesgo «${r.desc.trim().slice(0, 60)}»`, r, 'riesgo'));
             avisos.push(...descartes(`${tt0}: riesgo «${r.desc.trim().slice(0, 60)}»`, r, { cat: impEnm, dueno: impEnm, estado: impEnm, prob: v => impNum(v, 1, 5), imp: v => impNum(v, 1, 5), fIdent: impFec, fRev: impFec }));
             const rq = def({ desc: impTxt(r.desc, 500), cat: impEnm(r.cat), dueno: impEnm(r.dueno), mit: impTxt(r.mit, 500), estado: impEnm(r.estado), prob: impNum(r.prob, 1, 5), imp: impNum(r.imp, 1, 5), fIdent: impFec(r.fIdent), fRev: impFec(r.fRev) });
             const hid = await siguiente(ctx, 'RSK', 'APIH_Riesgos');
