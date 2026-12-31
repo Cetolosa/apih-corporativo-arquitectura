@@ -1,4 +1,5 @@
 /* Ciclo de vida de una iniciativa: compuertas, aprobación de propuestas, cambio de fase/estado, reapertura, línea base, notas de fase. */
+import { monedaDe } from '../domain/finanzas.js';
 import { T, has, isArr, isObj, jeq, merge, omit, arr, objOr, rnd, err, deny, noExiste, num, vacio, type Obj, ApihError } from '../lib/j.js';
 import { ISO, add, dia, fechaValida, fmtFecha, horaChile, iso } from '../lib/fecha.js';
 import { Ctx, jd, objOf } from '../domain/ctx.js';
@@ -302,7 +303,7 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
         if (i.base === undefined || i.base === null) {
           if ((T(i, 'inicioPlan') ?? '') !== '' && (T(i, 'finPlan') ?? '') !== '') {
             const hs = (await hitosDe(ctx, id)).map(x => ({ id: T(x, 'id'), nombre: T(x, 'nombre'), fecha: T(x, 'fecha') }));
-            i = merge(i, { base: { fecha: hoy, inicio: T(i, 'inicioPlan'), fin: T(i, 'finPlan'), pres: Number(T(i, 'presupuesto')) || 0, por: (per!.nombre ?? null) ?? per!.email, hitos: hs } });
+            i = merge(i, { base: { fecha: hoy, inicio: T(i, 'inicioPlan'), fin: T(i, 'finPlan'), pres: Number(T(i, 'presupuesto')) || 0, moneda: monedaDe(i), por: (per!.nombre ?? null) ?? per!.email, hitos: hs } });
             await bitacora(ctx, id, 'Cambio', `Línea base congelada · fin ${T(i, 'finPlan')} · ${hs.length} hitos`);
           }
         }
@@ -392,7 +393,7 @@ export async function congelarBase(ctx: Ctx, id: string, rebase: boolean): Promi
   if (vacio(j, 'inicioPlan') || vacio(j, 'finPlan')) err('define inicio y fin plan primero');
   if (isObj(j.base) && !rebase) err('el proyecto ya tiene línea base');
   const hs = (await hitosDe(ctx, id)).sort((a, b) => ((T(a, 'fecha') ?? '') < (T(b, 'fecha') ?? '') ? -1 : (T(a, 'fecha') ?? '') > (T(b, 'fecha') ?? '') ? 1 : (T(a, 'id') ?? '') < (T(b, 'id') ?? '') ? -1 : 1)).map(h => ({ id: T(h, 'id'), nombre: T(h, 'nombre'), fecha: T(h, 'fecha') }));
-  const b = { fecha: hoy, inicio: j.inicioPlan ?? null, fin: j.finPlan ?? null, pres: num(j, 'presupuesto'), por: per!.nombre ? per!.nombre : per!.email, hitos: hs };
+  const b = { fecha: hoy, inicio: j.inicioPlan ?? null, fin: j.finPlan ?? null, pres: num(j, 'presupuesto'), moneda: monedaDe(j), por: per!.nombre ? per!.nombre : per!.email, hitos: hs };
   if (isObj(j.base) && rebase) j = merge(j, { baseHist: [...arr(j.baseHist), j.base] });
   j = merge(j, { base: b });
   await conInterno(ctx, () => escribirFila(ctx, 'APIH_Proyectos', id, 'p1.' + JSON.stringify(j)));

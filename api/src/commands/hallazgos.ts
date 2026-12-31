@@ -1,4 +1,5 @@
 /* apih_hallazgos y apih_hf: reglas PMO, de riesgos y de roadmap sobre el portafolio visible para quien llama. */
+import { monedaDe } from '../domain/finanzas.js';
 import { T, arr, num, rnd, isArr, isObj, vacio, type Obj } from '../lib/j.js';
 import { dia, fd, fechaDe, pct } from '../lib/fecha.js';
 import { CFG_DEF, Ctx } from '../domain/ctx.js';
@@ -167,7 +168,7 @@ export async function hallazgos(ctx: Ctx, c: Obj): Promise<Obj> {
   // valor ganado contra la línea base
   for (const k of ids) {
     const j = M[k], b = j.base, ci = c.ini?.[k];
-    if (j._prop || !ci || !isObj(b) || !(num(b, 'pres') > 0) || vacio(b, 'inicio') || vacio(b, 'fin')) continue;
+    if (j._prop || !ci || !isObj(b) || !(num(b, 'pres') > 0) || (T(b, 'moneda') ?? monedaDe(j)) !== monedaDe(j) || vacio(b, 'inicio') || vacio(b, 'fin')) continue;
     const bi = fechaDe(b, 'inicio'), bf = fechaDe(b, 'fin');
     const pv = bi !== null && bf !== null ? num(b, 'pres') * Math.max(0, Math.min(1, (dia(hoy) - dia(bi)) / Math.max(1, dia(bf) - dia(bi)))) : null;
     const ev = num(b, 'pres') * Number(ci.avance ?? 0) / 100, ac = num(j, 'gastado');

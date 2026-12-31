@@ -116,15 +116,15 @@ const fmtMs = n => fmtN(n) + ' MM';
 export const MONEDAS = { CLP: { u: 'MM CLP', big: 'MM', n: 'CLP · millones' }, USD: { u: 'K USD', big: 'K USD', n: 'USD · miles' }, UF: { u: 'UF', big: 'UF', n: 'UF · unidades' } };
 export const monOf = i => (i && MONEDAS[i.moneda]) ? i.moneda : 'CLP';
 export const fmtMon = (n, m) => fmtN(n) + ' ' + MONEDAS[m || 'CLP'].u;
-export const sumM = (L, f) => { const o = {}; L.forEach(i => { const v = +f(i) || 0; if (!v) return; const m = monOf(i); o[m] = (o[m] || 0) + v; }); return o; };
 export const monKeys = o => ['CLP', 'USD', 'UF'].filter(k => o && o[k]);
 export const monMain = o => monKeys(o)[0] || 'CLP';
 export const fmtTot = (o, sep) => monKeys(o).map(k => fmtMon(o[k], k)).join(sep || ' · ') || fmtMon(0, 'CLP');
-/* ROI = (beneficio − costo) / costo; solo si ambos están en una única moneda comparable; si no, «—» */
-export const roiTxt = (b, p) => { const kp = Object.keys(p || {}), kb = Object.keys(b || {}); if (!kp.length || kp.length > 1 || kb.length > 1 || (kb.length && kb[0] !== kp[0]) || !p[kp[0]]) return '—'; const v = ((b[kp[0]] || 0) - p[kp[0]]) / p[kp[0]] * 100; return isFinite(v) ? Math.round(v) + '%' : '—'; };   // V-19: nunca NaN
+/* Indicadores financieros: los calcula el SERVIDOR (por moneda); aquí solo se escriben. Sin dato = «no disponible», nunca 0 %. */
+export const indTxt = (fin, k, montos) => { const ms = ['CLP', 'USD', 'UF'].filter(m => fin && fin[m] && fin[m][k] != null); if (!ms.length) return 'no disponible';
+  const varias = new Set([...Object.keys(fin), ...Object.keys(montos || {})]).size > 1; return ms.map(m => (varias ? MONEDAS[m].u + ' ' : '') + Math.round(fin[m][k]) + '%').join(' · '); };
+export const pctTxt = v => (v == null ? 'no disponible' : Math.round(v) + '%');
 export const fmtBig = o => { const m = monMain(o); return fmtN((o && o[m]) || 0) + ' ' + MONEDAS[m].big; };
 export const restTxt = o => monKeys(o).length > 1 ? '+ ' + monKeys(o).slice(1).map(k => fmtMon(o[k], k)).join(' + ') + ' · ' : '';
-export const pctMon = (g, p) => { const m = monMain(p); return p && p[m] ? Math.round(((g && g[m]) || 0) / p[m] * 100) : 0; };
 export const pct = n => Math.round(n || 0) + '%';
 const initials = n => (n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
 const COLORS = ['#2a78d6', '#6250d6', '#0f7b8a', '#8a5cc2', '#4a6fa5', '#7a4f9a', '#2b8a9e', '#5a6b7d'];
@@ -371,6 +371,7 @@ export const desv = i => { const c = _ci(i); return c ? c.desv : 0; };
 export const atrasado = i => { const c = _ci(i); return !!(c && c.atrasado); };
 export const esperado = i => { const c = _ci(i); return c ? c.esperado : 0; };
 export const roi = i => { const c = _ci(i); return c ? c.roi : null; };
+export const ejecucion = i => { const c = _ci(i); return c && c.ejec != null ? Math.round(c.ejec) : null; };
 export const expo = r => { const c = r && CALC.riesgos[r.id]; return c ? c.expo : 0; };
 export const nivelRiesgo = r => { const c = r && CALC.riesgos[r.id]; return c ? c.nivel : NIVEL_NEUTRO; };
 export const riesgoAbierto = r => r.estado !== 'Cerrado';
@@ -389,13 +390,9 @@ export const ventanasSrv = i => { const c = _ci(i); return c && Array.isArray(c.
 export const tonoOnTrack = pct => (CALC.resumen.tonos || []).find(t => pct >= t.desde) || { nivel: 'bad', txt: '' };
 export function kpis() {
   const L = scope(), live = L.filter(isLive), act = L.filter(isActive), P = scopeP(), pl = P.filter(isLive);
-  const M = { pres: sumM(L.filter(i => i.estado !== 'Cancelado'), i => i.presupuesto), gas: sumM(L.filter(i => i.estado !== 'Cancelado'), i => i.gastado), presPipe: sumM(pl, i => i.presupuesto), valorPipe: sumM(pl, i => i.beneficio), beneficio: sumM(live, i => i.beneficio) };
-  const pres = M.pres.CLP || 0, gas = M.gas.CLP || 0;   // escalares = solo CLP (no se mezclan monedas)
   const ontrack = act.filter(i => (CALC.resumen.ontrack || {})[i.id]).length;   /* «on track» lo define el servidor */
   return {
-    total: L.length, activos: act.length, atrasados: live.filter(atrasado).length, riesgosCrit: riesgosCriticos().length, pres, gas, M,
-    presPipe: M.presPipe.CLP || 0, valorPipe: M.valorPipe.CLP || 0,
-    beneficio: M.beneficio.CLP || 0, ontrack, ontrackPct: act.length ? ontrack / act.length * 100 : 0, live: live.length,
+    total: L.length, activos: act.length, atrasados: live.filter(atrasado).length, riesgosCrit: riesgosCriticos().length, ontrack, ontrackPct: act.length ? ontrack / act.length * 100 : 0, live: live.length,
     pipe: pl.length, propAprob: pl.filter(i => i.fase === 'Aprobación' && i.estado === 'Vigente').length, propEspera: pl.filter(i => i.estado === 'En espera').length,
     cerradas: L.filter(i => i.estado === 'Finalizado').length
   };

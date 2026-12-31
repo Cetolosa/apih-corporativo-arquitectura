@@ -1,5 +1,5 @@
 import { ENLACES } from './00-registro.js';
-import { DECS, St, _nrm, by, byId, esProp, esSB, expo, fmtD, fmtMon, hitosDe, hoy, isLive, miUsuario, monOf, riesgoAbierto, riesgosDe, toISO } from './01-nucleo.js';
+import { DECS, St, _nrm, by, byId, esProp, esSB, expo, fmtD, fmtMon, hitosDe, hoy, isLive, miUsuario, monOf, riesgoAbierto, riesgosDe, toISO, ejecucion } from './01-nucleo.js';
 import { avFase } from './03-interfaz.js';
 import { PRES_MIO } from './07-gobierno.js';
 import { execSummary } from './07b-gobierno-analisis-capacidad.js';
@@ -103,7 +103,7 @@ function calcularAvanceEsperado_(fechaInicioRaw, fechaFinRaw, hoy) {
       id: i.id, nombre: i.titulo, categoria: i.categoria, area: areaDe(i), avance: i.avance, salud_rag: ragO(i.rag), prioridad: i.prioridad, estado: estadoPrj(i),
       resumen_ejecutivo: (0, ENLACES.incT)(i, 'resumen') ? lineas(i.resumen) : '', proposito: i.desc || '', responsable: i.lider || '', responsable_negocio: i.negocio || '',
       fecha_inicio: i.inicioPlan || null, fecha_fin_estimada: i.finEst || i.finPlan || null,
-      presupuesto_asignado: MMi(i, i.presupuesto), presupuesto_gastado: MMi(i, i.gastado), moneda: monOf(i),
+      presupuesto_asignado: MMi(i, i.presupuesto), presupuesto_gastado: MMi(i, i.gastado), ejecucion: ejecucion(i), moneda: monOf(i),
       logros_ciclo: (0, ENLACES.incT)(i, 'logros') ? lineas(i.logros) : '', proximos_pasos: (0, ENLACES.incT)(i, 'proximos') ? lineas(i.proximos) : '',
       issue: (0, ENLACES.incT)(i, 'issue') ? lineas(i.issue) : '', riesgo: i.riesgoTxt || (top ? top.desc : ''),
       proximo_hito: hs[0] ? hs[0].nombre : '', proximo_hito_fecha: hs[0] ? hs[0].fecha : null,
@@ -123,10 +123,9 @@ function calcularAvanceEsperado_(fechaInicioRaw, fechaFinRaw, hoy) {
   }
   /* Clasificación (acción / impacto / esfuerzo) que el original obtenía del análisis trimestral: aquí sale del Reglas PMO y de la ficha */
   function clasif(list) {
-    const ter = (arr, v) => { const s = arr.slice().sort((a, b) => a - b); return v >= s[Math.floor(s.length * 2 / 3)] ? 'Alto' : v >= s[Math.floor(s.length / 3)] ? 'Medio' : 'Bajo'; };
-    const ben = list.map(i => i.beneficio || 0), rest = list.map(i => Math.max(0, (i.presupuesto || 0) - (i.gastado || 0)));
+    const fz = (0, ENLACES.finanzas)(list.map(i => i.id)).d, ter = (i, k) => ((fz && fz.items && fz.items[i.id]) || {})[k] || 'Medio';   // terciles dentro de cada moneda: servidor
     const out = {};
-    list.forEach(i => { const a = i.rec && i.rec.accion; out[i.id] = { accion: a === 'Pausar' || a === 'Cancelar' ? 'Esperar' : (a || 'Mantener'), impacto: i.score ? (i.score.valor >= 4 ? 'Alto' : i.score.valor >= 3 ? 'Medio' : 'Bajo') : ter(ben, i.beneficio || 0), esfuerzo: i.score ? (i.score.esfuerzo >= 4 ? 'Alto' : i.score.esfuerzo >= 3 ? 'Medio' : 'Bajo') : ter(rest, Math.max(0, (i.presupuesto || 0) - (i.gastado || 0))) }; });
+    list.forEach(i => { const a = i.rec && i.rec.accion; out[i.id] = { accion: a === 'Pausar' || a === 'Cancelar' ? 'Esperar' : (a || 'Mantener'), impacto: i.score ? (i.score.valor >= 4 ? 'Alto' : i.score.valor >= 3 ? 'Medio' : 'Bajo') : ter(i, 'impacto'), esfuerzo: i.score ? (i.score.esfuerzo >= 4 ? 'Alto' : i.score.esfuerzo >= 3 ? 'Medio' : 'Bajo') : ter(i, 'esfuerzo') }; });
     return out;
   }
 

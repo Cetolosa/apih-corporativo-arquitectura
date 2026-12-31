@@ -1,6 +1,6 @@
 /* 07b-gobierno-analisis-capacidad — continuación de 07-gobierno.js (se partió por tamaño; sin cambios de comportamiento). */
 import { ENLACES } from './00-registro.js';
-import { CALC, APIH_CONFIG, PERM, DECS, FASES_ACT, FL, HITOS, MESES, RAG_C, St, _PP, _nrm, avatar, by, byId, critScore, desv, diffD, esAdmin, esAdminReal, esProp, esc, expo, fmtD, fmtMon, fmtN, fmtTot, hoy, icon, inArea, isLive, kpis, miUsuario, monOf, nameOf, pD, pct, pctMon, nombresSinListas, personProjects, ppInval, ragSugerido, respSel, riesgosCriticos, save, scope, scopeP, uniq, tonoOnTrack } from './01-nucleo.js';
+import { CALC, APIH_CONFIG, PERM, DECS, FASES_ACT, FL, HITOS, MESES, RAG_C, St, _PP, _nrm, avatar, by, byId, critScore, desv, diffD, esAdmin, esAdminReal, esProp, esc, expo, fmtD, fmtMon, fmtN, fmtTot, hoy, icon, inArea, isLive, kpis, miUsuario, monOf, nameOf, pD, pct, nombresSinListas, personProjects, ppInval, ragSugerido, respSel, riesgosCriticos, save, scope, scopeP, uniq, tonoOnTrack, indTxt } from './01-nucleo.js';
 import { DataService } from './02-datos.js';
 import { Acts, Chg, F, Modal, UI, Views, btn, copyText, download, empty, go, kv, openForm, pageHead, refresh, render, selOpts, selectEntity, spark, toCSV, toast } from './03-interfaz.js';
 import { decForm, hitoForm, riskForm, toggleHito } from './03b-interfaz-excel-formularios.js';
@@ -109,10 +109,10 @@ function controlHTML(i) {
   if (esProp(i)) return '';
   const b = i.base, e = evm(i), ix = v => v == null ? '—' : `<span style="color:${v >= .95 ? 'var(--grn,#107C10)' : v >= .85 ? '#CA5010' : 'var(--red)'};font-weight:700">${v.toFixed(2)}</span>`;
   let h = '';
-  if (b) h += kv('Línea base', `${fmtD(b.fecha)} · fin ${fmtD(b.fin)} · ${fmtN(b.pres)}`) + (e ? kv('Desv. vs base', `<span style="color:${e.dfin > 0 ? 'var(--red)' : 'inherit'}">${e.dfin > 0 ? '+' : ''}${e.dfin} d</span>`) + kv('SPI · CPI', ix(e.spi) + ' · ' + ix(e.cpi)) : '') + kv('Hitos movidos', e ? `${e.movidos}${e.nuevos ? ' (+' + e.nuevos + ' nuevos)' : ''}` : '—');
+  if (b) h += kv('Línea base', `${fmtD(b.fecha)} · fin ${fmtD(b.fin)} · ${fmtMon(b.pres, b.moneda || monOf(i))}`) + (b.moneda && b.moneda !== monOf(i) ? kv('Valor ganado', 'no disponible: la línea base está en ' + b.moneda) : '') + (e ? kv('Desv. vs base', `<span style="color:${e.dfin > 0 ? 'var(--red)' : 'inherit'}">${e.dfin > 0 ? '+' : ''}${e.dfin} d</span>`) + kv('SPI · CPI', ix(e.spi) + ' · ' + ix(e.cpi)) : '') + kv('Hitos movidos', e ? `${e.movidos}${e.nuevos ? ' (+' + e.nuevos + ' nuevos)' : ''}` : '—');
   else if (isLive(i) && FASES_ACT.includes(i.fase)) h += kv('Línea base', '<span class="mut" title="La línea base fija las fechas plan para medir desvíos">sin congelar</span> ' + (puedeEditarIni(i) && i.inicioPlan && i.finPlan ? btn('Congelar', 'basego', { cls: 'sm', d: { id: i.id } }) : ''));
   if (b && esAdministra()) h += kv('', btn('Re-baselinear', 'baserebase', { cls: 'sm', d: { id: i.id } }));
-  const rl = i.beneficio > 0 ? Math.round((i.ahorroReal || 0) / i.beneficio * 100) : null;
+  const real = (CALC.ini[i.id] || {}).realPct, rl = real == null ? null : Math.round(real);
   h += kv('Beneficio esperado · real', `${fmtMon(i.beneficio || 0, monOf(i))} · ${fmtMon(i.ahorroReal || 0, monOf(i))}${rl != null ? ' (' + rl + '%)' : ''}`);
   return `<div class="pn-sec"><div class="kvs">${h}</div></div>`;
 }
@@ -163,7 +163,7 @@ const insightsFor = i => motorAlertas().filter(f => f.ini === i.id);
 /* ---------- Resumen ejecutivo automático ---------- */
 /* Resumen ejecutivo: los datos salen del navegador o del servidor (apih_pantalla_resumen); el texto se redacta aquí, igual en ambos casos */
 function datosResumen() {
-  const K = kpis(), L = scope(), live = L.filter(isLive), V = CALC.resumen.ventanas;   /* ventanas de días y tramos: del servidor */
+  const L = scope(), live = L.filter(isLive), V = CALC.resumen.ventanas, K = { ...kpis(), M: (0, ENLACES.montosDe)(L, scopeP().filter(isLive)) };   /* ventanas de días y tramos: del servidor */
   const crit = live.filter(i => FASES_ACT.includes(i.fase)).sort(by(i => -critScore(i))).slice(0, 4);
   const recent = HITOS().filter(h => h.completado && h.fechaReal && diffD(hoy(), h.fechaReal) <= V.hitosDias && byId(h.ini) && inArea(byId(h.ini)));
   const cerr = L.filter(i => i.estado === 'Finalizado' && i.finReal && diffD(hoy(), i.finReal) <= V.cierreDias);
@@ -184,7 +184,7 @@ function redactarResumen(D, tone) {
   S.push({ h: 'Logros recientes', p: [(cerr.n ? `Se completaron ${cerr.n} proyecto(s) en las últimas semanas: ${cerr.titulos.join(', ')}${cerr.n > cerr.titulos.length ? ` y ${cerr.n - cerr.titulos.length} más` : ''}. ` : '') + (D.hitos.n ? `Además se completaron ${D.hitos.n} hitos en los últimos 30 días${det ? ' (' + D.hitos.nombres.join('; ') + ')' : ''}.` : 'No se registran hitos completados en los últimos 30 días.')] });
   S.push({ h: 'Foco y alertas', p: D.foco.slice(0, det ? 4 : 3).map(i => `${i.titulo} (${i.rag}, ${pct(i.avance)})${i.desv ? `: desviación de ${i.desv} d respecto a la línea base` : ''}${i.why.length ? ' — ' + i.why.join(', ') : ''}.`) });
   S.push({ h: 'Riesgos', p: [K.riesgosCrit ? `Hay ${K.riesgosCrit} riesgo(s) crítico(s): ${rc.slice(0, det ? 4 : 2).map(r => `“${r.desc}” (${r.proyecto}, exposición ${r.expo})`).join('; ')}.` : 'No hay riesgos críticos abiertos.'] });
-  S.push({ h: 'Finanzas', p: [`Presupuesto en cartera ${fmtTot(M.pres)}, con ${fmtTot(M.gas)} consumidos (${pctMon(M.gas, M.pres)}%). Las propuestas en pipeline estiman ${fmtTot(M.presPipe)} adicionales y el beneficio esperado total asciende a ${fmtTot(M.beneficio)} (cifras de beneficio y presupuesto marcadas como estimadas deben validarse).`] });
+  S.push({ h: 'Finanzas', p: [`Presupuesto en cartera ${fmtTot(M.pres)}, con ${fmtTot(M.gas)} consumidos (ejecución: ${indTxt(M.fin, 'ejec', M.pres)}). Las propuestas en pipeline estiman ${fmtTot(M.presPipe)} adicionales y el beneficio esperado total asciende a ${fmtTot(M.beneficio)} (cifras de beneficio y presupuesto marcadas como estimadas deben validarse).`] });
   S.push({ h: 'Decisiones requeridas', p: pend.length ? pend.slice(0, det ? 6 : 4).map(d => `${d.tipo}: ${d.titulo}${d.limite < hoy() ? ' (vencida)' : ' — límite ' + fmtD(d.limite)}.`) : ['No hay decisiones pendientes.'] });
   if (det) S.push({ h: 'Próximos 30 días', p: D.proximos.map(h => `${fmtD(h.fecha)} · ${h.nombre} (${h.proyecto})`) });
   return S;

@@ -32,7 +32,7 @@ async function indexado(ctx: Ctx, area: string, hoy: string, inis: string[] | nu
   }
   return {
     kpis: { activos: k.activos, ontrack: k.ontrack, atrasados: k.atrasados, riesgosCrit: k.riesgosCrit, pipe: k.pipe, propAprob: k.propAprob },
-    montos: { pres: m.pres, gas: m.gas, presPipe: m.presPipe, beneficio: m.beneficio },
+    montos: { fin: m.fin, pres: m.pres, gas: m.gas, presPipe: m.presPipe, beneficio: m.beneficio },
     cerrados: x.cerrados, hitos: x.hitos, foco,
     riesgos: x.riesgos.map(q => ({ desc: q.desc, proyecto: q.proyecto ?? '—', expo: q.expo })),
     decisiones: { n: x.decisiones.n, primeras: x.decisiones.docs.map(d => { const j = JSON.parse(d) as Obj; return { tipo: t(j, 'tipo'), titulo: t(j, 'titulo'), limite: T(j, 'limite') }; }) },
@@ -72,7 +72,7 @@ export async function resumenEjecutivo(ctx: Ctx, a: Obj, referencia = false): Pr
   const k = base.kpis as Obj, m = base.montos as Obj;
   return {
     kpis: { activos: k.activos, ontrack: k.ontrack, atrasados: k.atrasados, riesgosCrit: k.riesgosCrit, pipe: k.pipe, propAprob: k.propAprob },
-    montos: { pres: m.pres, gas: m.gas, presPipe: m.presPipe, beneficio: m.beneficio },
+    montos: { fin: m.fin, pres: m.pres, gas: m.gas, presPipe: m.presPipe, beneficio: m.beneficio },
     cerrados: { n: cerrados.length, titulos: cerrados.slice(0, 10).map(x => t(x.j, 'titulo')) },
     hitos: { n: recientes.length, nombres: recientes.slice(0, 4).map(h => h.nombre) },
     foco: foco.map(x => { const why = (ci[x.id]?.rag as Obj | undefined)?.why; return { titulo: t(x.j, 'titulo'), rag: t(x.j, 'rag'), avance: Number(x.j.avance) || 0, desv: Number(ci[x.id]?.desv) || 0, why: isArr(why) ? why : [] }; }),

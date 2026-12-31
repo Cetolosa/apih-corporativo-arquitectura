@@ -28,7 +28,7 @@ export const ARGUMENTOS: Record<string, Esquema> = {
   p_clave: TXT(220), p_k: TXT(120), p_aj: NUM, p_tarea: OBJ,
   p_filtros: OBJ, p_cursor: TXT(200), p_limite: NUM,
   p_datos: OBJ, p_antes: OBJ, p_version: TXT(40), p_ff: OBJ, p_reglas: OBJ, p_item: OBJ,
-  p_items: LISTA(), p_ids: { ...LISTA(), items: { type: 'string', maxLength: 64 } },
+  p_grupo: TXT(20), p_items: LISTA(), p_ids: { ...LISTA(), items: { type: 'string', maxLength: 64 } },
   p_archivo: { ...N(['string', 'object']), maxLength: 2_000_000 },
 };
 
@@ -77,6 +77,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_responsables: C(''),
   apih_iniciativas_de: C('p_filtros'),
   apih_inicio: C('p_filtros'),
+  apih_finanzas: C('p_ids p_grupo'),
   apih_pantalla_capacidad: C('p_filtros'),
   apih_pantalla_hojaruta: C('p_filtros'),
   apih_pantalla_analisis: C('p_filtros'),

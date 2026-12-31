@@ -3,14 +3,6 @@ import { Date, Session, SlidesApp, Utilities, leerHojaComoObjetos_, ppt_nuevaSli
 import { ESTILO_PPT, PPT_INSET_H, Y_CONTENIDO_INICIAL, ppt_acotarParaAncho_, ppt_acotar_, ppt_altoGlifos_, ppt_altoTexto_, ppt_encabezado_, ppt_fondoClaro_, ppt_forma_, ppt_paginar_, ppt_rect_, ppt_texto_ } from './08b-generador-primitivas.js';
 import { ALT4_PALETA_ACTIVA, ESTILO_ALT4, ppt_alt4Fondo_, ppt_alt4Header_ } from './08c-generador-portafolio.js';
 
-/** Formatea un monto de forma compacta para las slides: 1.250.000 → "1.3M", 45.000 → "45K" */
-function ppt_monto_(n) {
-  const v = Number(n) || 0;
-  if (v >= 1000000) return (Math.round(v / 100000) / 10) + 'M';
-  if (v >= 1000) return Math.round(v / 1000) + 'K';
-  return String(v);
-}
-
 /** MOVIMIENTOS DEL CICLO: altas (nuevas), bajas (archivadas), completadas, hitos completados
  *  del período y avances destacados (+15 pts o más). Es la ÚNICA slide donde aparecen las
  *  iniciativas archivadas. Se omite si no hay ningún movimiento. 7 por slide.
@@ -278,54 +270,4 @@ export function construirSlidesLogros_(datos, baseline, corte, hitosFlat, corteS
   const yPie = ESTILO_PPT.ALTO - 20;
   ppt_texto_(slide, 'Portafolio IT Operaciones' + (corteStr ? ' · corte ' + corteStr : ''), X0, yPie, ANCHO_DISP, ppt_altoTexto_(7.5, 1),
     { tam: 7.5, color: ESTILO_ALT4.TEXTO_SEC, fuente: ESTILO_ALT4.FUENTE });
-}
-
-/** PRESUPUESTO DEL PORTAFOLIO: solo si hay montos cargados (suma de asignado > 0). Tarjeta oscura
- *  con total asignado/gastado/% de ejecución, y desglose por categoría con mini-barras. */
-function construirSlidePresupuesto_(datos) {
-  let totalAsignado = 0, totalGastado = 0;
-  const porCategoria = {};
-  datos.iniciativas.forEach(function (it) {
-    const asig = Number(it.presupuesto_asignado) || 0;
-    const gast = Number(it.presupuesto_gastado) || 0;
-    if (asig <= 0 && gast <= 0) return;
-    totalAsignado += asig;
-    totalGastado += gast;
-    const cat = it.categoria || 'Sin categoría';
-    if (!porCategoria[cat]) porCategoria[cat] = { asignado: 0, gastado: 0 };
-    porCategoria[cat].asignado += asig;
-    porCategoria[cat].gastado += gast;
-  });
-  if (totalAsignado <= 0) return;
-
-  const pct = Math.round(totalGastado / totalAsignado * 100);
-  const slide = ppt_nuevaSlide_();
-  ppt_fondoClaro_(slide);
-  ppt_encabezado_(slide, 'Presupuesto del portafolio', 'Ejecución sobre lo asignado, según montos cargados por proyecto');
-
-  // Tarjeta oscura principal
-  ppt_rect_(slide, 34, 76, 300, 150, ESTILO_PPT.NEGRO, true);
-  ppt_texto_(slide, 'EJECUCIÓN DEL PRESUPUESTO', 50, 86, 268, 12, { tam: 7.5, negrita: true, color: ESTILO_PPT.GRIS_SUAVE });
-  ppt_texto_(slide, pct + '%', 50, 98, 140, 42, { tam: 32, negrita: true, color: ESTILO_PPT.BLANCO });
-  ppt_texto_(slide, 'Gastado: ' + ppt_monto_(totalGastado) + '  ·  Asignado: ' + ppt_monto_(totalAsignado), 50, 150, 268, 14, { tam: 9, color: ESTILO_PPT.GRIS_CLARO });
-  ppt_rect_(slide, 50, 172, 268, 10, '#3A3A3A');
-  if (pct > 0) ppt_rect_(slide, 50, 172, Math.max(4, Math.min(268, 268 * pct / 100)), 10, ESTILO_PPT.ROJO);
-  ppt_texto_(slide, (pct > 100 ? 'Sobregiro de ' + ppt_monto_(totalGastado - totalAsignado) : 'Disponible: ' + ppt_monto_(totalAsignado - totalGastado)), 50, 192, 268, 14, { tam: 8.5, negrita: true, color: pct > 100 ? ESTILO_PPT.ROJO_CLARO : ESTILO_PPT.VERDE_CLARO });
-
-  // Desglose por categoría (hasta 7 filas, ordenado por asignado desc)
-  ppt_texto_(slide, 'POR CATEGORÍA', 368, 78, 300, 12, { tam: 7.5, negrita: true, color: ESTILO_PPT.GRIS });
-  const cats = Object.keys(porCategoria).sort(function (a, b) { return porCategoria[b].asignado - porCategoria[a].asignado; }).slice(0, 7);
-  let y = 94;
-  cats.forEach(function (cat) {
-    const d = porCategoria[cat];
-    const pctCat = d.asignado > 0 ? Math.round(d.gastado / d.asignado * 100) : 0;
-    ppt_texto_(slide, ppt_acotar_(cat, 28), 368, y, 180, 13, { tam: 8.5, negrita: true });
-    ppt_rect_(slide, 552, y + 2, 90, 8, '#E4E4E4');
-    if (pctCat > 0) ppt_rect_(slide, 552, y + 2, Math.max(3, Math.min(90, 90 * pctCat / 100)), 8, ESTILO_PPT.ROJO);
-    ppt_texto_(slide, ppt_monto_(d.gastado) + '/' + ppt_monto_(d.asignado), 368, y + 13, 180, 11, { tam: 7, color: ESTILO_PPT.GRIS_SUAVE });
-    y += 32;
-  });
-
-  // Nota al pie
-  ppt_texto_(slide, 'Solo se consideran proyectos con presupuesto cargado (' + datos.iniciativas.filter(function (it) { return (Number(it.presupuesto_asignado) || 0) > 0; }).length + ' de ' + datos.iniciativas.length + ')', 34, 372, 500, 13, { tam: 7.5, color: ESTILO_PPT.GRIS_SUAVE });
 }

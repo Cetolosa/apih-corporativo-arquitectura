@@ -1,4 +1,5 @@
 /* Decisiones, cambios, riesgos y compromisos: apih_guardar_decision, apih_resolver_decision, apih_solicitar_cambio, apih_resolver_cambio, apih_guardar_riesgo, apih_guardar_compromiso. */
+import { monedaDe } from '../domain/finanzas.js';
 import { ApihError, T, arr, deny, err, isObj, merge, noExiste, omit, txt, limpiar, type Obj } from '../lib/j.js';
 import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { ISO, add, dia, fechaValida, fmtFecha } from '../lib/fecha.js';
@@ -137,7 +138,7 @@ export async function solicitarCambio(ctx: Ctx, a: Obj): Promise<Obj> {
   if (fnue !== null && ir!.lista === 'APIH_Proyectos') { const e = errorMoverFin(i, fnue, await ctx.fases(false)); if (e !== '') err(e, 'fNue'); }
   return conInterno(ctx, async () => {
     const id = await siguiente(ctx, 'CHG', 'APIH_Cambios');
-    const c = { id, ini: pIni, tipo, desc: desc.trim(), motivo: motivo.trim(), impacto, fNue: fnue, pNue: pnue, solicita: (per!.nombre ?? null) ?? per!.email, fAnt: fant, pAnt: Number(T(i, 'presupuesto')) || 0, estado: 'Solicitado', aprobador: '', fDec: null, nota: '', creada: hoy };
+    const c = { id, ini: pIni, tipo, desc: desc.trim(), motivo: motivo.trim(), impacto, fNue: fnue, pNue: pnue, moneda: monedaDe(i), solicita: (per!.nombre ?? null) ?? per!.email, fAnt: fant, pAnt: Number(T(i, 'presupuesto')) || 0, estado: 'Solicitado', aprobador: '', fDec: null, nota: '', creada: hoy };
     await escribirFila(ctx, 'APIH_Cambios', id, 'p1.' + JSON.stringify(c));
     const efecto: string[] = [];
     if (fnue !== null) efecto.push(`Fin plan ${fant ?? '—'} → ${fnue}`);
@@ -165,6 +166,8 @@ export async function resolverCambio(ctx: Ctx, id: string, estado: string, pNota
   if (!(await ctx.editaArea(ir!.area))) deny('sin permiso sobre el área de la iniciativa');
   const pNue = Number(T(c, 'pNue')) || 0;
   if (ap && pNue > 0 && !(await ctx.veMontos())) deny('aprobar un cambio de presupuesto requiere permiso de montos', 'pNue');
+  if (ap && pNue > 0 && T(c, 'moneda') && T(c, 'moneda') !== monedaDe(i))
+    err(`el presupuesto se pidió en ${T(c, 'moneda')} y la iniciativa hoy está en ${monedaDe(i)}; rechaza la solicitud y pide una nueva`, 'pNue');
   if (ap) {
     // la solicitud se evaluó contra fAnt/pAnt: si la referencia cambió, hay que reevaluarla
     const cambiados: string[] = [];

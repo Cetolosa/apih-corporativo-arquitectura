@@ -204,15 +204,16 @@ export function construirSlideFicha_(slide, it, base, corteStr, descripcionBase,
   let yColsBase = yRow + altoRow + 8;
   if (hayPpto) {
     const yP = yRow + altoRow + 6;
-    const pct = Math.min(999, Math.round((gast / asig) * 100));
-    const excedido = gast > asig;
+    const pct = it.ejecucion == null ? null : Math.min(999, it.ejecucion);   // del servidor
+    const uni = { USD: 'US$', UF: 'UF ' }[it.moneda] || '$';
+    const excedido = pct != null && pct > 100;
     tarjeta_(X0, yP, ANCHO_DISP, 24);
     ppt_texto_(slide, 'PRESUPUESTO', X0 + 11, yP, 90, 24,
       { tam: 7.5, negrita: true, color: ESTILO_ALT4.TEXTO_SEC, medio: true, altoFijo: true, fuente: F });
     const xBar = X0 + 100, wBar = ANCHO_DISP - 100 - 190;
     ppt_rect_(slide, xBar, yP + 9, wBar, 6, MOD.pista, true);
     if (pct > 0) ppt_rect_(slide, xBar, yP + 9, Math.max(3, wBar * Math.min(100, pct) / 100), 6, excedido ? A.accent : MOD.cian, true);
-    ppt_texto_(slide, '$' + gast.toLocaleString('es-CL') + ' / $' + asig.toLocaleString('es-CL') + ' · ' + pct + '%',
+    ppt_texto_(slide, uni + gast.toLocaleString('es-CL') + ' / ' + uni + asig.toLocaleString('es-CL') + ' · ' + (pct == null ? 'no disponible' : pct + '%'),
       X0 + ANCHO_DISP - 190, yP, 190 - 11, 24,
       { tam: 8, negrita: true, color: excedido ? A.accent : ESTILO_ALT4.TEXTO, alinear: END, medio: true, altoFijo: true, fuente: F });
     yColsBase = yP + 24 + 6;
