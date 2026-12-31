@@ -45,7 +45,6 @@ export function finanzasConjunto(todas: Obj[], grupo: string, ve: boolean): Obj 
     return m;
   };
   const fin = (l: Obj[]): Obj => (ve ? finanzasDe(l) : {});
-  const conPres = (l: Obj[], m: string) => l.filter(j => monedaDe(j) === m && num(j, 'presupuesto') > 0).length;
   const total = fin(v);
   const grupos: Record<string, Obj> = {};
   if (GRUPOS.includes(grupo)) for (const g of new Set(v.map(j => String(j[grupo] ?? '')))) {
@@ -62,7 +61,7 @@ export function finanzasConjunto(todas: Obj[], grupo: string, ve: boolean): Obj 
   }
   return {
     montos: { pres: suma(v, 'presupuesto', ve), gas: suma(v, 'gastado', ve), beneficio: suma(v, 'beneficio', ve),
-      fin: Object.fromEntries(Object.entries(total).map(([m, x]) => [m, { ...(x as Obj), n: conPres(v, m) }])) },
+      fin: total },
     grupos, items, n: v.length, conPresupuesto: ve ? v.filter(j => num(j, 'presupuesto') > 0).length : null,
   };
 }
