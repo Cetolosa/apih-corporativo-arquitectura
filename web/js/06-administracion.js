@@ -5,7 +5,7 @@ import { AuthService, DataService, SETTINGS_KEYS, ESQUEMA } from './02-datos.js'
 import { Acts, BK, Chg, F, Modal, UI, Views, btn, closePops, confirmBox, download, go, openForm, pageHead, prog, refresh, render, selOpts, selectEntity, shell, syncInfo, syncPop, toast } from './03-interfaz.js';
 import { iniOpts } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor } from './04-flujos.js';
-import { DESC_MAX, cutDesc, faseNotaP, fasesVentana, subfasesDe } from './05-vistas.js';
+import { DESC_MAX, faseNotaP, fasesVentana, subfasesDe } from './05-vistas.js';
 
 /* ======================= ADMINISTRACIÓN ======================= */
 const umbralNote = () => `<div class="note" style="margin-top:12px">${icon('info', 14)}<span>Los umbrales de alerta (desviación, días sin actualización, riesgo crítico, semáforo de propuestas y meta de «Mi cocina») se ajustan en <button class="lnk" data-act="go" data-v="miconfig">Mi configuración</button>, donde Administra los fija para todos y cada líder puede personalizarlos.</span></div>` + ((0, ENLACES.esAdministra)() && window.V22 && V22.MENU ? (0, ENLACES.menuRolCard)() : '');
@@ -303,7 +303,7 @@ function metTab() {
     <div class="card"><header><h2>Tipos de iniciativa</h2><small>${m.tipos.length} tipos</small></header>
       <div class="chips">${m.tipos.map(x => `<button class="chip ${t && x.id === t.id ? 'on' : ''}" style="--c:#0D446A" data-act="tiposel" data-id="${x.id}">${esc(x.nombre)} <small>${x.hitos.length}</small></button>`).join('')}
         <span class="met-add inl"><input id="newtipo" placeholder="Nuevo tipo…" data-key="mt-new">${btn('Agregar tipo', 'tipoadd', { ic: 'plus' })}</span></div>
-      ${t ? `<div class="fgrid" style="margin-top:12px"><div class="fld"><label>Nombre del tipo</label><input value="${esc(t.nombre)}" data-chg="tipoedit" data-k="nombre" data-key="mt-n"></div>
+      ${t ? `<div class="fgrid" style="margin-top:12px"><div class="fld"><label>Nombre del tipo</label><input value="${esc(t.nombre)}" data-chg="tipoedit" data-k="nombre" data-live="no" data-key="mt-n"></div>
         <div class="fld w2"><label>Descripción</label><input value="${esc(t.desc || '')}" data-chg="tipoedit" data-k="desc" data-key="mt-d"></div></div>
       <div class="tbl-w" style="margin-top:10px;max-height:calc(100vh - 560px);min-height:110px"><table class="tbl"><thead><tr><th>Fase</th><th>Hito tipo</th><th>Días desde el inicio</th><th></th></tr></thead><tbody>
       ${hs.map(({ h, n }) => `<tr><td><select data-chg="hitoedit" data-n="${n}" data-k="fase">${selOpts(allF, h.fase)}</select></td>
@@ -316,13 +316,19 @@ function metTab() {
     </div>
 `;
 }
-Chg.fasdesc = el => { const m = MET(); m.faseDesc = m.faseDesc || {}; const raw = el.value.trim(), v = cutDesc(raw); if (raw.length > DESC_MAX) toast('La descripción se recortó a ' + DESC_MAX + ' caracteres', 'err'); if (v) m.faseDesc[el.dataset.f] = v; else delete m.faseDesc[el.dataset.f]; save(); };
+Chg.fasdesc = el => { const m = MET(); m.faseDesc = m.faseDesc || {}; const raw = el.value.trim(), v = raw; if (raw.length > DESC_MAX) { toast('La descripción admite hasta ' + DESC_MAX + ' caracteres: no se guardó', 'err'); return render(); } if (v) m.faseDesc[el.dataset.f] = v; else delete m.faseDesc[el.dataset.f]; save(); };
 Acts.mtsub = d => { F('adm', {}).mt = d.k; render(); };
 Acts.tiposel = d => { F('adm', {}).tipo = d.id; render(); };
 Acts.tipoadd = () => { const el = $('#newtipo'), v = el.value.trim(); if (!v) return toast('Escribe el nombre del tipo', 'err'); const m = MET(); if (m.tipos.some(x => x.nombre.toLowerCase() === v.toLowerCase())) return toast('Ya existe un tipo con ese nombre', 'err'); const id = nextId('T', m.tipos); m.tipos.push({ id, nombre: v, desc: '', hitos: [] }); F('adm', {}).tipo = id; refresh(); };
-Acts.tipodup = () => { const t = metTipoSel(); if (!t) return; const m = MET(), id = nextId('T', m.tipos); m.tipos.push({ id, nombre: t.nombre + ' (copia)', desc: t.desc, hitos: clone(t.hitos) }); F('adm', {}).tipo = id; refresh(); };
+const nombreLibre = (base, L) => { let v = base, n = 2; while (L.some(x => x.nombre.toLowerCase() === v.toLowerCase())) v = base + ' ' + n++; return v; };
+Acts.tipodup = () => { const t = metTipoSel(); if (!t) return; const m = MET(), id = nextId('T', m.tipos); m.tipos.push({ id, nombre: nombreLibre(t.nombre + ' (copia)', m.tipos), desc: t.desc, hitos: clone(t.hitos) }); F('adm', {}).tipo = id; refresh(); };
 Acts.tipodel = () => { const t = metTipoSel(); if (!t) return; const u = St.ini.filter(i => i.tipoIni === t.nombre).length; confirmBox(`¿Eliminar el tipo <b>${esc(t.nombre)}</b>?` + (u ? ` ${u} iniciativa(s) lo tienen asignado; conservan su hito pero quedan sin plantilla.` : ''), () => { const m = MET(); m.tipos = m.tipos.filter(x => x.id !== t.id); F('adm', {}).tipo = null; refresh(); }, 'Eliminar', true); };
-Chg.tipoedit = el => { const t = metTipoSel(); if (!t) return; const k = el.dataset.k, v = el.value.trim(); if (k === 'nombre') { if (!v) return render(); if (MET().tipos.some(x => x !== t && x.nombre.toLowerCase() === v.toLowerCase())) { toast('Ya existe un tipo con ese nombre', 'err'); return render(); } St.ini.forEach(i => { if (i.tipoIni === t.nombre) i.tipoIni = v; }); } t[k] = v; refresh(); };
+Chg.tipoedit = async el => { const t = metTipoSel(); if (!t) return; const k = el.dataset.k, v = el.value.trim(); if (k === 'nombre') { if (!v) return render(); if (MET().tipos.some(x => x !== t && x.nombre.toLowerCase() === v.toLowerCase())) { toast('Ya existe un tipo con ese nombre', 'err'); return render(); }
+    const old = t.nombre; if (v === old) return render();
+    // las iniciativas lo referencian por nombre: el servidor cambia configuración y registros en una sola operación
+    if (DataService.svc) { if (await cmdServidor('apih_fase_cascada', { p_accion: 'renombrar_tipo', p_de: old, p_a: v }, null) === null) return render(); const x = MET().tipos.find(y => y.nombre === old); if (x) { x.nombre = v; save(); } return render(); }
+    St.ini.forEach(i => { if (i.tipoIni === old) i.tipoIni = v; });
+  } t[k] = v; refresh(); };
 Chg.hitoedit = el => { const t = metTipoSel(); if (!t) return; const h = t.hitos[+el.dataset.n], k = el.dataset.k; if (!h) return; if (k === 'n' && !el.value.trim()) return render(); h[k] = k === 'dias' ? (parseInt(el.value, 10) || 0) : el.value.trim(); refresh(); };
 Acts.hitoadd = () => { const t = metTipoSel(); if (!t) return; const n = $('#newh_n').value.trim(); if (!n) return toast('Escribe el nombre del hito', 'err'); t.hitos.push({ n, fase: $('#newh_f').value || [...MET().fasesProp, ...MET().fasesPrj][0], dias: parseInt($('#newh_d').value, 10) || 0 }); refresh(); };
 Acts.hitodel = d => { const t = metTipoSel(); if (!t) return; t.hitos.splice(+d.n, 1); refresh(); };
@@ -337,7 +343,9 @@ Acts.fasdel = d => {
   confirmBox(`¿Eliminar la fase <b>${esc(x)}</b>? Los hitos de esa fase pasan a «${esc(prev)}». Si hay iniciativas en ella, el servidor no lo permite.`, async () => {
     const r = await cmdServidor('apih_fase_cascada', { p_accion: 'eliminar', p_de: x, p_a: prev }, null);   // el servidor valida y mueve los hitos
     if (r === null) return;
-    L.splice(+d.n, 1); m.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === x) h.fase = prev; })); refresh();
+    const M = MET(), LL = d.w === 'prop' ? M.fasesProp : M.fasesPrj, k = LL.indexOf(x);   // la relectura puede traerla ya sin la fase
+    if (k >= 0) { LL.splice(k, 1); M.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === x) h.fase = prev; })); }
+    refresh();
   }, 'Eliminar', true);
 };
 Acts.fasmv = d => { const m = MET(), L = d.w === 'prop' ? m.fasesProp : m.fasesPrj, n = +d.n, k = n + (+d.d); if (n <= 0 || n >= L.length - 1 || k <= 0 || k >= L.length - 1) return; [L[n], L[k]] = [L[k], L[n]]; refresh(); };
@@ -359,7 +367,8 @@ function renombrarEnMetodo(m, old, v) {
   m.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === old) h.fase = v; }));
   return true;
 }
-Acts.metreset = () => confirmBox('Se restablecen fases y tipos a la metodología sugerida. Las iniciativas en fases personalizadas pasan a la fase base. ¿Continuar?', async () => {
+const perdidos = () => { const base = METODO_DEF().tipos.map(t => t.nombre), L = MET().tipos.filter(t => !base.includes(t.nombre)).map(t => esc(t.nombre)); return L.length ? ' <b>Se eliminan tus tipos propios:</b> ' + L.join(', ') + '.' : ''; };
+Acts.metreset = () => confirmBox('Se restablecen fases y tipos a la metodología sugerida: los hitos tipo y descripciones que hayas cambiado se reemplazan. Las iniciativas en fases personalizadas pasan a la fase base.' + perdidos() + ' ¿Continuar?', async () => {
   const r = await cmdServidor('apih_fase_cascada', { p_accion: 'restablecer', p_de: '', p_a: null }, 'Metodología restablecida');   // primero el servidor: si falla, nada cambia
   if (r === null) return;
   St.cfg.metodo = METODO_DEF(); F('adm', {}).tipo = null; save(); refresh();
