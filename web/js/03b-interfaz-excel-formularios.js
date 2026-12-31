@@ -150,20 +150,25 @@ function cxParse(sheets) {
     [['Avance %', 'avance', 0, 100], ['Presupuesto', 'presupuesto', 0, 1e12], ['Gastado', 'gastado', 0, 1e12]].forEach(([c, k, lo, hi]) => { let v = x.g(c); if (v == null || v === '') return; if (typeof v === 'string') v = parseFloat(v.replace('%', '').replace(/\./g, '').replace(',', '.')); if (typeof v !== 'number' || !isFinite(v) || v < lo || v > hi) bad.push(c + ' inválido'); else if (v !== i[k]) ch[k] = v; });
     const ip = ch.inicioPlan || i.inicioPlan, fp = ch.finPlan || i.finPlan; if (ip && fp && fp < ip) bad.push('Fin plan anterior a Inicio plan');
     if (bad.length) return E('Planificación', x.n, `${id}: ${bad.join(', ')}`);
+    if (ch.avance !== undefined && esProp(i)) { delete ch.avance; Wn('Planificación', x.n, `${id}: el avance de una propuesta no se carga`); }
     if (Object.keys(ch).length) R.plan.push({ i, ch });
   });
-  const seen = new Set();
+  const seen = new Set(), clave = (id, nm, fase) => id + '|' + _nz(nm) + '|' + _nz(fase || '');
+  const filas = new Set((th || []).map(x => clave(String(x.g('ID Iniciativa') || '').trim(), String(x.g('Hito') || '').trim(), x.g('Fase'))));
   (th || []).forEach(x => {
     const id = String(x.g('ID Iniciativa') || '').trim(), i = byId(id), nm = String(x.g('Hito') || '').trim();
     if (/^ejemplo:/i.test(nm)) return;   // fila de ejemplo de la plantilla
     if (!id) return E('Hitos', x.n, 'falta ID Iniciativa'); if (!i) return E('Hitos', x.n, `la iniciativa ${id} no existe`); if (!ok(i)) return E('Hitos', x.n, `sin permiso para editar ${id}`); if (!nm) return E('Hitos', x.n, 'falta el nombre del hito');
-    const key = id + '|' + _nz(nm); if (seen.has(key)) return E('Hitos', x.n, `hito repetido en el archivo: ${nm}`); seen.add(key);
-    const cur = St.hitos.find(h => h.ini === id && _nz(h.nombre) === _nz(nm)), v = {}, bad = [];
+    const key = clave(id, nm, x.g('Fase')); if (seen.has(key)) return E('Hitos', x.n, `hito repetido en el archivo: ${nm}`); seen.add(key);
+    /* identidad: nombre + fase. Con un solo homónimo en otra fase es un cambio de fase (salvo que el archivo traiga también ese); con varios no se adivina */
+    const igual = St.hitos.filter(h => h.ini === id && _nz(h.nombre) === _nz(nm)), fz = _nz(x.g('Fase') || ''), mismos = fz ? igual.filter(h => _nz(h.fase) === fz) : igual;
+    if (mismos.length > 1 || (!mismos.length && igual.length > 1)) return E('Hitos', x.n, `${id} · ${nm}: hay ${igual.length} hitos con ese nombre; indica la fase de uno existente (no se adivina cuál)`);
+    const cur = mismos[0] || (igual.length === 1 && !filas.has(clave(id, nm, igual[0].fase)) ? igual[0] : undefined), v = {}, bad = [];
     const f = cxDate(x.g('Fecha plan')), fr = cxDate(x.g('Fecha real')); if (f.e) bad.push('Fecha plan inválida'); else if (f.v) v.fecha = f.v; if (fr.e) bad.push('Fecha real inválida'); else if (fr.v) v.fechaReal = fr.v;
     const fs = x.g('Fase'); if (fs != null && fs !== '') { const m = FASES.find(z => _nz(z) === _nz(fs)); if (m) v.fase = m; else bad.push('Fase desconocida'); }
     const rs = x.g('Responsable'); if (rs != null && rs !== '') v.resp = String(rs).trim();
     const cp = x.g('Completado (Sí/No)'); if (cp != null && cp !== '') v.completado = cxBool(cp); else if (v.fechaReal) v.completado = true;
-    if (v.completado === false) v.fechaReal = null; else if (v.completado && !v.fechaReal && !(cur && cur.fechaReal)) v.fechaReal = hoy();
+    if (v.completado === false) delete v.fechaReal;   // la fecha real la registra el sistema (el servidor informa si el archivo trae otra)
     if (!cur && !v.fecha) bad.push('hito nuevo sin Fecha plan'); if (bad.length) return E('Hitos', x.n, `${id} · ${nm}: ${bad.join(', ')}`);
     { const ip = i.inicioPlan, fp = i.finPlan; if (v.fecha && ((ip && v.fecha < ip) || (fp && v.fecha > fp))) Wn('Hitos', x.n, `${id} · ${nm}: la Fecha plan ${fmtD(v.fecha)} queda fuera del plan del proyecto (${fmtD(ip)} – ${fmtD(fp)})`);
       if (v.fechaReal && v.fechaReal > hoy()) Wn('Hitos', x.n, `${id} · ${nm}: la Fecha real ${fmtD(v.fechaReal)} está en el futuro`); }
@@ -174,24 +179,38 @@ function cxParse(sheets) {
   return R;
 }
 const cxLoc = m => { const k = /^(.+?) · fila (\d+): ([\s\S]*)$/.exec(m); return k ? [k[1], 'Fila ' + k[2], k[3]] : ['', '', m]; };
+/* Lo que hará el servidor con estas filas (misma orden, en simulación): es lo que se informará al aplicar */
+function cxServidor() {
+  const p = CX.srv; if (!p) return '';
+  const no = [...(p.errores || []), ...(p.omitidos || [])];
+  return `<div class="note ${no.length ? 'bad' : ''}" style="margin:8px 0 0">${icon(no.length ? 'warn' : 'check', 14)} <span><b>${p.ok} fila(s) se aplicarán</b>${no.length ? ` · ${no.length} no:<br>` + no.slice(0, 15).map(esc).join('<br>') + (no.length > 15 ? `<br>… y ${no.length - 15} más` : '') : ''}</span></div>`;
+}
+/* las mismas filas para la vista previa y para aplicar */
+function cxItems(R) {
+  const items = [], previos = (x, d) => { const a = (0, ENLACES.alAbrir)(Object.fromEntries(Object.keys(d).map(k => [k, x[k] === undefined ? null : x[k]]))); return a ? { antes: a.p_antes } : {}; };
+  R.plan.forEach(p => { const d = Object.assign({}, p.ch); if (d.avance !== undefined) { d.avanceManual = d.avance; delete d.avance; } items.push({ k: 'ini', id: p.i.id, datos: d, ...previos(p.i, d) }); });
+  R.hitos.forEach(h => { if (h.nuevo) { const d = Object.assign({}, h.nuevo); if (!d.fechaReal) delete d.fechaReal; if (!d.fase) { const i = byId(h.id); d.fase = i ? i.fase : ''; } items.push({ k: 'hito', id: null, datos: d }); } else items.push({ k: 'hito', id: h.cur.id, datos: h.ch, ...previos(h.cur, h.ch) }); });
+  return items;
+}
+const cxLote = (items, simular) => (0, ENLACES.cmdServidor)('apih_cargar_lote', { p_origen: 'Carga desde Excel (' + CX.name + ')', p_ini: null, p_items: items, p_simular: simular }, null);
 function cxPreview() {
   const R = CX.res; if (!R) return '';
   const nN = R.hitos.filter(h => h.nuevo).length, nU = R.hitos.length - nN;
   const lbl = { inicioPlan: 'Inicio plan', finPlan: 'Fin plan', inicioReal: 'Inicio real', finReal: 'Fin real', avance: 'Avance', presupuesto: 'Presupuesto', gastado: 'Gastado', fecha: 'Fecha plan', fechaReal: 'Fecha real', fase: 'Fase', resp: 'Responsable', completado: 'Completado' };
   const fv = (k, v) => v === true ? 'Sí' : v === false ? 'No' : v == null || v === '' ? '—' : /^\d{4}-\d{2}-\d{2}$/.test(v) ? fmtD(v) : v;
-  const det = (cur, ch) => Object.keys(ch).map(k => `${lbl[k] || k}: ${esc(fv(k, cur[k]))} → <b>${esc(fv(k, ch[k]))}</b>`).join(' · ');
+  const det = (cur, ch) => Object.keys(ch).filter(k => k !== 'fechaReal').map(k => `${lbl[k] || k}: ${esc(fv(k, cur[k]))} → <b>${esc(fv(k, ch[k]))}</b>`).join(' · ');
   const rows = [...R.plan.map(p => `<tr><td>Planificación</td><td>${esc(p.i.id)} · ${esc(p.i.titulo)}</td><td>${det(p.i, p.ch)}</td></tr>`), ...R.hitos.map(h => `<tr><td>Hito ${h.nuevo ? 'nuevo' : 'actualizado'}</td><td>${esc(h.id)} · ${esc(h.nm)}</td><td>${h.nuevo ? `Fecha plan <b>${esc(fv('fecha', h.nuevo.fecha))}</b>${h.nuevo.completado ? ' · completado' : ''}` : det(h.cur, h.ch)}</td></tr>`)];
-  return `<div class="chips" style="margin:8px 0"><span class="pill">${R.plan.length} iniciativas con cambios de planificación</span><span class="pill">${nN} hitos nuevos</span><span class="pill">${nU} hitos actualizados</span><span class="pill ${R.errs.length ? 'bad' : ''}" style="${R.errs.length ? 'background:var(--redbg);color:var(--red)' : ''}">${R.errs.length} errores</span>${R.warns.length ? `<span class="pill" style="background:#FFF4CE;color:#8A5A00">${R.warns.length} avisos</span>` : ''}</div>`
+  return `${cxServidor()}<div class="chips" style="margin:8px 0"><span class="pill">${R.plan.length} iniciativas con cambios de planificación</span><span class="pill">${nN} hitos nuevos</span><span class="pill">${nU} hitos actualizados</span><span class="pill ${R.errs.length ? 'bad' : ''}" style="${R.errs.length ? 'background:var(--redbg);color:var(--red)' : ''}">${R.errs.length} errores</span>${R.warns.length ? `<span class="pill" style="background:#FFF4CE;color:#8A5A00">${R.warns.length} avisos</span>` : ''}</div>`
     + (!rows.length && R.errs.length ? `<p class="mut" style="margin:6px 0 0">No hay filas válidas para aplicar. Corrige los errores del archivo y vuelve a subirlo.</p>` : '')
     + (rows.length || R.errs.length || R.warns.length ? `<div class="tbl-w" style="max-height:300px;overflow:auto"><table class="tbl"><thead><tr><th>Estado</th><th>Tipo</th><th>Elemento</th><th>Cambio / detalle</th></tr></thead><tbody>${[
         ...R.errs.map(m => { const [h, u, d] = cxLoc(m); return `<tr style="background:var(--redbg)"><td><b style="color:var(--red)">✕ Se omite</b></td><td>${esc(h)}</td><td>${esc(u)}</td><td>${esc(d)}</td></tr>`; }),
         ...R.warns.map(m => { const [h, u, d] = cxLoc(m); return `<tr style="background:#FFF4CE"><td><b style="color:#8A5A00">⚠ Revisar</b></td><td>${esc(h)}</td><td>${esc(u)}</td><td>${esc(d)}</td></tr>`; }),
-        ...rows.map(r => r.replace('<tr>', '<tr style="background:#E4F3E5"><td><b style="color:#13420f">✓ Válida</b></td>'))
+        ...rows.map(r => r.replace('<tr>', '<tr style="background:#E4F3E5"><td><b style="color:#13420f">Propuesto</b></td>'))
       ].join('')}</tbody></table></div>` : '<p class="mut">El archivo no trae cambios respecto de lo que ya está cargado.</p>');
 }
 Acts.cargaxl = () => {
   if ((0, ENLACES.soloLectura)()) return toast('Modo solo lectura: no se puede cargar', 'err');
-  CX.res = null;
+  CX.res = null; CX.srv = null;
   Modal.open({ title: 'Cargar planificación e hitos desde Excel', wide: true,
     body: `<p class="desc" style="margin:0 0 8px"><b>Actualiza planificación e hitos de proyectos que ya existen (no crea proyectos nuevos).</b> 1) Descarga la plantilla, 2) complétala (o edita la que trae tus datos actuales) y 3) súbela: verás una vista previa antes de aplicar. Solo se cargan iniciativas que usted puede editar; las celdas vacías no modifican nada.</p>
       <div class="chips" style="margin:0 0 10px">${btn('Plantilla en blanco (con ejemplo)', 'cxtpl', { d: { m: 'blank' }, ic: 'down' })}${btn('Plantilla con mis datos actuales', 'cxtpl', { d: { m: 'data' }, ic: 'down' })}<button class="btn pri" data-act="cxpick">${icon('up', 15)}<span>Elegir archivo Excel…</span></button><input type="file" id="cxfile" accept=".xlsx" data-chg="cxfile" hidden></div>
@@ -202,20 +221,18 @@ Acts.cxtpl = d => { downloadBlob(d.m === 'data' ? 'APIH_plantilla_planificacion_
 Acts.cxpick = () => { const f = $('#cxfile'); if (f) { f.value = ''; f.click(); } };
 Chg.cxfile = async el => {
   const fl = el.files[0]; if (!fl) return; const pv = $('#cxprev'), ok = $('#cxok'); if (ok) ok.disabled = true; pv.innerHTML = '<p class="mut">Leyendo archivo…</p>';
-  try { CX.res = cxParse(await readXlsx(await fl.arrayBuffer())); CX.name = fl.name; pv.innerHTML = `<p class="mut" style="margin:0">Archivo: <b>${esc(fl.name)}</b></p>` + cxPreview(); if (ok) ok.disabled = !(CX.res.plan.length || CX.res.hitos.length); }
+  try { CX.srv = null; CX.res = cxParse(await readXlsx(await fl.arrayBuffer())); CX.name = fl.name; const items = cxItems(CX.res); if (items.length) CX.srv = await cxLote(items, true); pv.innerHTML = `<p class="mut" style="margin:0">Archivo: <b>${esc(fl.name)}</b></p>` + cxPreview(); if (ok) ok.disabled = !(CX.srv && CX.srv.ok); }
   catch (e) { CX.res = null; pv.innerHTML = `<div class="note bad">${icon('warn', 14)} <span>No se pudo leer el archivo: ${esc(e.message)}</span></div>`; }
 };
 Acts.cxapply = () => {
   const R = CX.res; if (!R || (!R.plan.length && !R.hitos.length)) return;
   /* El navegador solo lee el archivo; el servidor aplica cada fila con las reglas y permisos de los formularios (apih_cargar_lote) */
   const go = async () => {
-    const items = [], previos = (x, d) => { const a = (0, ENLACES.alAbrir)(Object.fromEntries(Object.keys(d).map(k => [k, x[k] === undefined ? null : x[k]]))); return a ? { antes: a.p_antes } : {}; };
-    R.plan.forEach(p => { const d = Object.assign({}, p.ch); if (d.avance !== undefined && !esProp(p.i)) { d.avanceManual = d.avance; } delete d.avance; items.push({ k: 'ini', id: p.i.id, datos: d, ...previos(p.i, d) }); });
-    R.hitos.forEach(h => { if (h.nuevo) { const d = Object.assign({}, h.nuevo); if (!d.fase) { const i = byId(h.id); d.fase = i ? i.fase : ''; } items.push({ k: 'hito', id: null, datos: d }); } else items.push({ k: 'hito', id: h.cur.id, datos: h.ch, ...previos(h.cur, h.ch) }); });
-    const r = await (0, ENLACES.cmdServidor)('apih_cargar_lote', { p_origen: 'Carga desde Excel (' + CX.name + ')', p_ini: null, p_items: items }, null);
+    const items = cxItems(R), r = await cxLote(items, false);
     if (r === null) return;
-    Modal.close(); CX.res = null;
-    toast(`Carga aplicada: ${r.ok} de ${items.length} filas` + ((r.errores || []).length ? ` · ${(r.errores || []).length} omitidas: ${(r.errores || []).slice(0, 2).join(' | ')}` : ''), (r.errores || []).length ? 'warn' : undefined);
+    Modal.close(); CX.res = null; CX.srv = null;
+    const no = [...(r.errores || []), ...(r.omitidos || []), ...R.errs];
+    toast(`Carga aplicada: ${r.ok} de ${items.length + R.errs.length} filas` + (no.length ? ` · ${no.length} omitidas: ${no.slice(0, 2).join(' | ')}` : ''), no.length ? 'warn' : undefined);
     refresh();
   };
   if (R.errs.length) confirmBox(`El archivo tiene ${R.errs.length} filas con error que se omitirán. ¿Aplicar solo las filas válidas?`, go, 'Aplicar válidas'); else go();

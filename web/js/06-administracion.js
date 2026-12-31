@@ -142,15 +142,18 @@ Chg.impinifile = el => { const fl = el.files[0]; el.value = ''; if (!fl) return;
     const o = JSON.parse(r.result), L = Array.isArray(o) ? o : (o && Array.isArray(o.iniciativas) ? o.iniciativas : null);
     if (!L || !L.length) throw new Error('Formato inválido: se espera { "iniciativas": [...] }');
     /* El servidor depura el archivo (campos permitidos, tipos, fechas de fase, subfases, referencias) y omite lo repetido: aquí solo se muestra lo que trae */
-    const tit = L.map(x => x && typeof x === 'object' && typeof x.titulo === 'string' ? x.titulo.trim() : '').filter(Boolean), th = L.reduce((a, x) => a + (x && Array.isArray(x.hitos) ? x.hitos.length : 0), 0);
-    if (!tit.length) { toast('El archivo no trae iniciativas con título', 'err'); return; }
-    confirmBox('El archivo trae <b>' + tit.length + '</b> iniciativa(s) con ' + th + ' hitos: ' + tit.map(esc).join(', ') + '.<br>El servidor omite las que ya existen y avisa lo que no pueda importar. Los datos actuales no se modifican. ¿Continuar?', async () => {
+    /* El servidor depura el archivo y omite lo repetido. La vista previa es la misma importación en simulación: aquí solo se muestra */
+    const lista = a => a.slice(0, 15).map(x => '✕ ' + esc(x)).join('<br>') + (a.length > 15 ? '<br>… y ' + (a.length - 15) + ' más' : '');
+    cmdServidor('apih_importar_iniciativas', { p_items: L, p_simular: true }, null, false).then(pre => { if (pre === null) return;
+      const nuevas = (pre.creadas || []).map(c => c.titulo), no = [...(pre.omitidas || []).map(x => 'Ya existe o sin título: ' + x), ...(pre.avisos || [])];
+      if (!nuevas.length) { toast('Nada que importar: ' + (no.slice(0, 3).join(' | ') || 'sin iniciativas válidas'), 'err'); return; }
+      confirmBox('Se importarán <b>' + nuevas.length + '</b> iniciativa(s) con ' + pre.hitos + ' hitos, ' + pre.riesgos + ' riesgos y ' + pre.subfases + ' subfases: ' + nuevas.map(esc).join(', ') + '.' + (no.length ? '<br><br><b style="color:var(--red)">No se importa o se ajusta (' + no.length + '):</b><br>' + lista(no) : '') + '<br><br>Los datos actuales no se modifican. ¿Continuar?', async () => {
       const res = await cmdServidor('apih_importar_iniciativas', { p_items: L }, null, false); if (res === null) return;
       const avisos = res.avisos || [], om = res.omitidas || [], nn = (res.creadas || []).length;
       if (!nn) { toast('Nada que importar: ' + (om.length ? 'todas ya existen o no traen título (' + om.join(', ') + ')' : 'sin iniciativas válidas'), 'err'); return; }
-      toast(nn + ' iniciativa(s) importada(s), ' + res.hitos + ' hitos, ' + res.riesgos + ' riesgos' + (res.subfases ? ', ' + res.subfases + ' subfases' : '') + (avisos.length ? ' · ' + avisos.length + ' aviso(s): ' + avisos.slice(0, 2).join(' | ') : ''), avisos.length ? 'err' : 'ok'); refresh();
+      toast(nn + ' iniciativa(s) importada(s)' + (om.length ? ', ' + om.length + ' omitida(s)' : '') + ', ' + res.hitos + ' hitos, ' + res.riesgos + ' riesgos' + (res.subfases ? ', ' + res.subfases + ' subfases' : '') + (avisos.length ? ' · ' + avisos.length + ' aviso(s): ' + avisos.slice(0, 2).join(' | ') : ''), avisos.length ? 'err' : 'ok'); refresh();
       if (avisos.length) Modal.open({ title: 'Avisos de la importación', body: '<p class="mut">Lo demás se importó. Corrige estos puntos en el archivo o en la ficha:</p><ul>' + avisos.map(a => '<li>' + esc(a) + '</li>').join('') + '</ul>', footer: '<button class="btn pri" data-act="mclose">Entendido</button>' });
-    }, 'Importar');
+    }, 'Importar'); });
   } catch (e) { toast('No se pudo importar: ' + e.message, 'err'); } }; r.readAsText(fl); };
 /* V22.52: proyecto <-> archivo (exportar con instrucciones, importar con vista previa) */
 const ARCH_TXT = ['titulo', 'desc', 'bc', 'sponsor', 'lider', 'negocio', 'categoria', 'resumen', 'logros', 'proximos', 'issue', 'riesgoTxt'], ARCH_NUM = ['avance', 'presupuesto', 'gastado', 'beneficio'], ARCH_DATE = ['inicioPlan', 'finPlan', 'finEst'];

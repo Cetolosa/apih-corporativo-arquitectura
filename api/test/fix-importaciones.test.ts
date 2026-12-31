@@ -68,11 +68,11 @@ describe('completar con archivo', () => {
 });
 
 describe('importar iniciativas', () => {
-  const x = { tipo: 'Proyecto', titulo: 'Nueva', area: 'TI', lider: 'Ada Admin', desc: 'a'.repeat(600), avance: 500, deps: ['PRJ-999'],
-    hitos: [{ nombre: 'Acta', fase: 'Ejecución', fecha: '2027-01-10' }, { nombre: 'ACTA', fase: 'Ejecución' }, { nombre: 'Acta', fase: 'Cierre' }, { fecha: '2027-01-01' }],
-    riesgos: [{ desc: 'Atraso' }, { desc: 'atraso' }, { desc: 'Atraso de red' }] };
+  const x = { tipo: 'Proyecto', titulo: 'Nueva', area: 'TI', lider: 'Ada Admin', sponsor: "O'Higgins <x>", tags: ['ok', 5], avance: 500, deps: ['PRJ-999'],
+    hitos: [{ nombre: 'Acta', fase: 'Ejecución', fecha: '2027-01-10' }, { nombre: 'ACTA', fase: 'Ejecución' }, { nombre: 'Acta', fase: 'Cierre' }, { fecha: '2027-01-01' }, { nombre: 'Res', resp: "D'Angelo", dias: 'muchos', fechaReal: 'ayer' }],
+    riesgos: [{ desc: 'Atraso' }, { desc: 'atraso' }, { desc: 'Atraso de red', dueno: 'a<b', prob: 9, fRev: '2027-13-40' }] };
 
-  it('repetidos dentro del archivo, datos descartados y recortes se informan; la vista previa no guarda y coincide', async () => {
+  it('repetidos dentro del archivo, todo valor descartado se informa; la vista previa no guarda y coincide', async () => {
     const m = await mundo();
     const items = [x, { ...x, titulo: ' nueva' }, { titulo: 'p' }];
     const pre = await adm(m, c => importarIniciativas(c, items, true));
@@ -80,9 +80,9 @@ describe('importar iniciativas', () => {
     expect(todas(m, 'APIH_Proyectos')).toHaveLength(1);
     const r = await adm(m, c => importarIniciativas(c, items));
     expect({ ...r, vistaPrevia: true }).toEqual(pre);
-    expect(r).toMatchObject({ hitos: 2, riesgos: 2, omitidas: ['nueva', 'p'] });
+    expect(r).toMatchObject({ hitos: 3, riesgos: 2, omitidas: ['nueva', 'p'] });
     const av = r.avisos.join('\n');
-    for (const re of [/repetido en Ejecución/, /riesgo «atraso» repetido/, /sin nombre/, /se recorta a 500/, /«avance» con un valor no válido/, /PRJ-999 no existe/]) expect(av).toMatch(re);
+    for (const re of [/repetido en Ejecución/, /riesgo «atraso» repetido/, /sin nombre/, /«sponsor» con un valor no válido/, /«tags» trae elementos/, /hito «Res»: «resp»/, /«dias»/, /«dueno»/, /«prob»/, /«fRev»/, /«avance» con un valor no válido/, /PRJ-999 no existe/]) expect(av).toMatch(re);
   });
 });
 

@@ -108,7 +108,8 @@ export async function cmdServidor(nombre, params, msg, enForm) {
     deshacer = null; if (oculto) oculto.restaurar();
     const cerrado = enForm && Modal.cur && Modal.cur.form && Modal.cur.form.guardando;   // el servidor ya confirmó: el formulario no espera la relectura
     if (cerrado) { Modal.close(); toast(msg || 'Guardado'); }
-    await releer(nombre); medir(nombre, t0, ack);
+    if (!(params && params.p_simular)) await releer(nombre);   // una vista previa no escribe: no hay nada que releer
+    medir(nombre, t0, ack);
     if (msg && !cerrado) toast(msg);
     return r === null || r === undefined ? {} : r;
   }

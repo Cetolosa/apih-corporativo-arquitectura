@@ -87,14 +87,18 @@ const impNum = (v: any, lo: number, hi: number): number | undefined => {
   return n >= lo && n <= hi ? n : undefined;
 };
 const impFec = (v: any): string | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && fechaValida(v) && v >= '1900-01-01' && v <= '2100-12-31' ? v : undefined);
-/* lo que la depuración descarta o recorta se informa: el archivo no pierde datos en silencio */
-const TEXTOS: [string, number][] = [['titulo', 200], ...['desc', 'logros', 'proximos', 'bc', 'resumen', 'issue', 'riesgoTxt'].map(k => [k, 500] as [string, number])];
+/* lo que la depuración descarta se informa: el archivo no pierde datos en silencio (lo que no cabe, exigirTextos) */
+const TEXTOS = ['titulo', 'desc', 'logros', 'proximos', 'bc', 'resumen', 'issue', 'riesgoTxt'];
 const OTROS = ['lider', 'sponsor', 'negocio', 'proveedor', 'area', 'categoria', 'prioridad', 'moneda', 'rag', 'fase', 'avance', 'presupuesto', 'gastado', 'beneficio', 'inicioPlan', 'finPlan', 'finEst', 'creada', 'faseDesde', 'inicioReal', 'finReal'];
 const trae = (v: any) => v !== undefined && v !== null && v !== '';
+const noValido = (k: string) => `«${k}» con un valor no válido (se ignora)`;
 const depurado = (tit: string, x: Obj, san: Obj): string[] => [
-  ...TEXTOS.filter(([k, mx]) => typeof x[k] === 'string' && [...x[k].trim()].length > mx).map(([k, mx]) => `${tit}: «${k}» se recorta a ${mx} caracteres`),
-  ...[...TEXTOS.map(t => t[0]), ...OTROS].filter(k => trae(x[k]) && san[k] === undefined).map(k => `${tit}: «${k}» con un valor no válido (se ignora)`),
+  ...[...TEXTOS, ...OTROS].filter(k => trae(x[k]) && san[k] === undefined).map(k => `${tit}: ${noValido(k)}`),
+  ...['deps', 'tags'].filter(k => trae(x[k])).flatMap(k => !isArr(x[k]) ? [`${tit}: ${noValido(k)}`] : x[k].length > (san[k]?.length ?? 0) ? [`${tit}: «${k}» trae elementos no válidos (se ignoran)`] : []),
 ];
+/** campos de una fila (hito, subfase, riesgo) que no superan la depuración: se informan uno a uno */
+const descartes = (rot: string, o: Obj, reglas: Record<string, (v: any) => unknown>): string[] =>
+  Object.entries(reglas).filter(([k, f]) => trae(o[k]) && f(o[k]) === undefined).map(([k]) => `${rot}: ${noValido(k)}`);
 const conDatos = (o: any, sin: string): boolean => !isObj(o) || Object.entries(o).some(([k, v]) => k !== sin && trae(v));
 const def = <T extends Obj>(o: T): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
 
@@ -175,6 +179,7 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
             const base = typeof n.inicioPlan === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(n.inicioPlan) ? n.inicioPlan : hoy;
             const hf = impFec(h.fecha) ?? add(base, Math.round(impNum(h.dias, -3650, 3650) ?? 0));
             const ok = T(h, 'completado') === 'true';
+            avisos.push(...descartes(`${tt0}: hito «${nom}»`, h, { resp: impEnm, dias: v => impNum(v, -3650, 3650), fechaReal: impFec }));
             const hid = await siguiente(ctx, 'HIT', 'APIH_Hitos');
             let hq: Obj = def({
               id: hid, ini: nid, nombre: nom, fase: faseH, fecha: hf, completado: ok,
@@ -195,18 +200,23 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
           for (const fx of fs) { const v = x.faseNota[fx]; if (typeof v === 'string' && v.trim() !== '') fnota[fx] = [...v.trim()].slice(0, 500).join(''); }
           if (Object.keys(fnota).length) n = merge(n, { faseNota: fnota });
         }
+        if (trae(x.faseNota)) {
+          if (!isObj(x.faseNota)) avisos.push(`${tt0}: ${noValido('faseNota')}`);
+          else for (const [fx, v] of Object.entries(x.faseNota)) if (trae(v) && (!fs.includes(fx) || typeof v !== 'string')) avisos.push(`${tt0}: nota de fase «${fx}» no válida (se ignora)`);
+        }
         // subfases
         let subs: Obj[] = [];
         if (isArr(x.subfases)) {
           const cur = jd(await ctx.uow.row(lst, nid))!, v = await ventanas(ctx, cur, nid, pr), tit = T(n, 'titulo');
           for (const s of x.subfases) {
-            if (!isObj(s) || typeof s.nombre !== 'string') continue;
+            if (!isObj(s) || typeof s.nombre !== 'string') { if (conDatos(s, 'nombre')) avisos.push(`${tt0}: subfase sin nombre (se omite)`); continue; }
             const m = [...s.nombre.trim()].slice(0, 120).join('');
             if (m === '') { avisos.push(`${tit}: Subfase sin nombre válido (texto de hasta 120 caracteres; se omite)`); continue; }
             const faseSf = T(s, 'fase');
             if (faseSf === null || !fs.includes(faseSf)) { avisos.push(`${tit}: Subfase «${m}»: fase inválida para ${pr ? 'propuesta' : 'proyecto'}`); continue; }
             const w = v.find(e => T(e, 'fase') === faseSf);
             if (!w || T(w, 'ini') === null || T(w, 'fin') === null) { avisos.push(`${tit}: Subfase «${m}»: la fase ${faseSf} no tiene fechas`); continue; }
+            avisos.push(...descartes(`${tt0}: Subfase «${m}»`, s, { resp: impEnm, inicio: impFec, fin: impFec }));
             const iniSf = impFec(s.inicio) ?? T(w, 'ini')!, finSf = impFec(s.fin) ?? T(w, 'fin')!;
             if (finSf < iniSf) { avisos.push(`${tit}: Subfase «${m}»: fechas inválidas`); continue; }
             if (iniSf < T(w, 'ini')! || finSf > T(w, 'fin')!) { avisos.push(`${tit}: Subfase «${m}»: debe quedar dentro de ${faseSf} (${fmtFecha(T(w, 'ini'))} → ${fmtFecha(T(w, 'fin'))})`); continue; }
@@ -247,6 +257,7 @@ export async function importarIniciativas(ctx: Ctx, items: any, simular = false)
               if (abiertos.has(norm(r.desc))) { avisos.push(`${tt0}: riesgo «${r.desc.trim().slice(0, 60)}» repetido (se omite)`); continue; }
               abiertos.add(norm(r.desc));
             }
+            avisos.push(...descartes(`${tt0}: riesgo «${r.desc.trim().slice(0, 60)}»`, r, { cat: impEnm, dueno: impEnm, estado: impEnm, prob: v => impNum(v, 1, 5), imp: v => impNum(v, 1, 5), fIdent: impFec, fRev: impFec }));
             const rq = def({ desc: impTxt(r.desc, 500), cat: impEnm(r.cat), dueno: impEnm(r.dueno), mit: impTxt(r.mit, 500), estado: impEnm(r.estado), prob: impNum(r.prob, 1, 5), imp: impNum(r.imp, 1, 5), fIdent: impFec(r.fIdent), fRev: impFec(r.fRev) });
             const hid = await siguiente(ctx, 'RSK', 'APIH_Riesgos');
             await escribirFila(ctx, 'APIH_Riesgos', hid, 'p1.' + JSON.stringify(merge({ id: hid, ini: nid, cat: 'Técnico', prob: 3, imp: 3, estado: 'Abierto', dueno: T(n, 'lider') ?? '', fIdent: hoy, fRev: add(hoy, 30), mit: '' }, rq)));
