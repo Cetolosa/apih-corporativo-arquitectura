@@ -5,6 +5,7 @@ import { faseCascada } from '../src/commands/metodologia.js';
 import { importarProyecto } from '../src/commands/archivo.js';
 import { ajustes } from '../src/commands/ajustes.js';
 import { confirmarConsumo } from '../src/commands/importacion.js';
+import { guardarCambio, solicitarCambio } from '../src/commands/gestion.js';
 import type { Ctx } from '../src/domain/ctx.js';
 
 const PRJ = 'PRJ-001';
@@ -58,5 +59,13 @@ describe('revisión 04', () => {
     const m = await mundo({ gastado: 500 });
     await expect(adm(m, c => confirmarConsumo(c, PRJ, { gastado: 100, presupuesto: 1000 }))).rejects.toThrow(/otra persona cambió/);
     await adm(m, c => confirmarConsumo(c, PRJ, { gastado: 500, presupuesto: 1000 }));
+  });
+
+  it('S1: cambiar de iniciativa no convierte el monto en otra moneda', async () => {
+    const m = await mundo({}, [{ lista: 'APIH_Proyectos', id: 'PRJ-002', j: { ...base, titulo: 'USD', moneda: 'USD' } }]);
+    const { id } = await adm(m, c => solicitarCambio(c, { p_ini: PRJ, p_tipo: 'Presupuesto', p_desc: 'd', p_motivo: 'm', p_pnue: 500 }));
+    await expect(adm(m, c => guardarCambio(c, id as string, { ini: 'PRJ-002', pNue: 500 }))).rejects.toThrow(/ingresa el monto en USD/);
+    await adm(m, c => guardarCambio(c, id as string, { ini: 'PRJ-002', pNue: 7 }));
+    expect(m.fila('APIH_Cambios', id as string)).toMatchObject({ ini: 'PRJ-002', pNue: 7, moneda: 'USD' });
   });
 });

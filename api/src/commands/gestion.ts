@@ -164,7 +164,12 @@ export async function guardarCambio(ctx: Ctx, id: string, pDatos: Obj): Promise<
   if (otraFecha || otroMonto) await validarEfectoCambio(ctx, ir.lista, i, fnue, pnue);
   if (otraFecha) c = merge(c, { fAnt: txt({ x: T(i, 'finPlan') }, 'x') });
   if (otroMonto) c = merge(c, { pAnt: Number(T(i, 'presupuesto')) || 0 });
-  if (otraIni) c = merge(c, { moneda: monedaDe(i) });   // la solicitud se expresa en la moneda de su iniciativa
+  // el monto queda en la moneda en que se escribió: nunca se reetiqueta un número de otra moneda
+  if (otraIni && pnue > 0 && pnue === (Number(c0.pNue) || 0)) {
+    const antes = c0.moneda ? String(c0.moneda) : monedaDe(jd((await ctx.ini(String(c0.ini ?? '')))) ?? i);
+    if (antes !== monedaDe(i)) err(`el presupuesto se pidió en ${antes} y esa iniciativa está en ${monedaDe(i)}: ingresa el monto en ${monedaDe(i)}`, 'pNue');
+  }
+  if (otroMonto) c = merge(c, { moneda: monedaDe(i) });
   return conInterno(ctx, async () => {
     await escribirFila(ctx, 'APIH_Cambios', id, 'p1.' + JSON.stringify(c));
     await bitacora(ctx, T(c, 'ini'), 'Cambio', `Solicitud de cambio ${id} editada (${T(c, 'tipo')}): ${T(c, 'desc')}`);
