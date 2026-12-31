@@ -29,7 +29,7 @@ Acts.copiartxt = () => { const el = $('#txtcopy'); if (el) copiarTxt(el.value); 
 /* ------------------------------------------------------------------
    1) ACTUALIZACIÓN SEMANAL
    ------------------------------------------------------------------ */
-export const rondaIds = () => { const me = miUsuario(); return St.ini.filter(i => !esProp(i) && i.lider === me && enCocina(i) && diasSinUpd(i) > MIN_DIAS_RONDA && inArea(i)).sort(by(i => i.actualizada || '')).map(i => i.id); };
+export const rondaIds = () => { const me = miUsuario(); return St.ini.filter(i => !esProp(i) && i.lider === me && enCocina(i) && diasSinUpd(i) > MIN_DIAS_RONDA && inArea(i)).sort(by(i => i.ultimoInforme || i.creada || '')).map(i => i.id); };
 const avanceHitos = i => { const hs = hitosDe(i.id); if (!hs.length) return null; const d = hs.filter(h => h.completado).length; return { v: Math.round(d / hs.length * 100), d, n: hs.length }; };
 Acts.ronda = () => { const q = rondaIds(); if (!q.length) return toast('Todos tus proyectos están al día', 'ok'); UI.wkq = q.slice(1); UI.wkn = q.length; Acts.wk({ id: q[0], first: '1' }); };
 function wkNext() { const nx = (UI.wkq || []).shift(); if (nx) setTimeout(() => Acts.wk({ id: nx }), 60); else { UI.wkq = null; UI.wkn = 0; } }

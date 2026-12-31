@@ -32,10 +32,11 @@ try {
   const esc = x => String(x).replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
   fs.mkdirSync(path.join(RAIZ, 'test-results'), { recursive: true });
   fs.writeFileSync(path.join(RAIZ, 'test-results', 'e2e-junit.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="e2e" tests="${R.length}" failures="${fallas}">\n${R.map(x => `  <testcase classname="e2e" name="${esc(x.t)}" time="${x.seg.toFixed(1)}">${x.mal ? `<failure message="${esc(x.msg)}"/>` : ''}</testcase>`).join('\n')}\n</testsuite>\n`);
+  // `ultimoInforme` lo escribe solo el servidor y queda fuera del catálogo a propósito: un cliente que lo envíe se rechaza
   // Guardia: todo campo que la SPA escribe debe estar en el catálogo del servidor (api/test/contrato/campos_permitidos.json)
   if (!process.env.SOLO) {
     const cat = JSON.parse(fs.readFileSync(path.join(RAIZ, 'api/test/contrato/campos_permitidos.json'), 'utf8')), vistas = await (await fetch(BASE + '/__claves')).json(), falta = [];
-    for (const [l, ks] of Object.entries(vistas)) for (const k of Object.keys(ks)) if (k !== 'undefined' && k !== 'null' && !(cat[l] || []).includes(k)) falta.push(l + '.' + k);
+    for (const [l, ks] of Object.entries(vistas)) for (const k of Object.keys(ks)) if (k !== 'undefined' && k !== 'null' && k !== 'ultimoInforme' && !(cat[l] || []).includes(k)) falta.push(l + '.' + k);
     if (falta.length) { fallas++; console.log('FALLA campos-contract  campos fuera del catálogo del servidor: ' + falta.join(', ')); } else console.log('OK    campos-contract');
   }
 } finally { srv.kill('SIGTERM'); }

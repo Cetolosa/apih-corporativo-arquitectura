@@ -14,6 +14,10 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   ok(await espera('c'), 'el comentario lo guarda el servidor');
   await p.evaluate(() => Acts.avauto({ id: 'PRJ-908' }));
   ok(await espera('a'), 'avance automático: el servidor quita el ajuste manual');
+  // nota interna: crear y editar desde la pantalla
+  const nota = await p.evaluate(async () => { await cmdServidor('apih_nota_guardar', { p_id: null, p_datos: { ini: 'PRJ-908', tipo: 'interna', vista: 'ficha', texto: 'Nota original' } }); await DataService.refresh(false, true); return (St.notas || []).find(n => n.texto === 'Nota original')?.id; });
+  await p.evaluate(id => { Acts.intedit({ id }); document.querySelector('#v22-intx').value = 'Nota corregida'; Acts.intsave({ id }); }, nota);
+  ok(await p.waitForFunction(id => { const n = (St.notas || []).find(x => x.id === id); return !!n && n.texto === 'Nota corregida' && n.edit === true; }, nota, { timeout: 10000 }).then(() => true, () => false), 'la nota interna editada queda guardada y marcada como editada');
   ok(!errs.length, 'sin errores de página ' + errs.join('|'));
   await b.close(); console.log(f.length ? 'FALLA comentarios-srv' : 'OK comentarios-srv'); process.exit(f.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

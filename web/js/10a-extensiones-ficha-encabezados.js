@@ -48,7 +48,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     const act0 = UI.flTab && lista.some(x => x[0] === UI.flTab) ? UI.flTab : (prim[0] || lista[0] || [])[0];
     const tab = x => `<button class="fl2-tab ${x[0] === act0 ? 'on' : ''} ${fOculta(x[0]) ? 'off' : ''}" data-act="fltab" data-k="${x[0]}" title="${esc(x[1])}" ${x[0] === act0 ? 'aria-current="true"' : ''}>${esc(({ cif: 'Cifras', sal: 'Salud', log: 'Logros' })[x[0]] || x[1])}</button>`;
     let phX = '', phLab = '';
-    const mkHead = () => { if (phLab) [...pf.querySelectorAll('.pill')].forEach(x => { if (x.textContent.trim() === phLab) x.remove(); }); const ult = i.actualizada ? diffD(hoy(), i.actualizada) : null;
+    const mkHead = () => { if (phLab) [...pf.querySelectorAll('.pill')].forEach(x => { if (x.textContent.trim() === phLab) x.remove(); }); const ult = i.ultimoInforme ? diffD(hoy(), i.ultimoInforme) : null;
       return `<div class="fl3"><div class="fl3-top"><button class="btn" data-act="flback">${icon('chevl', 13)}<span>Volver</span></button><span class="fl2-k">${kick}</span><span class="fl2-sp"></span>${acts}</div><div class="fl3-t"><h1>${R.title}</h1><div class="fl2-p">${pf.firstElementChild ? [...pf.childNodes].map(n => n.outerHTML || n.textContent).join('') : ''}</div></div><p class="mut fl3-sub">${[i.lider ? 'Líder ' + esc(i.lider) : '', i.sponsor ? 'Sponsor ' + esc(i.sponsor) : '', ult == null ? '' : 'Actualizado ' + (ult === 0 ? 'hoy' : 'hace ' + ult + (ult === 1 ? ' día' : ' días'))].filter(Boolean).join(' · ')}</p></div>`; };
     const bar = `<div class="fl3-h"><h2>Todo lo demás</h2><span class="fl2-sp"></span><button class="fl2-lk" data-act="flall" data-m="open">Expandir todo</button><span aria-hidden="true">·</span><button class="fl2-lk" data-act="flall" data-m="close">Contraer todo</button></div>`;
     const grid = lista.map(([k, t, ic, wide]) => {
@@ -341,7 +341,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     const bAct = (l, a, d, pri) => ({ l, a, d, pri });
     if (off('dia')) {
       const nc = actSemana(i, W) === 'nc';
-      out.push({ k: 'dia', t: 'Al día', por: nc ? 'Marcaste «sin novedades» dos semanas seguidas. Esta semana hace falta un avance real.' : (diasSinUpd(i) >= 999 ? 'Este proyecto nunca se ha actualizado.' : 'No lo actualizas desde el ' + fmtD(i.actualizada) + ' (hace ' + diaPlural(diasSinUpd(i)) + '). Esta semana aún no hay ninguna actualización.'),
+      out.push({ k: 'dia', t: 'Al día', por: nc ? 'Marcaste «sin novedades» dos semanas seguidas. Esta semana hace falta un avance real.' : (diasSinUpd(i) >= 999 ? 'Este proyecto nunca se ha actualizado.' : (i.ultimoInforme ? 'No lo actualizas desde el ' : 'Sin informes de avance desde el ') + fmtD(i.ultimoInforme || i.creada || i.inicioReal) + ' (hace ' + diaPlural(diasSinUpd(i)) + '). Esta semana aún no hay ninguna actualización.'),
         como: 'Abre la actualización semanal, anota un logro o el próximo paso y ajusta el % de avance. Toma 1 minuto.', btn: [bAct('Actualizar ahora', 'wk', { id: i.id }, true)] });
     }
     if (off('hit')) {

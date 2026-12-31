@@ -8,8 +8,8 @@ const URL = process.env.APIH_URL || 'http://localhost:8765/demo/index.html';
   const r = {};
   const ids = ['PRJ-901', 'PRJ-902'];
   await p.evaluate(async () => {
-    UI.uiOv = 'pro'; const me = miUsuario(), H = hoy(), mk = (id, t) => ({ id, legacy: '', tipo: 'Proyecto', titulo: t, desc: t, area: 'BISE', lider: me, estado: 'En curso', fase: 'Ejecución', rag: 'Verde', prioridad: 'Media', moneda: 'CLP', avance: 40, creada: addD(H, -400), faseDesde: addD(H, -100), origen: 'importación', est: [], hist: [[addD(H, -50), 40]], tags: [], deps: [], rec: null, folio: '', oc: '', ahorroReal: 0, inicioReal: addD(H, -300), inicioPlan: addD(H, -300), finPlan: addD(H, 100), propuestaOrigen: null, estadoMotivo: '', estadoRev: null, gastado: 0, proyecto: null, actualizada: addD(H, -1), michelin: [], logros: '', proximos: '', issue: '' });
-    St.ini.push(mk('PRJ-901', 'Food Trace'), Object.assign(mk('PRJ-902', 'Middleware'), { actualizada: addD(H, -12) })); await sembrarSt(); await DataService.refresh(false, true); render();
+    UI.uiOv = 'pro'; const me = miUsuario(), H = hoy(), mk = (id, t) => ({ id, legacy: '', tipo: 'Proyecto', titulo: t, desc: t, area: 'BISE', lider: me, estado: 'En curso', fase: 'Ejecución', rag: 'Verde', prioridad: 'Media', moneda: 'CLP', avance: 40, creada: addD(H, -400), faseDesde: addD(H, -100), origen: 'importación', est: [], hist: [[addD(H, -50), 40]], tags: [], deps: [], rec: null, folio: '', oc: '', ahorroReal: 0, inicioReal: addD(H, -300), inicioPlan: addD(H, -300), finPlan: addD(H, 100), propuestaOrigen: null, estadoMotivo: '', estadoRev: null, gastado: 0, proyecto: null, actualizada: addD(H, -1), ultimoInforme: addD(H, -1), michelin: [], logros: '', proximos: '', issue: '' });
+    St.ini.push(mk('PRJ-901', 'Food Trace'), Object.assign(mk('PRJ-902', 'Middleware'), { ultimoInforme: addD(H, -12) })); await sembrarSt(); await DataService.refresh(false, true); render();
   });
   await p.waitForTimeout(600);
   const ini = k => p.evaluate(id => { const i = byId(id); return { prioritaria: i.prioritaria, atencion: i.atencion, ruta: i.ruta }; }, ids[k]);

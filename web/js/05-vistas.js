@@ -1,5 +1,5 @@
 import { ENLACES } from './00-registro.js';
-import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASES_ACT, FASES_PIPE, FASES_PRJ, FASES_PROP, FASE_COLOR, HITOS, MES3, RAGS, RAG_C, RIESGOS, St, addD, avatar, by, byId, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtBig, fmtD, fmtDL, fmtMon, fmtN, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, inArea, isActive, isDone, isLive, kpis, monKeys, monMain, monOf, nameOf, nivelRiesgo, pD, pad, pct, pctMon, planSeg, respSel, planTipo, porTipo, quarter, rel, restTxt, riesgoAbierto, riesgosCriticos, riesgosDe, roiTxt, scope, scopeAll, scopeP, sumM, toISO, uniq, tonoOnTrack } from './01-nucleo.js';
+import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASES_ACT, FASES_PIPE, FASES_PRJ, FASES_PROP, FASE_COLOR, HITOS, MES3, RAGS, RAG_C, RIESGOS, St, addD, avatar, by, byId, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtBig, fmtD, fmtDL, fmtMon, fmtN, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, inArea, isActive, isDone, isLive, kpis, monKeys, monMain, monOf, nameOf, nivelRiesgo, pD, pad, pct, pctMon, planSeg, respSel, planTipo, porTipo, quarter, rel, restTxt, riesgoAbierto, riesgosDe, roiTxt, scope, scopeAll, scopeP, sumM, toISO, uniq, tonoOnTrack } from './01-nucleo.js';
 import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, conListas, download, empty, estPill, fasePill, go, iniLink, openForm, pageHead, pedirVarios, prioPill, prog, ragPill, render, selOpts, stackBar, toCSV, toast } from './03-interfaz.js';
 import { cmdServidor, myWork, priorScore, semFase } from './04-flujos.js';
 import { CALC, ventanasSrv } from './01-nucleo.js';
@@ -62,12 +62,14 @@ Views.dashboard = {
 /* Las mismas cifras y listas cortas, calculadas en el navegador (sin lecturas del servidor) o tomadas de apih_inicio */
 function delNavegador() {
   const K = kpis(), L = scope(), P = scopeP(), live = L.filter(isLive);
-  const risks = riesgosCriticos().length ? RIESGOS().filter(r => riesgoAbierto(r) && (!byId(r.ini) || inArea(byId(r.ini)))).sort(by(r => -expo(r))).slice(0, 6) : RIESGOS().filter(riesgoAbierto).sort(by(r => -expo(r))).slice(0, 6);
+  // los mismos riesgos para el conteo y la lista: filtro de pantalla y sin finalizados ni cancelados (como apih_inicio)
+  const abiertos = RIESGOS().filter(r => riesgoAbierto(r) && (!byId(r.ini) || (isLive(byId(r.ini)) && inArea(byId(r.ini)))));
+  const risks = abiertos.slice().sort(by(r => -expo(r))).slice(0, 6);
   const hs = HITOS().filter(h => !h.completado && byId(h.ini) && inArea(byId(h.ini)) && isLive(byId(h.ini))).sort(by('fecha'));
   const pend = DECS().filter(d => d.estado === 'Pendiente').sort(by('limite'));
   const yr = +hoy().slice(0, 4), en = (l, f) => l.filter(i => i.fase === f && isLive(i)).length;
   return {
-    K, risks, nRiesgos: RIESGOS().filter(riesgoAbierto).length,
+    K, risks, nRiesgos: abiertos.length,
     crit: live.filter(i => FASES_ACT.includes(i.fase) || i.fase === 'Cierre').sort(by(i => -critScore(i))).slice(0, 6),
     hv: hs.filter(h => h.fecha < hoy()).length, hp: hs.filter(h => h.fecha >= hoy()).slice(0, 6), dp: pend.slice(0, 5), nDec: pend.length,
     qs: [1, 2, 3, 4].map(q => { const items = live.filter(i => { const f = forecast(i); return f && +f.slice(0, 4) === yr && quarter(f) === q; }).sort(by(i => -critScore(i))); return { q, n: items.length, primeros: items.slice(0, 2) }; }),
