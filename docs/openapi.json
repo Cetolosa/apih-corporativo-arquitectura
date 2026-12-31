@@ -1790,6 +1790,12 @@
                       "null"
                     ],
                     "maxLength": 64
+                  },
+                  "p_antes": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
                   }
                 }
               }

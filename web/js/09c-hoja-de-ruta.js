@@ -17,7 +17,7 @@ const edita = i => !soloLectura() && puedeEditarIni(i);
 const estado = i => { const r = rutaDe(i); return r.nuevo.length ? ['Texto nuevo', '#CA5010'] : !Object.keys(r.gen).length && !Object.keys(r.fin).length ? ['Sin generar', '#605E5C'] : Object.keys(r.fin).some(k => JSON.stringify(r.fin[k]) !== JSON.stringify(r.gen[k])) ? ['Editada', '#0F6CBD'] : ['Generada', '#107C10']; };
 /* seguimiento: cuándo se actualizó; con más de una semana se destaca (los días los calcula el servidor) */
 const frescura = i => { const d = diasSinUpd(i); return d > 7 ? `<em class="pill hr-atraso" style="--c:#C50F1F">${d >= 999 ? 'Sin actualizar' : 'Sin actualizar · ' + d + ' d'}</em>` : `<small class="hr-upd">Actualizado ${d > 0 ? 'hace ' + d + ' d' : 'hoy'}</small>`; };
-const guardar = (id, datos, msg) => cmdServidor('apih_hoja_ruta_guardar', { p_id: id, p_datos: datos }, msg);
+const guardar = (id, datos, msg, antes) => cmdServidor('apih_hoja_ruta_guardar', { p_id: id, p_datos: datos, ...(antes && (0, ENLACES.alAbrir)(antes)) }, msg);
 /* borrador de lo que se está escribiendo (sobrevive a los repintados) */
 const borrador = id => (F('hr', { sel: '', d: {} }).d[id] = F('hr', {}).d[id] || {});
 const valor = (i, k) => { const d = borrador(i.id); return k in d ? d[k] : rutaDe(i).fin[k] != null ? rutaDe(i).fin[k] : (k === 'barras' ? [] : ''); };
@@ -78,7 +78,7 @@ export function hrLeer(texto) {
   const L = Array.isArray(o.iniciativas) ? o.iniciativas : o.id ? [o] : [];
   if (!L.length) return { error: 'El resultado no trae iniciativas.' };
   const cols = [...HR_COLS.map(c => c[0]), 'barras'];
-  return { filas: L.map(x => { const i = byId(String(x.id || '')), gen = {}; cols.forEach(k => { if (x[k] != null) gen[k] = x[k]; }); return { id: x.id, i: i && edita(i) ? i : null, gen }; }) };
+  return { filas: L.map(x => { const i = byId(String(x.id || '')), gen = {}; cols.forEach(k => { if (x[k] != null) gen[k] = x[k]; }); return { id: x.id, i: i && edita(i) ? i : null, gen, visto: i ? Object.fromEntries(Object.keys(gen).map(k => [k, rutaDe(i).gen[k] ?? null])) : {} }; }) };
 }
 let PEGADO = null;
 Acts.hrpegar = () => { PEGADO = null; Modal.open({ title: 'Pegar resultado', wide: true, body: `<textarea id="hr_res" rows="10" data-chg="hrres" aria-label="Resultado" placeholder='{"formato":"apih-hoja-ruta", …}'></textarea><div id="hr_prev" class="mut" style="margin-top:8px">Pega la respuesta y revisa lo que se cargará.</div>`, footer: `<button class="btn" data-act="mclose">Cancelar</button><button class="btn pri" data-act="hrcargar" id="hr_ok" disabled>Cargar</button>` }); };
@@ -90,7 +90,7 @@ Chg.hrres = el => {
 };
 Acts.hrcargar = async () => {
   if (!PEGADO || !PEGADO.length) return; const L = PEGADO; PEGADO = null; Modal.close();
-  let n = 0; for (const f of L) if (await guardar(f.i.id, { generado: f.gen }) !== null) n++;
+  let n = 0; for (const f of L) if (await guardar(f.i.id, { generado: f.gen }, undefined, { gen: f.visto }) !== null) n++;
   if (n) toast(n + (n === 1 ? ' iniciativa cargada' : ' iniciativas cargadas'));
 };
 

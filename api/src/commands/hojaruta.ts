@@ -44,8 +44,11 @@ function campos(p: any, origen: string): Obj {
 function sinCambiosHoja(i: Obj, p: Obj, antes: Obj): void {
   if (has(p, 'prioritaria') && has(antes, 'prioritaria')) exigirSinCambios(!!i.prioritaria, !!antes.prioritaria, !!p.prioritaria, 'prioritaria');
   if (has(p, 'atencion') && has(antes, 'atencion')) exigirSinCambios(i.atencion, antes.atencion, p.atencion, 'atencion');
+  const ru: Obj = isObj(i.ruta) ? i.ruta : {}, fin: Obj = ru.fin ?? {}, gen: Obj = ru.gen ?? {};
+  // texto generado: no reemplaza uno más nuevo que el que se veía
+  if (isObj(antes.gen) && has(p, 'generado')) for (const [k, v] of Object.entries(campos(p.generado, 'generado'))) if (has(antes.gen as Obj, k)) exigirSinCambios(gen[k], (antes.gen as Obj)[k], v, k);
   if (!isObj(antes.final)) return;
-  const ru: Obj = isObj(i.ruta) ? i.ruta : {}, fin: Obj = ru.fin ?? {}, gen: Obj = ru.gen ?? {}, previo = antes.final as Obj;
+  const previo = antes.final as Obj;
   const nuevos: Obj = has(p, 'final') ? campos(p.final, 'final') : {};
   if (isArr(p.usar)) for (const k of p.usar.map(String)) if (has(gen, k)) nuevos[k] = gen[k];
   for (const k of Object.keys(nuevos)) if (has(previo, k)) exigirSinCambios(fin[k], previo[k], nuevos[k], k);

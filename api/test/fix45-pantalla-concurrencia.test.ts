@@ -28,9 +28,10 @@ describe('ajustes compartidos por versión de la fila', () => {
     expect(await guardar(ED_TI, k, b, v1)).toEqual({ clave: k, version: v2 });   // lo que ya está (p. ej. un reintento) no es conflicto
     await guardar(ED_TI, k, c, v2);
   });
-  it('sin versión (pantalla anterior) se guarda como antes', async () => {
+  it('sin versión no se reemplaza lo que ya existe (regla 5: la segunda no sobrescribe)', async () => {
     await guardar(ADMIN, 'eventos', [1]);
-    await guardar(ADMIN, 'eventos', [2]);
+    await expect(guardar(ADMIN, 'eventos', [2])).rejects.toMatchObject(conflicto);
+    await guardar(ADMIN, 'eventos', [1]);   // lo mismo que hay no es un cambio
   });
   it('lo que reescribe el servidor (renombrar fase) cambia la versión: la pantalla atrasada no lo deshace', async () => {
     const metodo = { fasesProp: ['Recepción', 'Aprobación'], fasesPrj: ['Planificación', 'Piloto', 'Cierre'], tipos: [] };
@@ -143,7 +144,7 @@ describe('pantalla: la versión viaja con los datos leídos', () => {
     const ada = await pantalla(ADMIN), va = (await ada.getSettings())._ver;
     perder = true;
     await expect(ada.saveSetting('pres', [1], va)).rejects.toThrow('corte');
-    await cmd(ED_TI, 'apih_guardar_ajuste', { p_clave: 'pres', p_valor: ['de Eva'] });
+    await cmd(ED_TI, 'apih_guardar_ajuste', { p_clave: 'pres', p_valor: ['de Eva'], p_version: (await (await pantalla(ED_TI)).getSettings())._ver.pres });
     await expect(ada.saveSetting('pres', [2], va)).rejects.toMatchObject({ status: 409 });
   });
 });

@@ -50,7 +50,7 @@ describe('revisión 04', () => {
   it('H07: guardar preferencias con una copia anterior no borra los pendientes', async () => {
     const k = 'cfgU:' + ADMIN;
     const m = await mundo({}, [{ lista: 'APIH_Config', id: k, j: { n: 'Ada Admin', v: { sem: { t: [{ id: 't1' }], aj: { x: 15 } } } } }]);
-    await adm(m, c => ajustes.apih_guardar_ajuste.run(c, { p_clave: k, p_valor: { n: 'Ada Admin', v: { ui: 'pro', sem: { visita: 'hoy', t: [] } } } }));
+    await adm(m, async c => ajustes.apih_guardar_ajuste.run(c, { p_clave: k, p_version: (await c.uow.row('APIH_Config', k))!.actualizado, p_valor: { n: 'Ada Admin', v: { ui: 'pro', sem: { visita: 'hoy', t: [] } } } }));
     expect(m.fila('APIH_Config', k).v).toEqual({ ui: 'pro', sem: { visita: 'hoy', t: [{ id: 't1' }], aj: { x: 15 } } });
   });
 

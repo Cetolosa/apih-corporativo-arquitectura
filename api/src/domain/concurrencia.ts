@@ -27,7 +27,7 @@ export function compararConAntes(j: Obj, antes: Obj, datos: Obj, montos = true):
 }
 
 /* como `norma`, pero sin depender del orden de las claves */
-const canon = (v: any): string => norma(isArr(v) ? (v.length ? v.map(canon) : '') : isObj(v) ? Object.keys(v).sort().map(k => [k, canon(v[k])]) : v);
+export const canon = (v: any): string => norma(isArr(v) ? (v.length ? v.map(canon) : '') : isObj(v) ? Object.keys(v).sort().map(k => [k, canon(v[k])]) : v);
 /** Conflicto si lo guardado ya no es lo que la persona veía (`previo`) ni lo que quiere dejar (`nuevo`) */
 export function exigirSinCambios(actual: any, previo: any, nuevo: any, campo: string): void {
   const a = canon(actual);

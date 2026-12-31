@@ -52,7 +52,7 @@ export const COMANDO_ARGS: Record<string, [string[], string[]]> = {
   apih_hito_estado: C('p_id p_completado', 'p_id'), apih_guardar_hito: C('p_id p_datos p_antes', 'p_datos'),
   apih_guardar_subfase: C('p_ini p_id p_datos p_antes', 'p_ini p_datos'), apih_eliminar_subfase: C('p_ini p_id', 'p_ini p_id'),
   apih_cargar_lote: C('p_origen p_ini p_items p_simular', 'p_items'), apih_importar_iniciativas: C('p_items p_simular', 'p_items'), apih_importar_proyecto: C('p_ini p_archivo p_simular', 'p_ini p_archivo'),
-  apih_registrar_consumo: C('p_id p_gastado p_nota p_antes', 'p_id'), apih_confirmar_consumo: C('p_id', 'p_id'),
+  apih_registrar_consumo: C('p_id p_gastado p_nota p_antes', 'p_id'), apih_confirmar_consumo: C('p_id p_antes', 'p_id'),
   apih_guardar_iniciativa: C('p_id p_tipo p_datos p_antes', 'p_datos'), apih_eliminar_iniciativa: C('p_id', 'p_id'), apih_eliminar: C('p_id p_lista', 'p_id p_lista'),
   apih_guardar_documento: C('p_ini p_id p_datos p_antes', 'p_ini p_datos'), apih_quitar_documento: C('p_id', 'p_id'),
   apih_comentar: C('p_ini p_tema p_texto p_en_pres', 'p_texto'),
