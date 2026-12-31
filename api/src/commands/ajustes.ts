@@ -1,6 +1,7 @@
 /* Ajustes, importancia y pendientes personales (J1): el servidor valida y calcula; la SPA solo presenta.
    apih_guardar_ajuste (única vía de escritura de APIH_Config), apih_ajustar_paso, apih_guardar_tarea, apih_tarea_estado.
    Equivalen a las funciones del mismo nombre del prototipo (migración 20261029000200_residuos_j1). */
+import { exigirCatalogosEnUso } from './metodologia.js';
 import { T, arr, err, deny, isObj, type Obj } from '../lib/j.js';
 import { dia, fechaValida } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
@@ -64,6 +65,7 @@ export async function guardarAjuste(ctx: Ctx, clave: any, valor: any, version?: 
     if (prev.datos === 'p1.' + txt) return { clave: k, version: prev.actualizado };
     if (prev.actualizado !== version) conflicto(k);
   }
+  if (k === 'cfg' && prev) await exigirCatalogosEnUso(ctx, jd(prev) ?? {}, valor);
   let nueva = '';
   await conInterno(ctx, async () => {
     for (const r of await ctx.uow.rows('APIH_Config')) if (r.id.startsWith(k + '#')) await borrarFilaCmd(ctx, 'APIH_Config', r.id);   // trozos de versiones anteriores

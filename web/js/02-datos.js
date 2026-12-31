@@ -371,7 +371,7 @@ export const DataService = {
     let fail = null, done = 0, ajenos = null, otros = false;
     for (const op of ops) {
       try { await this.svc.saveSetting(op.k, op.v, ver); this.snap.settings.set(op.k, op.sig); done++; this.setStatus({ pending: ops.length - done }); }
-      catch (e) { fail = fail || e; if (e.status === 409 && this.svc.controlaCambios) ajenos = e; else otros = true; }
+      catch (e) { fail = fail || e; if ((e.status === 409 && this.svc.controlaCambios) || e.status === 400) ajenos = e; else otros = true; }   // 400 = rechazo por regla: reintentar no lo arregla
     }
     this.busy = false;
     if (ajenos && !otros) {   // otra persona guardó antes: no se reintenta encima; se muestra lo vigente y se repite a mano

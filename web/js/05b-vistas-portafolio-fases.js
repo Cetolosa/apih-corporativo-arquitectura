@@ -5,7 +5,7 @@ import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, kv, confirmBox, downlo
 import { people } from './03b-interfaz-excel-formularios.js';
 import { cmdServidor, diasEnFase, nextHito, priorScore, semFase } from './04-flujos.js';
 import { avanceCalc, avanceEf, avanceManualDe } from './01-nucleo.js';
-import { FZ_TABS, GROUPS, PCELL, bindDnD, cutDesc, descIco, faseDescDe, faseNotaP, fasesVentana, fzEscala, fzGrid, fzHito, fzOn, fzRiesgosFase, fzRsk, fzTx, fzd, hitoDescDe, hitosFuera, hitosSub, planBars, rangoTx, starsCnt, subActual, subDescDe, subFuera, subfasesDe, ventanaDe } from './05-vistas.js';
+import { FZ_TABS, GROUPS, PCELL, bindDnD, DESC_MAX, descIco, faseDescDe, faseNotaP, fasesVentana, fzEscala, fzGrid, fzHito, fzOn, fzRiesgosFase, fzRsk, fzTx, fzd, hitoDescDe, hitosFuera, hitosSub, planBars, rangoTx, starsCnt, subActual, subDescDe, subFuera, subfasesDe, ventanaDe } from './05-vistas.js';
 
 
 /* ======================= PORTFOLIO ======================= */
@@ -228,6 +228,7 @@ function subfaseForm(s, iniId, fase) {
 export function sfImportar(i, lista, warn, sink) {   /* sink: si se pasa, los hitos que siguen a su subfase se anotan ahí (los cambia el servidor) en vez de editarse aquí */
   (Array.isArray(lista) ? lista : []).forEach(x => {
     if (!x || typeof x !== 'object' || typeof x.nombre !== 'string' || !x.nombre.trim() || x.nombre.length > 120) return warn('Subfase sin nombre válido (texto de hasta 120 caracteres; se omite)');
+    if (typeof x.desc === 'string' && x.desc.trim().length > DESC_MAX) return warn('Subfase «' + x.nombre + '»: la descripción admite hasta ' + DESC_MAX + ' caracteres (se omite)');
     if (x.resp != null && typeof x.resp !== 'string') return warn('Subfase «' + x.nombre + '»: responsable inválido');
     if (!fasesDe(i).includes(x.fase)) return warn('Subfase «' + x.nombre + '»: fase inválida para ' + tipoLbl(i).toLowerCase());
     const w = ventanaDe(i, x.fase); if (!w || !w.ini || !w.fin) return warn('Subfase «' + x.nombre + '»: la fase ' + x.fase + ' no tiene fechas');
@@ -237,8 +238,8 @@ export function sfImportar(i, lista, warn, sink) {   /* sink: si se pasa, los hi
     const ya = subfasesDe(i).find(s => (x.id && s.id === x.id) || (s.fase === x.fase && _nrm(s.nombre) === _nrm(x.nombre)));
     if (ya) { const faseAnt = ya.fase; Object.assign(ya, { nombre: x.nombre.trim(), fase: x.fase, inicio: ini, fin, resp: x.resp != null ? x.resp : (ya.resp || '') });
       // N-F-04: si la subfase cambia de fase, sus hitos la siguen (y los que no cuadran quedan sin subfase)
-      if (faseAnt !== x.fase) (St.hitos || []).forEach(h => { if (h.ini === i.id && h.subfase === ya.id) { if (sink) sink.push({ id: h.id, fase: x.fase }); else h.fase = x.fase; } }); if (typeof x.desc === 'string') { if (x.desc.trim()) ya.desc = cutDesc(x.desc.trim()); else delete ya.desc; } }
-    else { if (subfasesDe(i).length >= 60) return warn('Subfase «' + x.nombre + '»: máximo 60 por iniciativa'); i.subfases = subfasesDe(i).concat([{ id: sfNextId(i), nombre: x.nombre.trim(), fase: x.fase, inicio: ini, fin, resp: x.resp || '', ...(typeof x.desc === 'string' && x.desc.trim() ? { desc: cutDesc(x.desc.trim()) } : {}) }]); }
+      if (faseAnt !== x.fase) (St.hitos || []).forEach(h => { if (h.ini === i.id && h.subfase === ya.id) { if (sink) sink.push({ id: h.id, fase: x.fase }); else h.fase = x.fase; } }); if (typeof x.desc === 'string') { if (x.desc.trim()) ya.desc = x.desc.trim(); else delete ya.desc; } }
+    else { if (subfasesDe(i).length >= 60) return warn('Subfase «' + x.nombre + '»: máximo 60 por iniciativa'); i.subfases = subfasesDe(i).concat([{ id: sfNextId(i), nombre: x.nombre.trim(), fase: x.fase, inicio: ini, fin, resp: x.resp || '', ...(typeof x.desc === 'string' && x.desc.trim() ? { desc: x.desc.trim() } : {}) }]); }
   });
 }
 /* referencia de subfase en un hito: id o nombre (si hay nombres repetidos en distintas fases, se usa la fase del hito) */

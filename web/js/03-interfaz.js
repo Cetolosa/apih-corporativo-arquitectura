@@ -587,6 +587,12 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('input', e => { const r = e.target; if (r && r.dataset && r.dataset.rng != null && r.nextElementSibling) r.nextElementSibling.textContent = r.value + r.dataset.rng; });
 document.addEventListener('submit', e => { if (e.target && e.target.id === 'mform') e.preventDefault(); }, true);
+/* el navegador recorta sin avisar lo que se pega (o arrastra) sobre un campo con maxlength: se rechaza completo y se dice por qué */
+['paste', 'drop'].forEach(ev => document.addEventListener(ev, e => {
+  const el = e.target, max = el && el.maxLength, d = e.clipboardData || e.dataTransfer; if (!(max > 0) || !d) return;
+  const t = d.getData('text').replace(/\r\n/g, '\n'), sel = ev === 'paste' ? (el.selectionEnd - el.selectionStart) || 0 : 0;
+  if (el.value.length - sel + t.length > max) { e.preventDefault(); toast('El texto no cabe (máximo ' + max + ' caracteres): no se pegó nada', 'err'); }
+}, true));
 document.addEventListener('input', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') { const f = Chg[el.dataset.chg]; if (f && el.dataset.live !== 'no' && !espera(el, 'input')) { clearTimeout(Chg._dt); Chg._dt = setTimeout(() => f(el, e), 180); } } });
 document.addEventListener('change', e => { const el = e.target.closest('[data-chg]'); if (!el) return; if (['text', 'search'].includes(el.type) || el.tagName === 'TEXTAREA') return; const f = Chg[el.dataset.chg]; if (f && !espera(el, 'change')) f(el, e); });
 document.addEventListener('keydown', e => {

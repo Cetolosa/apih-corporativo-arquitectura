@@ -1,5 +1,5 @@
 /* Cargas masivas y consumo: apih_cargar_lote, apih_importar_iniciativas, apih_registrar_consumo, apih_confirmar_consumo. */
-import { T, arr, err, deny, isArr, isObj, merge, norm, num, txt, vacio, ApihError, type Obj } from '../lib/j.js';
+import { T, arr, objOr, err, deny, isArr, isObj, merge, norm, num, txt, vacio, ApihError, type Obj } from '../lib/j.js';
 import { add, dia, fechaValida, fmtFecha, fmtN } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { ventanas } from '../domain/plan.js';
@@ -55,6 +55,18 @@ const impNum = (v: any, lo: number, hi: number): number | undefined => {
 const impFec = (v: any): string | undefined => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && fechaValida(v) && v >= '1900-01-01' && v <= '2100-12-31' ? v : undefined);
 const def = <T extends Obj>(o: T): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined && v !== null));
 
+/** Un texto que no cabe no se recorta: la iniciativa completa queda sin importar, con el motivo */
+function exigirTextos(x: Obj): void {
+  const cabe = (v: any, mx: number, que: string) => { const n = typeof v === 'string' ? [...v.trim()].length : 0; if (n > mx) err(`${que} tiene ${n} caracteres y admite ${mx}: acórtalo y vuelve a importar`); };
+  cabe(x.titulo, 200, 'el título');
+  for (const k of ['desc', 'logros', 'proximos', 'bc', 'resumen', 'issue', 'riesgoTxt']) cabe(x[k], 500, `«${k}»`);
+  for (const t of arr(x.tags)) cabe(t, 40, 'una etiqueta');
+  for (const v of Object.values(objOr(x.faseNota))) cabe(v, 500, 'una nota de fase');
+  for (const h of arr(x.hitos)) if (isObj(h)) { cabe(h.nombre, 200, 'el nombre de un hito'); cabe(h.desc, 500, 'la descripción de un hito'); }
+  for (const s of arr(x.subfases)) if (isObj(s)) { cabe(s.nombre, 120, 'el nombre de una subfase'); cabe(s.desc, 500, 'la descripción de una subfase'); }
+  for (const r of arr(x.riesgos)) if (isObj(r)) { cabe(r.desc, 500, 'la descripción de un riesgo'); cabe(r.mit, 500, 'la mitigación de un riesgo'); }
+}
+
 /** apih_importar_iniciativas */
 export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
   const per = await ctx.uow.perfil(ctx.real);
@@ -74,6 +86,7 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
         if (dup) { omitidas.push(T(x, 'titulo')!.trim()); continue; }
         const pr = T(x, 'tipo') === 'Propuesta', lst = pr ? 'APIH_Propuestas' : 'APIH_Proyectos', pre = pr ? 'PROP' : 'PRJ';
         const fs = await ctx.fases(pr);
+        exigirTextos(x);
         const san = def({
           titulo: impTxt(x.titulo, 200), desc: impTxt(x.desc, 500), logros: impTxt(x.logros, 500), proximos: impTxt(x.proximos, 500), bc: impTxt(x.bc, 500), resumen: impTxt(x.resumen, 500), issue: impTxt(x.issue, 500), riesgoTxt: impTxt(x.riesgoTxt, 500),
           lider: impEnm(x.lider), sponsor: impEnm(x.sponsor), negocio: impEnm(x.negocio), proveedor: impEnm(x.proveedor), area: impEnm(x.area), categoria: impEnm(x.categoria), prioridad: impEnm(x.prioridad), moneda: impEnm(x.moneda), rag: impEnm(x.rag),
@@ -129,7 +142,7 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
           for (const s of x.subfases) {
             if (!isObj(s) || typeof s.nombre !== 'string') continue;
             const m = [...s.nombre.trim()].slice(0, 120).join('');
-            if (m === '' || [...s.nombre].length > 520) { avisos.push(`${tit}: Subfase sin nombre válido (texto de hasta 120 caracteres; se omite)`); continue; }
+            if (m === '') { avisos.push(`${tit}: Subfase sin nombre válido (texto de hasta 120 caracteres; se omite)`); continue; }
             const faseSf = T(s, 'fase');
             if (faseSf === null || !fs.includes(faseSf)) { avisos.push(`${tit}: Subfase «${m}»: fase inválida para ${pr ? 'propuesta' : 'proyecto'}`); continue; }
             const w = v.find(e => T(e, 'fase') === faseSf);
