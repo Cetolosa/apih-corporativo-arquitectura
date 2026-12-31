@@ -69,6 +69,13 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
     return { filas: out, total: primera.total, totales: primera.totales, semanas: primera.semanas };
   };
 
+  it('cada página de registros es el recorte exacto de la lista completa, por perfil (H21)', async () => {
+    for (const email of [ADM, ED, RES, TODO]) {
+      const todo = await como(email, c => listar(c, 'APIH_Hitos', 0, 1_000_000));
+      for (let off = 0; off <= todo.length; off += 7) expect(await como(email, c => listar(c, 'APIH_Hitos', off, 7))).toEqual(todo.slice(off, off + 7));
+    }
+  }, 120_000);
+
   it('la marca cuenta lo escrito fuera de la API y no los guardados propios', async () => {
     const n = () => como(ADM, c => stamp(c)).then(s => s.n);
     const antes = await n();
@@ -629,6 +636,37 @@ describe.skipIf(!SERVER)('Azure SQL real · lista de hitos indexada', () => {
       INSERT INTO apih.registros (lista, id, datos, area)
       SELECT N'APIH_Proyectos', CONCAT(N'v10-ini', k), CONCAT(N'p1.{"id":"v10-ini', k, N'","titulo":"Iniciativa ', k, N'","tipo":"Proyecto","fase":"Planificación","avance":0,"area":"', ${areasCaso}, N'","estado":"En curso","lider":"Persona ', k % 150, N'"}'), CONCAT(${areasCaso}, CASE WHEN k % 6 = 4 THEN N'' ELSE N',' END, N'@v10-ini', k) FROM n`);
   };
+
+  it('indicadores: fase propia, máximo personal, cancelados e hitos delegados dan lo mismo indexado que en la referencia', async () => {
+    const cfg = await como(null, c => c.cfg(), true);
+    await poner('APIH_Config', 'cfg', { ...cfg, metodo: { ...(cfg.metodo ?? {}), fasesPrj: ['Planificación', 'Ejecución', 'Piloto', 'Transición', 'Cierre'] }, capPers: { 'capacidad uno': 1 } });
+    const base = { area: 'V10A', tipo: 'Proyecto', estado: 'En curso', fase: 'Piloto', lider: 'Capacidad Uno', inicioPlan: dia(-60), finPlan: dia(60), actualizada: dia(0), rag: 'Verde', presupuesto: 100, beneficio: 200 };
+    await poner('APIH_Proyectos', 'V10-X1', { ...base, titulo: 'Piloto' });
+    await poner('APIH_Proyectos', 'V10-X2', { ...base, titulo: 'Sucesora', deps: ['V10-X3'] });
+    await poner('APIH_Proyectos', 'V10-X3', { ...base, titulo: 'Cancelada', estado: 'Cancelado' });
+    await poner('APIH_Hitos', 'v10-x1', { ini: 'V10-X3', nombre: 'De cancelado', fecha: dia(3) });
+    await poner('APIH_Hitos', 'v10-x2', { ini: 'V10-X1', nombre: 'Delegado', fecha: dia(-2), resp: 'v10.ed' });
+    await poner('APIH_Riesgos', 'v10-xr', { ini: 'V10-X3', desc: 'De cancelado', prob: 5, imp: 5, estado: 'Abierto' });
+    await poner('APIH_Compromisos', 'v10-xc', { ini: 'V10-X1', texto: 'Anulado', resp: 'v10.ed', estado: 'Cancelado', limite: dia(1) });
+    await cargarResumenes(b, 200);
+    const sinUid = (r: any) => ({ ...r, filas: r.filas.map(({ uid, ...x }: any) => x) });
+    for (const email of [ADM, ED]) for (const area of ['', 'V10A']) {
+      const a = { p_filtros: { area } }, caso = `${email} ${area}`;
+      expect(await como(email, c => inicio(c, a)), 'inicio ' + caso).toEqual(await como(email, c => inicio(c, a, true)));
+      expect(await como(email, c => resumenEjecutivo(c, a)), 'resumen ' + caso).toEqual(await como(email, c => resumenEjecutivo(c, a, true)));
+      expect(await como(email, c => contadores(c, a)), 'contadores ' + caso).toEqual(await como(email, c => contadores(c, a, true)));
+      expect(sinUid(await como(email, c => pantallaAnalisis(c, a))), 'análisis ' + caso).toEqual(sinUid(await como(email, c => pantallaAnalisis(c, a, true))));
+      expect(await como(email, c => listaTramites(c, 'acu', { p_filtros: { area, vista: 'todos', estado: '' } })), 'compromisos ' + caso)
+        .toEqual(await como(email, c => listaTramites(c, 'acu', { p_filtros: { area, vista: 'todos', estado: '' } }, true)));
+    }
+    expect(await como(ED, c => trabajo(c, []))).toEqual(await como(ED, c => trabajo(c, [], true)));
+    expect((await como(ED, c => trabajo(c, [])) as any).trabajo.map((x: any) => x.id)).toContain('v10-x2');
+    // las demás pruebas comparten la base: se deja como estaba
+    await poner('APIH_Config', 'cfg', cfg);
+    for (const [lista, id] of [['APIH_Hitos', 'v10-x1'], ['APIH_Hitos', 'v10-x2'], ['APIH_Riesgos', 'v10-xr'], ['APIH_Compromisos', 'v10-xc'], ['APIH_Proyectos', 'V10-X2'], ['APIH_Proyectos', 'V10-X1'], ['APIH_Proyectos', 'V10-X3']] as const)
+      await como(null, c => borrarFila(c, lista, id), true);
+    await cargarResumenes(b, 200);
+  }, 600_000);
 
   it(`bitácora con ${VOL.toLocaleString('es-CL')} entradas: una página en menos de 1 s`, async () => {
     await iniciativasDeVolumen();

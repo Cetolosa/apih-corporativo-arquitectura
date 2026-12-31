@@ -10,6 +10,7 @@ import { hallazgos } from './hallazgos.js';
 import { avisos } from './avisos.js';
 import { cielo, MAX_CIELO } from './cielo.js';
 import { cmdEscritura, cmdLectura, bool } from './tipos.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 
 /** apih_calculos: todo lo derivado que muestra la SPA */
 export async function calculos(ctx: Ctx): Promise<Obj> {
@@ -102,14 +103,15 @@ export async function accionRecuperacion(ctx: Ctx, id: string): Promise<Obj> {
   const ir = await ctx.ini(id);
   if (!ir || !(await ctx.veArea(ir.area))) noExiste(`la iniciativa ${id} no existe`);
   const i = jd(ir!)!;
-  const cr = (await ctx.uow.rows('APIH_Comites')).filter(r => jd(r) && T(jd(r)!, 'estado') === 'Programado')
+  const hoy = await ctx.hoy();
+  const cr = (await ctx.uow.rows('APIH_Comites')).filter(r => jd(r) && T(jd(r)!, 'estado') === 'Programado' && (T(jd(r)!, 'fecha') ?? '') >= hoy)
     .sort((a, b) => ((T(jd(a)!, 'fecha') ?? '') < (T(jd(b)!, 'fecha') ?? '') ? -1 : (T(jd(a)!, 'fecha') ?? '') > (T(jd(b)!, 'fecha') ?? '') ? 1 : a.id < b.id ? -1 : 1))[0];
-  if (!cr) err('no hay un comité programado');
+  if (!cr) err('no hay un comité programado de hoy en adelante: programa uno antes de crear la acción');
   const aid = 'ACC-' + randomBytes(2).toString('hex');
   const c = jd(cr)!;
-  await escribirPlano(ctx, 'APIH_Comites', cr.id, merge(c, { acciones: [...arr(c.acciones), { id: aid, texto: `Plan de recuperación de cronograma: ${T(i, 'titulo')}`, resp: T(i, 'lider'), limite: add(await ctx.hoy(), 7), estado: 'Abierta', ini: id }] }));
-  await bitacora(ctx, id, 'Cambio', 'Acción de recuperación creada por el Reglas PMO');
-  return { id: aid, comite: cr.id };
+  await escribirPlano(ctx, 'APIH_Comites', cr.id, merge(c, { acciones: [...arr(c.acciones), { id: aid, texto: `Plan de recuperación de cronograma: ${T(i, 'titulo')}`, resp: T(i, 'lider'), limite: add(hoy, 7), estado: 'Abierta', ini: id }] }));
+  await bitacora(ctx, id, 'Cambio', `Acción de recuperación creada por el Reglas PMO en el comité ${cr.id} (${fmtD(T(c, 'fecha'))})`);
+  return { id: aid, comite: cr.id, fecha: T(c, 'fecha') };
 }
 export async function recordarAvance(ctx: Ctx, id: string): Promise<Obj> {
   if (!(await ctx.gobierna())) deny('solo quien gobierna envía recordatorios');
@@ -143,19 +145,21 @@ export async function actualizacionSemanal(ctx: Ctx, id: string, datos: Obj | nu
     const avN = Number(da);
     const ragN = txt(d, 'rag') ?? T(i0, 'rag');
     if (ragN !== null && !['Verde', 'Ámbar', 'Rojo'].includes(ragN)) err('la salud debe ser Verde, Ámbar o Rojo', 'rag');
-    const finN = txt(d, 'finEst') ?? T(i0, 'finEst');
+    // campo ausente: se conserva; vacío explícito: borra
+    const finN = has(d, 'finEst') ? txt(d, 'finEst') : T(i0, 'finEst');
+    const libre = (k: string): string => (has(d, k) ? T(d, k) : T(i0, k)) ?? '';
     if (finN !== null && !/^\d{4}-\d{2}-\d{2}$/.test(finN)) err('fecha de fin estimado inválida', 'finEst');
     const diffs: string[] = [];
     if (avN !== avO) diffs.push(`Avance ${rnd(avO)}% → ${rnd(avN)}%`);
     if (ragN !== T(i0, 'rag')) diffs.push(`RAG ${T(i0, 'rag') ?? '—'} → ${ragN}`);
     if ((finN ?? '') !== (T(i0, 'finEst') ?? '')) diffs.push(`Fin estimado ${fmtD(T(i0, 'finEst'))} → ${fmtD(finN)}`);
-    const patch: Obj = { rag: ragN, finEst: finN, logros: txt(d, 'logros') ?? T(i0, 'logros') ?? '', proximos: T(d, 'proximos') ?? '', issue: T(d, 'issue') ?? '' };
+    const patch: Obj = { rag: ragN, finEst: finN, logros: libre('logros'), proximos: libre('proximos'), issue: libre('issue') };
     const est = arr(i0.est).filter((x: any) => String(x) !== 'all' && has(patch, String(x)) && has(i0, String(x)) && jeq(i0[String(x)], patch[String(x)]));
     i = merge(i, patch, { avanceManual: rnd(avN), est });
     texto = 'Actualización semanal' + (diffs.length ? ': ' + diffs.join('; ') : ': sin cambios de indicadores')
       + (txt(d, 'logros') !== null ? '. Logros: ' + T(d, 'logros') : '') + (txt(d, 'proximos') !== null ? '. Próximos: ' + T(d, 'proximos') : '') + (txt(d, 'issue') !== null ? '. Issue: ' + T(d, 'issue') : '');
   }
-  i = merge(i, { actualizada: hoy });
+  i = merge(i, { actualizada: hoy, ultimoInforme: hoy });
   await escribirCmd(ctx, 'APIH_Proyectos', id, i);
   // foto semanal de la fase actual y de cada subfase
   i = jd(await ctx.uow.row('APIH_Proyectos', id))!;
@@ -189,5 +193,5 @@ export const seguimiento = {
   apih_accion_recuperacion: cmdEscritura(async (ctx, a) => accionRecuperacion(ctx, a.p_id)),
   apih_recordar_avance: cmdEscritura(async (ctx, a) => recordarAvance(ctx, a.p_id)),
   apih_avance_auto: cmdEscritura(async (ctx, a) => avanceAuto(ctx, a.p_id)),
-  apih_actualizacion_semanal: cmdEscritura(async (ctx, a) => actualizacionSemanal(ctx, a.p_id, a.p_datos ?? null, bool(a.p_sin_novedades))),
+  apih_actualizacion_semanal: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, null, a); return actualizacionSemanal(ctx, a.p_id, a.p_datos ?? null, bool(a.p_sin_novedades)); }),
 };

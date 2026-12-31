@@ -1,9 +1,9 @@
-import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo } from './types.js';
+import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo, ClaveFila } from './types.js';
 
 export interface Clock { now(): Date }
 export const relojReal: Clock = { now: () => new Date() };
 
-const porId = (a: Row, b: Row): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const porId = (a: ClaveFila, b: ClaveFila): number => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 let ultimo = 0;
 /** Marca de tiempo estrictamente creciente (clock_timestamp()): es la versión de cada fila */
 export function marcaTiempo(c: Clock): string {
@@ -62,6 +62,11 @@ export class UnitOfWork {
     const out: Row[] = [];
     for (const id of ids) { const r = await this.row(l, id); if (r) out.push(r); }
     return out;
+  }
+  /** Las filas de una lista sin sus datos, en el mismo orden que `rows`; no carga la lista si el almacén lo permite */
+  async claves(l: string): Promise<ClaveFila[]> {
+    if (this.listas.has(l) || this.todoCargado || this.parches.has(l) || !this.backend.claves) return this.rows(l);
+    return (await this.backend.claves(l)).sort(porId);
   }
   /** Filas de una lista ordenadas por id */
   async rows(l: string): Promise<Row[]> {

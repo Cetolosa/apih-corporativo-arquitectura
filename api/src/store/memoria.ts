@@ -1,4 +1,5 @@
-import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo } from './types.js';
+import { ApihError } from '../lib/j.js';
+import type { Audit, Backend, Cambio, Meta, Perfil, Row, SesionComo, ClaveFila } from './types.js';
 
 export const CLAVES_MONTO = ['presupuesto', 'gastado', 'beneficio', 'ahorroReal', 'monto', 'costo', 'pNue', 'pAnt'];
 
@@ -15,6 +16,7 @@ export class MemoriaBackend implements Backend {
   private k = (l: string, i: string) => l + '\u0001' + i;
 
   async loadList(lista: string): Promise<Row[]> { return [...this.rows.values()].filter(r => r.lista === lista).map(r => ({ ...r })); }
+  async claves(lista: string): Promise<ClaveFila[]> { return [...this.rows.values()].filter(r => r.lista === lista).map(({ id, area, propietario }) => ({ lista, id, area, propietario })); }
   async loadRow(lista: string, id: string): Promise<Row | null> { const r = this.rows.get(this.k(lista, id)); return r ? { ...r } : null; }
   async loadAll(): Promise<Row[]> { return [...this.rows.values()].map(r => ({ ...r })); }
   async loadPerfiles(): Promise<Perfil[]> { return [...this.perfiles.values()].map(p => ({ ...p, areas: [...p.areas], proyectos: [...p.proyectos] })); }
@@ -27,6 +29,15 @@ export class MemoriaBackend implements Backend {
   async yaAplicada(email: string, op: string): Promise<boolean> { return this.operaciones.has(this.k(email, op)); }
 
   async commit(cs: Cambio[]): Promise<void> {
+    // como la clave primaria de la base: un alta nunca sobrescribe (se revisa antes de aplicar nada)
+    const hay = new Map<string, boolean>();
+    for (const c of cs) {
+      if (c.t === 'del') hay.set(this.k(c.lista, c.id), false);
+      if (c.t !== 'put') continue;
+      const k = this.k(c.row.lista, c.row.id);
+      if (c.nuevo && (hay.get(k) ?? this.rows.has(k))) throw new ApihError(`el id «${c.row.id}» ya existe`, '23505');
+      hay.set(k, true);
+    }
     for (const c of cs) {
       switch (c.t) {
         case 'put': this.rows.set(this.k(c.row.lista, c.row.id), { ...c.row }); break;

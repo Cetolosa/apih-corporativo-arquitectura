@@ -1,5 +1,6 @@
 /* Comités: apih_guardar_comite, apih_comite_agregar/quitar/marcar/cerrar/armar/sugerido. */
 import { T, arr, deny, err, isArr, isObj, merge, noExiste, txt, limpiar, type Obj } from '../lib/j.js';
+import { compararConAntes, sinCambiosAjenos } from '../domain/concurrencia.js';
 import { fmtFecha } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
 import { bitacora, escribirPlano, exigirCampos, nuevoId } from '../domain/pipeline.js';
@@ -35,7 +36,7 @@ export async function guardarComite(ctx: Ctx, pId: string | null, pDatos: Obj): 
   if (txt(x, 'nombre') === null) err('escribe el nombre del comité', 'nombre');
   if (txt(x, 'fecha') === null) err('la fecha es obligatoria', 'fecha');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(T(x, 'fecha') ?? '')) err('fecha inválida', 'fecha');
-  if (txt(x, 'hora') !== null && !/^\d{2}:\d{2}$/.test(T(x, 'hora') ?? '')) err('hora inválida', 'hora');
+  if (txt(x, 'hora') !== null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(T(x, 'hora') ?? '')) err('hora inválida', 'hora');
   if (!['Programado', 'Realizado', 'Cancelado'].includes(T(x, 'estado') ?? 'Programado')) err('estado inválido', 'estado');
   x = merge({ estado: 'Programado' }, x);
   const id_ = nw ? await nuevoId(ctx, 'APIH_Comites', 'COM') : pId!;
@@ -51,7 +52,10 @@ export async function comiteAgregar(ctx: Ctx, pId: string, col: string, item: Ob
   let it: Obj, nid: string | null = null;
   if (col === 'temas') {
     if (txt(item, 't') === null) err('escribe el tema', 't');
-    if (txt(item, 'ini') !== null && !(await ctx.ini(T(item, 'ini')!))) err('la iniciativa no existe', 'ini');
+    if (txt(item, 'ini') !== null) {
+      const ir = await ctx.ini(T(item, 'ini')!);
+      if (!ir || !(await ctx.ve(ir))) err('la iniciativa no existe', 'ini');
+    }
     it = { t: T(item, 't')!.trim(), ini: txt(item, 'ini'), notas: T(item, 'notas') ?? '' };
   } else if (col === 'participantes') {
     if (txt(item, 'n') === null) err('indica el nombre', 'n');
@@ -67,12 +71,13 @@ export async function comiteAgregar(ctx: Ctx, pId: string, col: string, item: Ob
   await escribirPlano(ctx, 'APIH_Comites', pId, merge(x, { [col]: [...a, it] }));
   return { id: nid };
 }
-export async function comiteQuitar(ctx: Ctx, pId: string, col: string, ref: string): Promise<Obj> {
+export async function comiteQuitar(ctx: Ctx, pId: string, col: string, ref: string, antes?: Obj): Promise<Obj> {
   const x = await leer(ctx, pId);
   if (!['temas', 'acciones', 'compromisos'].includes(col)) err(`colección inválida ${col}`);
   let a = coleccion(x, col);
   if (col === 'temas') {
     if (!/^\d+$/.test(ref ?? '') || Number(ref) >= a.length) noExiste(`el tema ${ref} no existe`);
+    if (antes) compararConAntes(a[Number(ref)], antes, antes);   // el número de orden pudo pasar a otro tema
     a = a.filter((_, i) => i !== Number(ref));
   } else {
     if (!a.some(v => T(v, 'id') === ref)) noExiste(`${ref} no existe`);
@@ -143,9 +148,9 @@ export async function comiteSugerido(ctx: Ctx, pId: string, pIni: string): Promi
 }
 
 export const comites = {
-  apih_guardar_comite: cmdEscritura(async (ctx, a) => guardarComite(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_comite: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Comites', a); return guardarComite(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_comite_agregar: cmdEscritura(async (ctx, a) => comiteAgregar(ctx, a.p_id, a.p_col, isObj(a.p_item) ? a.p_item : {})),
-  apih_comite_quitar: cmdEscritura(async (ctx, a) => comiteQuitar(ctx, a.p_id, a.p_col, a.p_ref)),
+  apih_comite_quitar: cmdEscritura(async (ctx, a) => comiteQuitar(ctx, a.p_id, a.p_col, a.p_ref, isObj(a.p_antes) ? a.p_antes : undefined)),
   apih_comite_marcar: cmdEscritura(async (ctx, a) => comiteMarcar(ctx, a.p_id, a.p_col, a.p_ref, bool(a.p_valor))),
   apih_comite_cerrar: cmdEscritura(async (ctx, a) => comiteCerrar(ctx, a.p_id)),
   apih_comite_armar: cmdEscritura(async (ctx, a) => comiteArmar(ctx, a.p_id, a.p_tipo)),

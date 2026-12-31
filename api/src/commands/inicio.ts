@@ -3,14 +3,13 @@
 import { T, isObj, type Obj } from '../lib/j.js';
 import { Ctx } from '../domain/ctx.js';
 import { CATALOGO, MONEDAS } from '../domain/resumen.js';
-import { calculosBase, resumen } from './calculos.js';
+import { calculosBase, fasesActivas, resumen } from './calculos.js';
 import { filtroGlobal } from './contadores.js';
 import { alcance, inisDe, umbrales } from './listas.js';
 import { tolerancias } from './listaPortafolio.js';
 import { cmdLectura } from './tipos.js';
 
 export const TOPE_SALUD = 200;
-const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
 
 /** igual que el orden de la pantalla: sin valor al final y empates en el orden de llegada */
 const orden = <X>(lista: X[], clave: (x: X) => string | number | null, dir = 1): X[] =>
@@ -35,7 +34,8 @@ export async function inicio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj>
   const L = todas.filter(x => !x.prop), P = todas.filter(x => x.prop);
   const live = L.filter(x => g.viva(x.id)), pl = P.filter(x => g.viva(x.id));
   const t = (x: { j: Obj }, k: string): string => T(x.j, k) ?? '';
-  const act = L.filter(x => FASES_ACT.includes(t(x, 'fase')) && t(x, 'estado') === 'En curso');
+  const activas = await fasesActivas(ctx);
+  const act = L.filter(x => activas.includes(t(x, 'fase')) && t(x, 'estado') === 'En curso');
   const suma = (lista: typeof L, campo: string): Record<string, number> => lista.reduce<Record<string, number>>((m, x) => {
     const v = Number(T(x.j, campo)) || 0, mon = MONEDAS.includes(t(x, 'moneda')) ? t(x, 'moneda') : 'CLP';
     if (v) m[mon] = (m[mon] ?? 0) + v;
@@ -43,10 +43,11 @@ export async function inicio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj>
   }, {});
   const contar = (lista: typeof L, campo: string): Record<string, number> => lista.reduce<Record<string, number>>((m, x) => { m[t(x, campo)] = (m[t(x, campo)] ?? 0) + 1; return m; }, {});
   const sana = (id: string): boolean => !g.inis.has(id) || (g.viva(id) && g.enFiltro(id));
+  // H37: las tres cifras y la lista de riesgos comparten alcance: filtro de pantalla y sin cancelados ni finalizados
   const riesgos = g.riesgos.map(r => ({ id: r.id, ini: T(r.j, 'ini') ?? '', abierto: T(r.j, 'estado') !== 'Cerrado', expo: Number(cr[r.id]?.expo) || 0, critico: cr[r.id]?.critico === true })).filter(r => !g.sb(r.ini));
   const criticos = riesgos.filter(r => r.critico && sana(r.ini));
-  const enArea = (ini: string): boolean => !g.inis.has(ini) || g.enFiltro(ini);
-  const top = orden(riesgos.filter(r => r.abierto && (!criticos.length || enArea(r.ini))), r => -r.expo).slice(0, 6);
+  const abiertos = riesgos.filter(r => r.abierto && sana(r.ini));
+  const top = orden(abiertos, r => -r.expo).slice(0, 6);
   const hs = orden(g.hitos.map(r => ({ id: r.id, ini: T(r.j, 'ini') ?? '', fecha: T(r.j, 'fecha'), hecho: T(r.j, 'completado') === 'true' }))
     .filter(h => { const i = g.inis.get(h.ini); return !h.hecho && !!i && !i.prop && g.viva(h.ini) && g.enFiltro(h.ini); }), h => h.fecha);
   const decs = g.decisiones.filter(r => T(r.j, 'estado') === 'Pendiente' && !g.sb(T(r.j, 'ini') ?? ''));
@@ -65,12 +66,13 @@ export async function inicio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj>
       cerradas: L.filter(x => t(x, 'estado') === 'Finalizado').length
     },
     montos: { pres: suma(L.filter(x => t(x, 'estado') !== 'Cancelado'), 'presupuesto'), gas: suma(L.filter(x => t(x, 'estado') !== 'Cancelado'), 'gastado'),
-      presPipe: suma(pl, 'presupuesto'), valorPipe: suma(pl, 'beneficio'), beneficio: suma(live, 'beneficio') },
+      presPipe: suma(pl, 'presupuesto'), valorPipe: suma(pl, 'beneficio'),
+      beneficio: suma(L.filter(x => t(x, 'estado') !== 'Cancelado'), 'beneficio') },   // H49: mismo conjunto que `pres`, para que el ROI cuadre
     fases: { proyectos: contar(live, 'fase'), propuestas: contar(pl, 'fase'), activos: contar(act, 'fase') },
     estados: { proyectos: contar(L, 'estado'), propuestas: contar(P, 'estado') },
     rag: Object.fromEntries(CATALOGO.rag.map(r => [r, live.filter(x => t(x, 'rag') === r).length])),
-    riesgos: { abiertos: riesgos.filter(r => r.abierto).length, top: top.map(r => r.id) },
-    criticos: orden(live.filter(x => FASES_ACT.includes(t(x, 'fase')) || t(x, 'fase') === 'Cierre'), x => -crit(x.id)).slice(0, 6).map(x => x.id),
+    riesgos: { abiertos: abiertos.length, top: top.map(r => r.id) },
+    criticos: orden(live.filter(x => activas.includes(t(x, 'fase')) || t(x, 'fase') === 'Cierre'), x => -crit(x.id)).slice(0, 6).map(x => x.id),
     hitos: { vencidos: hs.filter(h => (h.fecha ?? '') < hoy).length, proximos: hs.filter(h => h.fecha != null && h.fecha >= hoy).slice(0, 6).map(h => h.id) },
     decisiones: { pendientes: decs.length, primeras: orden(decs, r => T(r.j, 'limite') || null).slice(0, 5).map(r => r.id) },
     trimestres,

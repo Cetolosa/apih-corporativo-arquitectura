@@ -56,7 +56,7 @@ stages:
           workingDirectory: $(Pipeline.Workspace)/apih/infra/terraform
           inlineScript: |
             export ARM_USE_OIDC=true ARM_CLIENT_ID=$servicePrincipalId ARM_OIDC_TOKEN=$idToken ARM_TENANT_ID=$tenantId
-            tofu init -input=false -backend-config="resource_group_name=$(TF_STATE_RG)" -backend-config="storage_account_name=$(TF_STATE_SA)" \
+            tofu init -input=false -lockfile=readonly -backend-config="resource_group_name=$(TF_STATE_RG)" -backend-config="storage_account_name=$(TF_STATE_SA)" \
               -backend-config="container_name=$(TF_STATE_CONTAINER)" -backend-config="key=$(TF_STATE_KEY)" -backend-config="use_azuread_auth=true"
             # ajustes opcionales del grupo de variables: si no están definidos, Azure DevOps deja el texto «$(X)» y se omiten
             opt() { case "$2" in ''|'$('*) ;; *) export "TF_VAR_$1=$2" ;; esac; }
@@ -105,7 +105,7 @@ stages:
                 workingDirectory: $(Pipeline.Workspace)/apih/infra/terraform
                 inlineScript: |
                   export ARM_USE_OIDC=true ARM_CLIENT_ID=$servicePrincipalId ARM_OIDC_TOKEN=$idToken ARM_TENANT_ID=$tenantId
-                  tofu init -input=false -backend-config="resource_group_name=$(TF_STATE_RG)" -backend-config="storage_account_name=$(TF_STATE_SA)" \
+                  tofu init -input=false -lockfile=readonly -backend-config="resource_group_name=$(TF_STATE_RG)" -backend-config="storage_account_name=$(TF_STATE_SA)" \
                     -backend-config="container_name=$(TF_STATE_CONTAINER)" -backend-config="key=$(TF_STATE_KEY)" -backend-config="use_azuread_auth=true"
                   az storage blob download --auth-mode login --account-name "$(TF_STATE_SA)" -c "$(TF_STATE_CONTAINER)" -n "planes/$(TF_STATE_KEY).$(Build.BuildId).tfplan" -f plan.tfplan --only-show-errors
                   tofu apply -input=false plan.tfplan
@@ -123,6 +123,8 @@ stages:
   # 3) Aplicación: migraciones hacia adelante, promoción de la imagen construida, SPA y sondas.
   - deployment: app_${{ parameters.ambiente }}
     displayName: Migraciones, API y SPA (${{ parameters.ambiente }})
+    # incluye la primera corrida de la tarea diaria; en un ejecutor de Microsoft sin paralelismo pagado el tope es 60 min igualmente
+    timeoutInMinutes: 90
     environment: ${{ parameters.ambienteAzdo }}
     pool: ${{ parameters.poolApp }}
     variables:
@@ -152,7 +154,7 @@ stages:
                   node tools/migrar.mjs --servidor "$(jq -r .sql_servidor.value $O)" --base "$(jq -r .sql_base.value $O)" \
                     --var IDENTIDAD_API="$(jq -r .identidad_api_nombre.value $O)" --var GRUPO_BI="$(SQL_GRUPO_BI)"
             - task: AzureCLI@2
-              displayName: Promover la imagen construida (sin reconstruir) y actualizar la Container App
+              displayName: Promover la imagen construida (sin reconstruir) a la Container App y a la tarea diaria
               inputs:
                 azureSubscription: ${{ parameters.conexion }}
                 scriptType: bash
@@ -169,6 +171,8 @@ stages:
                   docker tag $(imagen):$(Build.BuildId) "$ACR/$(imagen):$(Build.BuildId)"
                   docker push "$ACR/$(imagen):$(Build.BuildId)"
                   az containerapp update -n "$(jq -r .container_app.value $O)" -g "$(jq -r .resource_group.value $O)" --image "$ACR/$(imagen):$(Build.BuildId)"
+                  # la tarea diaria de tenedores usa la misma imagen (Terraform ignora los cambios de imagen de ambas)
+                  az containerapp job update -n "$(jq -r .job_tenedores.value $O)" -g "$(jq -r .resource_group.value $O)" --image "$ACR/$(imagen):$(Build.BuildId)"
                   echo "Imagen desplegada: $ACR/$(imagen):$(Build.BuildId) ($ID_CARGADO)"
             - task: AzureCLI@2
               displayName: Publicar la SPA, armar el paquete de Teams y verificar /salud y /listo
@@ -188,5 +192,33 @@ stages:
                   npx --yes @azure/static-web-apps-cli@$(swaCliVersion) deploy dist/web --deployment-token "$TOKEN"
                   TEAMS_APP_ID=$(TEAMS_APP_ID) node tools/teams-paquete.mjs --salida dist/apih-teams.zip
                   curl -fsS "$APIH_API_URL/salud" && curl -fsS "$APIH_API_URL/listo"
+            - task: AzureCLI@2
+              displayName: Primera corrida de la tarea diaria (tenedores) y verificación
+              inputs:
+                azureSubscription: ${{ parameters.conexion }}
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  O=$(Pipeline.Workspace)/salidas-${{ parameters.ambiente }}/salidas.json
+                  JOB=$(jq -r .job_tenedores.value $O); RG=$(jq -r .resource_group.value $O)
+                  ESPERADA="$(jq -r .acr_servidor.value $O)/$(imagen):$(Build.BuildId)"
+                  ACTUAL=$(az containerapp job show -n "$JOB" -g "$RG" --query "properties.template.containers[0].image" -o tsv)
+                  [ "$ACTUAL" = "$ESPERADA" ] || { echo "La tarea $JOB tiene la imagen $ACTUAL y se esperaba $ESPERADA"; exit 1; }
+                  EJECUCION=$(az containerapp job start -n "$JOB" -g "$RG" --query name -o tsv)
+                  [ -n "$EJECUCION" ] || { echo "No se obtuvo el nombre de la ejecución"; exit 1; }
+                  echo "Ejecución iniciada: $EJECUCION"
+                  # solo «Succeeded» aprueba; se espera hasta 30 minutos
+                  FIN=$((SECONDS + 1800))
+                  while [ $SECONDS -lt $FIN ]; do
+                    ESTADO=$(az containerapp job execution show -n "$JOB" -g "$RG" --job-execution-name "$EJECUCION" --query properties.status -o tsv || echo Desconocido)
+                    echo "Estado: $ESTADO"
+                    case "$ESTADO" in
+                      Succeeded) exit 0 ;;
+                      Failed|Stopped|Degraded) echo "La ejecución $EJECUCION terminó en $ESTADO: revisar sus registros en Log Analytics"; exit 1 ;;
+                    esac
+                    sleep 20
+                  done
+                  echo "La ejecución $EJECUCION no terminó en 30 minutos (puede seguir corriendo): revisarla antes de dar el despliegue por bueno"; exit 1
             - publish: $(Pipeline.Workspace)/apih/dist/apih-teams.zip
               artifact: apih-teams-${{ parameters.ambiente }}

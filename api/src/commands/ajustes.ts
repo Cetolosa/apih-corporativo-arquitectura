@@ -4,8 +4,9 @@
 import { T, arr, err, deny, isObj, type Obj } from '../lib/j.js';
 import { dia, fechaValida } from '../lib/fecha.js';
 import { Ctx, jd } from '../domain/ctx.js';
-import { borrarFilaCmd, conInterno, escribirFila } from '../domain/pipeline.js';
+import { borrarFilaCmd, contador, conInterno, escribirFila } from '../domain/pipeline.js';
 import { cmdEscritura } from './tipos.js';
+import { conflicto } from '../domain/concurrencia.js';
 
 const FECHA = /^\d{4}-\d{2}-\d{2}/;
 /** apih_imp_base: urgencia (0 hoy, 1 semana, 2 próximo) + cercanía de la fecha + criticidad */
@@ -32,11 +33,13 @@ const RANGOS: Record<string, [number, number]> = { umbralCritico: [1, 25], tolDe
 const CLAVE = /^(cfg|ptema|eventos|pres|ptpl|seq|cfgU:[^\s]{3,200}|psnap:[A-Za-z0-9_.-]{1,60})$/;
 
 /** apih_guardar_ajuste */
-export async function guardarAjuste(ctx: Ctx, clave: any, valor: any): Promise<Obj> {
+export async function guardarAjuste(ctx: Ctx, clave: any, valor: any, version?: any): Promise<Obj> {
   const k = String(clave ?? '').trim();
   if ((await ctx.rol()) === null) deny('sin acceso');
   if (!CLAVE.test(k)) err('clave de configuración no válida', 'p_clave');
   if (!(await puedeConfig(ctx, k))) deny(`sin permiso para guardar «${k}»`);
+  // los contadores de ids los lleva el servidor. La pantalla los envía al guardar: a quien no administra se le ignoran (un 403 la dejaría reintentando)
+  if (k === 'seq' && (await ctx.rol()) !== 'admin') return { clave: k, ignorado: true };
   const prev = await ctx.uow.row('APIH_Config', k);
   if (k.startsWith('psnap:') && (await ctx.rol()) !== 'admin' && prev && prev.propietario !== (await ctx.email())) deny(`sin permiso para guardar «${k}» (es de otra persona)`);
   const txt = JSON.stringify(valor ?? null);
@@ -45,6 +48,7 @@ export async function guardarAjuste(ctx: Ctx, clave: any, valor: any): Promise<O
   if (k === 'cfg' || k === 'ptema' || k === 'seq' || k.startsWith('psnap:')) { if (!esObj) err(`«${k}» debe ser un objeto`, 'p_valor'); }
   else if (k.startsWith('cfgU:')) { if (!esObj || !isObj(valor.v) || typeof valor.n !== 'string') err('la preferencia personal debe traer nombre (n) y valores (v)', 'p_valor'); }
   else if (!esObj && !esArr) err(`«${k}» debe ser una lista o un objeto`, 'p_valor');
+  if (k === 'seq') for (const [c, v] of Object.entries(valor)) if (contador(v) === null) err(`el contador «${c}» debe ser un número entero entre 0 y 1000000000000`, 'seq.' + c);
   if (k === 'cfg') {
     for (const [c, v] of Object.entries(valor)) {
       const r = RANGOS[c];
@@ -55,11 +59,17 @@ export async function guardarAjuste(ctx: Ctx, clave: any, valor: any): Promise<O
     if (at !== undefined && at !== null && (!Array.isArray(at) || at.length < 1 || at.length > 6 || at.some((x: any) => !isObj(x) || !String(x.n ?? '').trim() || String(x.n).trim().length > 60 || !/^#[0-9A-Fa-f]{6}$/.test(String(x.c ?? '')))))
       err('«niveles de atención» admite de 1 a 6 niveles, cada uno con nombre y color', 'cfg.atencion');
   }
+  /* edición concurrente: `version` es la de la fila que la pantalla leyó ('' = no existía). Guardar lo mismo que ya está no es conflicto. */
+  if (typeof version === 'string' && prev) {
+    if (prev.datos === 'p1.' + txt) return { clave: k, version: prev.actualizado };
+    if (prev.actualizado !== version) conflicto(k);
+  }
+  let nueva = '';
   await conInterno(ctx, async () => {
     for (const r of await ctx.uow.rows('APIH_Config')) if (r.id.startsWith(k + '#')) await borrarFilaCmd(ctx, 'APIH_Config', r.id);   // trozos de versiones anteriores
-    await escribirFila(ctx, 'APIH_Config', k, 'p1.' + txt);
+    nueva = (await escribirFila(ctx, 'APIH_Config', k, 'p1.' + txt)).row.actualizado;
   });
-  return { clave: k };
+  return { clave: k, version: nueva };
 }
 
 /** apih_sem_leer / apih_sem_poner: preferencias semanales de quien llama (pasos ajustados, pendientes, ocultos) */
@@ -127,7 +137,7 @@ export async function tareaEstado(ctx: Ctx, id: any, accion: any): Promise<Obj> 
 }
 
 export const ajustes = {
-  apih_guardar_ajuste: cmdEscritura((ctx, a) => guardarAjuste(ctx, a.p_clave, a.p_valor)),
+  apih_guardar_ajuste: cmdEscritura((ctx, a) => guardarAjuste(ctx, a.p_clave, a.p_valor, a.p_version)),
   apih_ajustar_paso: cmdEscritura((ctx, a) => ajustarPaso(ctx, a.p_k, a.p_aj)),
   apih_guardar_tarea: cmdEscritura((ctx, a) => guardarTarea(ctx, a.p_tarea ?? {})),
   apih_tarea_estado: cmdEscritura((ctx, a) => tareaEstado(ctx, a.p_id, a.p_accion)),

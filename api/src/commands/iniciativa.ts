@@ -1,5 +1,6 @@
 /* Alta/edición/baja de iniciativas y registros asociados: apih_guardar_iniciativa, apih_eliminar_iniciativa, apih_eliminar, documentos y comentarios. */
 import { T, arr, deny, err, isArr, isObj, jeq, merge, noExiste, norm, omit, txt, limpiar, has, distinct, type Obj } from '../lib/j.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { ISO, fechaValida, fechaDe, horaChile, hoyChile } from '../lib/fecha.js';
 import { Ctx, areas, areaVis, jd } from '../domain/ctx.js';
 import { setRangoPlan } from '../domain/plan.js';
@@ -43,7 +44,7 @@ export async function guardarIniciativa(ctx: Ctx, pId: string | null, pTipo: str
   }
   const lst = esProp ? 'APIH_Propuestas' : 'APIH_Proyectos';
   await exigirCampos(ctx, lst, pDatos, esProp ? ['areaArr', 'sE', 'sV', 'sF', 'sR'] : ['areaArr']);   // sE…sR: el puntaje del formulario, que abajo pasa a «score»
-  let d = limpiar(pDatos, ['id', 'tipo', 'fase', 'estado', 'estadoMotivo', 'estadoRev', 'faseDesde', 'proyecto', 'propuestaOrigen', 'avance', 'avanceCalc', 'hist', 'fasesFechas', 'michelin', 'base', 'baseHist', 'escalada', 'snapFase', 'creada', 'actualizada', 'est', 'origen', 'legacy', 'areaArr', 'sE', 'sV', 'sF', 'sR', 'score',
+  let d = limpiar(pDatos, ['id', 'tipo', 'fase', 'estado', 'estadoMotivo', 'estadoRev', 'faseDesde', 'proyecto', 'propuestaOrigen', 'avance', 'avanceCalc', 'hist', 'fasesFechas', 'michelin', 'base', 'baseHist', 'escalada', 'snapFase', 'creada', 'actualizada', 'ultimoInforme', 'est', 'origen', 'legacy', 'areaArr', 'sE', 'sV', 'sF', 'sR', 'score',
     'prioritaria', 'atencion', 'ruta']);   // hoja de ruta: solo apih_hoja_ruta_guardar
   let area: string | null;
   if (isArr(pDatos.areaArr) && pDatos.areaArr.length > 0) {
@@ -53,6 +54,8 @@ export async function guardarIniciativa(ctx: Ctx, pId: string | null, pTipo: str
   d = merge(d, { area: area ?? 'BISE' });
   const okArea = (await ctx.editaArea(T(d, 'area'))) || (!nw && JSON.stringify(areas(T(d, 'area'))) === JSON.stringify(areas(areaVis(r.area))));
   if (!okArea) deny('sin permiso sobre el área elegida', 'areaArr');
+  if (!nw && areas(T(d, 'area')).includes('Transversal') && !areas(r.area).includes('Transversal') && !(await ctx.gobierna()))
+    deny('solo el PMO (Administra o Responsable) puede pasar una iniciativa a Transversal', 'areaArr');
   if (esProp && ['sE', 'sV', 'sF', 'sR'].some(k => has(pDatos, k))) {
     for (const k of ['sE', 'sV', 'sF', 'sR']) { const v = T(pDatos, k); if (v !== null && !/^[1-5]$/.test(v)) err('el puntaje va de 1 a 5', k); }
     const n = (k: string) => (T(pDatos, k) === null ? null : Number(T(pDatos, k)));
@@ -123,7 +126,15 @@ export async function eliminarIniciativa(ctx: Ctx, id: string): Promise<Obj> {
   const r = await ctx.ini(id);
   if (!r) noExiste(`la iniciativa ${id} no existe`);
   if (!(await ctx.editaArea(r!.area))) deny('sin permiso sobre el área de la iniciativa');
+  if (!(await ctx.gobierna())) deny('solo el PMO (Administra o Responsable) puede eliminar una iniciativa');
   const x = jd(r) ?? {};
+  const abiertas: string[] = [];
+  for (const c of await ctx.uow.rows('APIH_Comites')) {
+    const j = jd(c);
+    for (const a of [...arr(j?.acciones), ...arr(j?.compromisos)])
+      if (T(a, 'ini') === id && !['Cerrada', 'Cumplido'].includes(T(a, 'estado') ?? '')) abiertas.push(T(j!, 'nombre') ?? c.id);
+  }
+  if (abiertas.length > 0) err(`no se puede eliminar: tiene ${abiertas.length} acción(es) o compromiso(s) de comité abiertos (${[...new Set(abiertas)].join(', ')}); ciérralos o quítalos primero`);
   const decs: string[] = [];
   for (const d of await ctx.uow.rows('APIH_Decisiones')) { const j = jd(d); if (j && T(j, 'ini') === id) decs.push(d.id); }
   let n = 0;
@@ -188,7 +199,7 @@ export async function guardarDocumento(ctx: Ctx, pIni: string, pId: string | nul
   let d: Obj = {}, did: string;
   if (nw) {
     const ir = await ctx.ini(pIni);
-    if (!ir) err('la iniciativa no existe', 'nombre');
+    if (!ir || !(await ctx.ve(ir))) err('la iniciativa no existe', 'nombre');
     if (!((await ctx.editaArea(ir!.area)) || (await ctx.gobierna()))) deny('no puedes agregar documentos a esta iniciativa');
   } else {
     const r = await ctx.uow.row('APIH_Documentos', pId!);
@@ -240,10 +251,10 @@ export async function comentar(ctx: Ctx, pIni: string | null, pTexto: string, pT
 }
 
 export const iniciativa = {
-  apih_guardar_iniciativa: cmdEscritura(async (ctx, a) => guardarIniciativa(ctx, a.p_id ?? null, a.p_tipo ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_iniciativa: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, null, a); return guardarIniciativa(ctx, a.p_id ?? null, a.p_tipo ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_eliminar_iniciativa: cmdEscritura(async (ctx, a) => eliminarIniciativa(ctx, a.p_id)),
   apih_eliminar: cmdEscritura(async (ctx, a) => eliminar(ctx, a.p_lista, a.p_id)),
-  apih_guardar_documento: cmdEscritura(async (ctx, a) => guardarDocumento(ctx, a.p_ini, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_documento: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Documentos', a); return guardarDocumento(ctx, a.p_ini, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_quitar_documento: cmdEscritura(async (ctx, a) => quitarDocumento(ctx, a.p_id)),
   apih_comentar: cmdEscritura(async (ctx, a) => comentar(ctx, a.p_ini ?? null, a.p_texto, a.p_tema ?? null, a.p_en_pres === undefined || a.p_en_pres === null ? true : bool(a.p_en_pres))),
 };

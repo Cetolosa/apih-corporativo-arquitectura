@@ -48,7 +48,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     const act0 = UI.flTab && lista.some(x => x[0] === UI.flTab) ? UI.flTab : (prim[0] || lista[0] || [])[0];
     const tab = x => `<button class="fl2-tab ${x[0] === act0 ? 'on' : ''} ${fOculta(x[0]) ? 'off' : ''}" data-act="fltab" data-k="${x[0]}" title="${esc(x[1])}" ${x[0] === act0 ? 'aria-current="true"' : ''}>${esc(({ cif: 'Cifras', sal: 'Salud', log: 'Logros' })[x[0]] || x[1])}</button>`;
     let phX = '', phLab = '';
-    const mkHead = () => { if (phLab) [...pf.querySelectorAll('.pill')].forEach(x => { if (x.textContent.trim() === phLab) x.remove(); }); const ult = i.actualizada ? diffD(hoy(), i.actualizada) : null;
+    const mkHead = () => { if (phLab) [...pf.querySelectorAll('.pill')].forEach(x => { if (x.textContent.trim() === phLab) x.remove(); }); const ult = i.ultimoInforme ? diffD(hoy(), i.ultimoInforme) : null;
       return `<div class="fl3"><div class="fl3-top"><button class="btn" data-act="flback">${icon('chevl', 13)}<span>Volver</span></button><span class="fl2-k">${kick}</span><span class="fl2-sp"></span>${acts}</div><div class="fl3-t"><h1>${R.title}</h1><div class="fl2-p">${pf.firstElementChild ? [...pf.childNodes].map(n => n.outerHTML || n.textContent).join('') : ''}</div></div><p class="mut fl3-sub">${[i.lider ? 'Líder ' + esc(i.lider) : '', i.sponsor ? 'Sponsor ' + esc(i.sponsor) : '', ult == null ? '' : 'Actualizado ' + (ult === 0 ? 'hoy' : 'hace ' + ult + (ult === 1 ? ' día' : ' días'))].filter(Boolean).join(' · ')}</p></div>`; };
     const bar = `<div class="fl3-h"><h2>Todo lo demás</h2><span class="fl2-sp"></span><button class="fl2-lk" data-act="flall" data-m="open">Expandir todo</button><span aria-hidden="true">·</span><button class="fl2-lk" data-act="flall" data-m="close">Contraer todo</button></div>`;
     const grid = lista.map(([k, t, ic, wide]) => {
@@ -341,7 +341,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     const bAct = (l, a, d, pri) => ({ l, a, d, pri });
     if (off('dia')) {
       const nc = actSemana(i, W) === 'nc';
-      out.push({ k: 'dia', t: 'Al día', por: nc ? 'Marcaste «sin novedades» dos semanas seguidas. Esta semana hace falta un avance real.' : (diasSinUpd(i) >= 999 ? 'Este proyecto nunca se ha actualizado.' : 'No lo actualizas desde el ' + fmtD(i.actualizada) + ' (hace ' + diaPlural(diasSinUpd(i)) + '). Esta semana aún no hay ninguna actualización.'),
+      out.push({ k: 'dia', t: 'Al día', por: nc ? 'Marcaste «sin novedades» dos semanas seguidas. Esta semana hace falta un avance real.' : (diasSinUpd(i) >= 999 ? 'Este proyecto nunca se ha actualizado.' : (i.ultimoInforme ? 'No lo actualizas desde el ' : 'Sin informes de avance desde el ') + fmtD(i.ultimoInforme || i.creada || i.inicioReal) + ' (hace ' + diaPlural(diasSinUpd(i)) + '). Esta semana aún no hay ninguna actualización.'),
         como: 'Abre la actualización semanal, anota un logro o el próximo paso y ajusta el % de avance. Toma 1 minuto.', btn: [bAct('Actualizar ahora', 'wk', { id: i.id }, true)] });
     }
     if (off('hit')) {
@@ -438,9 +438,10 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
   Acts.misgasto = d => {
     const i = byId(d.id); if (!i) return;
     if (soloLectura() || !puedeEditarIni(i)) return NO_PERM('Tu rol o el modo solo lectura no permiten editar');
+    const antes = { gastado: i.gastado || 0 };
     openForm({ title: 'Presupuesto al día · ' + i.titulo, values: { gastado: i.gastado || 0, nota: '' }, saveLabel: 'Guardar',
       fields: [{ k: 'gastado', l: 'Consumido a la fecha (' + MONEDAS[monOf(i)].n + ')', t: 'number', min: 0, w: 3, hint: 'Presupuesto: ' + fmtMon(i.presupuesto, monOf(i)) + ' · lo último registrado: ' + fmtMon(i.gastado || 0, monOf(i)) + '. Si lo pasas, <a class="lnk" data-act="chgnew" data-id="' + i.id + '">registra un cambio de presupuesto</a>.' }, { k: 'nota', l: 'Comentario (opcional)', t: 'textarea', w: 3 }],
-      onSave(o) { return (0, ENLACES.cmdServidor)('apih_registrar_consumo', { p_id: i.id, p_gastado: +o.gastado || 0, p_nota: o.nota || '' }, 'Presupuesto registrado', true).then(r => r !== null); } });
+      onSave(o) { return (0, ENLACES.cmdServidor)('apih_registrar_consumo', { p_id: i.id, p_gastado: +o.gastado || 0, p_nota: o.nota || '', ...(0, ENLACES.alAbrir)(antes) }, 'Presupuesto registrado', true).then(r => r !== null); } });
   };
   Acts.misgastook = d => {
     const i = byId(d.id); if (!i) return;
@@ -478,7 +479,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
     return [L.length, `<div class="v22-docs">${L.map(d => `<div class="v22-doc"><span class="v22-doc-i">${icon('book', 18)}</span><div class="v22-doc-m"><b>${esc(d.nombre)}</b><small>${esc(d.tipo || 'Otro')} · ${esc(d.autor || '—')} · ${esc(fmtD(String(d.ts).slice(0, 10)))}${d.nota ? ' · ' + esc(cut(d.nota, 90)) : ''}</small></div><span class="v22-doc-a">${docUrlOk(d.url) ? `<a class="btn sm pri" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${icon('link', 13)}<span>Abrir</span></a>` : '<span class="pill soft" title="El enlace no es de OneDrive o SharePoint">Enlace no válido</span>'}${docPuedeEditar(d, i) ? `<span class="edit-only"><button class="btn sm" data-act="docedit" data-id="${esc(d.id)}">Editar</button><button class="btn sm" data-act="docdel" data-id="${esc(d.id)}">Quitar</button></span>` : ''}</span></div>`).join('')}</div>`];
   }
   function docForm(i, d) {
-    const nw = !d;
+    const nw = !d, antes = d && { nombre: d.nombre, tipo: d.tipo, url: d.url, nota: d.nota || '' };
     openForm({ title: (nw ? 'Agregar documento · ' : 'Editar documento · ') + i.titulo, saveLabel: nw ? 'Agregar' : 'Guardar',
       values: { nombre: nw ? '' : d.nombre, tipo: nw ? 'Otro' : d.tipo, url: nw ? '' : d.url, nota: nw ? '' : (d.nota || '') },
       fields: [
@@ -486,7 +487,7 @@ import { MENU, PRIM, SECS, V, esMia, fAbierta, fOculta, fh, fhSave, grupoResumen
         { k: 'tipo', l: 'Tipo', t: 'select', opts: DOC_TIPOS, w: 1 },
         { k: 'url', l: 'Vínculo de OneDrive o SharePoint', req: true, w: 3, hint: 'Sube el archivo a OneDrive o SharePoint, pulsa <b>Compartir → Copiar vínculo</b> (que lo pueda abrir el equipo del proyecto) y pégalo acá.' },
         { k: 'nota', l: 'Nota (opcional)', t: 'textarea', w: 3 }],
-      onSave(o) { return (0, ENLACES.cmdServidor)('apih_guardar_documento', { p_ini: i.id, p_id: nw ? null : d.id, p_datos: { nombre: o.nombre, tipo: o.tipo, url: o.url, nota: o.nota || '' } }, nw ? 'Documento agregado' : 'Documento actualizado', true).then(r => r !== null); } });
+      onSave(o) { return (0, ENLACES.cmdServidor)('apih_guardar_documento', { p_ini: i.id, p_id: nw ? null : d.id, p_datos: { nombre: o.nombre, tipo: o.tipo, url: o.url, nota: o.nota || '' }, ...(antes && (0, ENLACES.alAbrir)(antes)) }, nw ? 'Documento agregado' : 'Documento actualizado', true).then(r => r !== null); } });
   }
   Acts.docnew = d => { const i = byId(d.id); if (!i) return; if (!docPuedeAgregar(i)) return NO_PERM('Tu rol o el modo solo lectura no permiten agregar documentos'); docForm(i, null); };
   Acts.docedit = d => { const x = (St.documentos || []).find(n => n.id === d.id), i = x && byId(x.ini); if (!x || !i) return; if (!docPuedeEditar(x, i)) return NO_PERM('Solo quien lo agregó o el PMO puede editarlo'); docForm(i, x); };

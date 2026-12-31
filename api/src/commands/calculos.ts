@@ -1,12 +1,19 @@
 /* Cálculos del portafolio: apih_calculos_base, apih_estado_hito, apih_puntaje, apih_nivel_riesgo, apih_resumen, apih_capacidad, apih_personas_dir, apih_mision. */
-import { T, arr, num, rnd, isArr, isObj, norm, vacio, type Obj } from '../lib/j.js';
+import { T, arr, num, rnd, isArr, isObj, vacio, type Obj } from '../lib/j.js';
 import { dia, iso, fechaDe, rel } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
+import { capacidadDe } from '../domain/capacidad.js';
 import { avanceCalc, ventanas } from '../domain/plan.js';
 import { vis, en, noEn } from '../domain/lectura.js';
+import { esPropuesta, referenciaAvance } from '../domain/resumen.js';
 import { compuertas, compuertasAprobar, completitud } from './ciclo.js';
 
-const FASES_ACT = ['Planificación', 'Ejecución', 'Transición'];
+/** Fases operativas de un proyecto según la metodología: todas menos «Cierre». En SQL es la columna `cuenta_atraso` del resumen. */
+export const fasesActivas = async (ctx: Ctx): Promise<string[]> => (await ctx.fases(false)).filter(f => f !== 'Cierre');
+/** Fases de un proyecto en que la ejecución aún no parte: las anteriores a «Ejecución» (sin ella, la primera). Las usan secuencia y «pausar». */
+export const fasesIniciales = async (ctx: Ctx): Promise<string[]> => { const f = await ctx.fases(false); return f.slice(0, Math.max(1, f.indexOf('Ejecución'))); };
+/** días desde el último informe de avance (ver referenciaAvance; 999 = sin fecha alguna) */
+export const diasSinActualizar = (j: Obj, hoy: string): number => dif(hoy, referenciaAvance(j)) ?? 999;
 const dif = (a: string | null, b: string | null): number | null => (a === null || b === null ? null : dia(a) - dia(b));
 
 /** apih_estado_hito */
@@ -79,7 +86,7 @@ export function proyeccion(j: Obj, hs: Obj[], hoy: string, fases: string[], esPr
 /** apih_calculos_base */
 export async function calculosBase(ctx: Ctx, leer: typeof vis = vis): Promise<Obj> {
   const hoy = await ctx.hoy();
-  const fases = (await ctx.fases(false)).filter(f => f !== 'Cierre');
+  const fases = await fasesActivas(ctx);
   const hit: Obj = {}, hitos: Record<string, Obj[]> = {}, ini: Obj = {}, rsk: Obj = {};
   const rH = await leer(ctx, 'APIH_Hitos');
   for (const r of rH) {
@@ -98,7 +105,7 @@ export async function calculosBase(ctx: Ctx, leer: typeof vis = vis): Promise<Ob
     const enFases = fase !== null && fases.includes(fase);
     const { fc, ds } = proyeccion(j, hs, hoy, fases, esProp);
     const esp = esperado(j, hoy);
-    const dsu = vacio(j, 'actualizada') ? 999 : (dif(hoy, fechaDe(j, 'actualizada')) ?? 0);
+    const dsu = diasSinActualizar(j, hoy);
     const hv = hs.filter(h => T(h, 'completado') !== 'true' && (fechaDe(h, 'fecha') ?? '9999') < hoy && fechaDe(h, 'fecha') !== null).length;
     let sumexp = 0, rc = 0;
     for (const x of rR) {
@@ -139,9 +146,9 @@ export async function calculosBase(ctx: Ctx, leer: typeof vis = vis): Promise<Ob
 
 /** apih_resumen */
 export async function resumen(ctx: Ctx, c: Obj): Promise<Obj> {
-  const ontrack: Obj = {};
+  const ontrack: Obj = {}, activas = await fasesActivas(ctx);
   for (const r of await vis(ctx, 'APIH_Proyectos')) {
-    if (T(r.j, 'estado') === 'En curso' && en(T(r.j, 'fase'), FASES_ACT) && (T(r.j, 'tipo') ?? '') !== 'Propuesta') ontrack[r.id] = (T(r.j, 'rag') ?? '') === 'Verde' && c.ini?.[r.id]?.atrasado !== true;
+    if (T(r.j, 'estado') === 'En curso' && en(T(r.j, 'fase'), activas) && (T(r.j, 'tipo') ?? '') !== 'Propuesta') ontrack[r.id] = (T(r.j, 'rag') ?? '') === 'Verde' && c.ini?.[r.id]?.atrasado !== true;
   }
   return {
     ontrack,
@@ -157,8 +164,7 @@ export const mesesDesde = (hoy: string): { s: string; e: string }[] => { const m
 
 /** capacidad, color de cada mes, holgura y alerta de una persona según sus proyectos activos por mes */
 export function filaCapacidad(n: string, ns: number[], capp: Obj, capmax: number): Obj {
-  let cap = capmax;
-  for (const [k, v] of Object.entries(capp)) if (norm(k) === norm(n)) { const x = typeof v === 'number' ? v : Number(v); if (x && !isNaN(x)) cap = Math.round(x); break; }
+  const cap = capacidadDe(n, capp, capmax);
   const cls = ns.map(x => (x === 0 ? 'n' : x > cap ? 'r' : x >= cap * 0.8 ? 'y' : 'g')), prom3 = (ns[0] + ns[1] + ns[2]) / 3;
   return { n, cap, ns, cls, prom3, hold: Math.max(0, cap - prom3), over: { '3': ns.slice(0, 3).some(x => x > cap), '6': ns.slice(0, 6).some(x => x > cap), '12': ns.some(x => x > cap) } };
 }
@@ -195,19 +201,20 @@ const nombres = new Intl.Collator('en-US');
 /** apih_personas_dir */
 export async function personasDir(ctx: Ctx): Promise<Obj[]> {
   const hoy = await ctx.hoy();
-  const reg = await vis(ctx, 'APIH_Proyectos', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Comites');
+  const reg = await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Comites');
   const de = (l: string) => reg.filter(r => r.lista === l);
-  const ini = de('APIH_Proyectos'), sb = new Set(ini.filter(r => T(r.j, 'estado') === 'Stand By').map(r => r.id));
+  const ini = [...de('APIH_Proyectos'), ...de('APIH_Propuestas')], sb = new Set(ini.filter(r => T(r.j, 'estado') === 'Stand By').map(r => r.id));
   const noSb = (v: string | null) => sb.size === 0 || (v !== null && !sb.has(v));
   const pn: { n: string; kind: string; ref: string; rol: string }[] = [];
+  const esPro = (r: (typeof ini)[number]): boolean => esPropuesta(r.lista, r.j);
   for (const r of ini) {
     if (sb.has(r.id)) continue;
     const add = (txt: string | null, kind: string, rol: string) => { for (const n of (txt ?? '').split(/\s+-\s+|,/)) if (n.trim() !== '') pn.push({ n: n.trim(), kind, ref: r.id, rol }); };
-    add(T(r.j, 'lider'), 'lider', T(r.j, 'tipo') === 'Propuesta' ? 'Líder de propuesta' : 'Líder de proyecto');
+    add(T(r.j, 'lider'), 'lider', esPro(r) ? 'Líder de propuesta' : 'Líder de proyecto');
     add(T(r.j, 'sponsor'), 'sponsor', 'Sponsor');
     add(T(r.j, 'negocio'), 'negocio', 'Negocio');
   }
-  const vivo = new Set(ini.filter(r => !sb.has(r.id) && noEn(T(r.j, 'estado'), T(r.j, 'tipo') === 'Propuesta' ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado'])).map(r => r.id));
+  const vivo = new Set(ini.filter(r => !sb.has(r.id) && noEn(T(r.j, 'estado'), esPro(r) ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado'])).map(r => r.id));
   interface Ev { n: string | null; rol: string | null; area: string | null; cargo: string | null; acceso: string | null; lidera: number; hitos: number; hatr: number; riesgos: number; decis: number; acc: number }
   const ev: Ev[] = [];
   const base = (n: string | null, o: Partial<Ev> = {}): Ev => ({ n, rol: null, area: null, cargo: null, acceso: null, lidera: 0, hitos: 0, hatr: 0, riesgos: 0, decis: 0, acc: 0, ...o });

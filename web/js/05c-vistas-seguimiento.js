@@ -474,7 +474,10 @@ Acts.csug = d => { (0, ENLACES.cmdServidor)('apih_comite_sugerido', { p_id: d.id
 Acts.csel = d => { F('comite', {}).sel = d.id; render(); };
 Chg.catt = el => { (0, ENLACES.cmdServidor)('apih_comite_marcar', { p_id: el.dataset.c, p_col: 'participantes', p_ref: String(el.dataset.k), p_valor: el.checked }); };
 Chg.ctoggle = el => { (0, ENLACES.cmdServidor)('apih_comite_marcar', { p_id: el.dataset.c, p_col: el.dataset.k, p_ref: el.dataset.id, p_valor: el.checked }); };
-Acts.cdel = d => { (0, ENLACES.cmdServidor)('apih_comite_quitar', { p_id: d.c, p_col: d.k === 'tema' ? 'temas' : d.k, p_ref: String(d.id) }); };
+Acts.cdel = d => {   // un tema se quita por número de orden: viaja el que se veía, para no quitar otro
+  const t = d.k === 'tema' && ((St.comites.find(c => c.id === d.c) || {}).temas || [])[+d.id];
+  (0, ENLACES.cmdServidor)('apih_comite_quitar', { p_id: d.c, p_col: d.k === 'tema' ? 'temas' : d.k, p_ref: String(d.id), ...(t && (0, ENLACES.alAbrir)({ t: t.t, ini: t.ini || '', notas: t.notas || '' })) });
+};
 Acts.cpart = d => { openForm({ title: 'Agregar participante', fields: [{ k: 'n', l: 'Nombre', req: true, list: people() }, { k: 'rol', l: 'Rol' }], values: { rol: 'Participante' }, onSave(o) { return (0, ENLACES.cmdServidor)('apih_comite_agregar', { p_id: d.id, p_col: 'participantes', p_item: o }, null, true).then(r => r !== null); } }); };
 Acts.carmar = d => {   /* U-19: el servidor arma la agenda con lo pendiente */
   (0, ENLACES.cmdServidor)('apih_comite_armar', { p_id: d.id, p_tipo: d.kind === 'prop' ? 'prop' : 'prj' }).then(r => { if (r) toast(r.agregados ? r.agregados + ' tema(s) agregados a la agenda' : 'No hay pendientes nuevos para agregar'); });

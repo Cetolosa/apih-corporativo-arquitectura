@@ -274,7 +274,7 @@ export const DataService = {
     PERM.ctx = ctx; PERM.edit = v.edit; FL.verComo = ctx.comoDe ? ctx.nombre : ''; cfg.usuario = ctx.nombre;   // identidad y permisos: del servidor
     bitacora.sort((a, b) => a.ts < b.ts ? 1 : -1);
     const ini = [...prjs, ...props];
-    let S = { v: 3, cfg, ini, hitos, riesgos, decisiones, comites, bitacora, compromisos: compromisos || [], cambios: cambios || [], notas: notas || [], documentos: docs || [], pres: set.pres || [], ptpl: set.ptpl || [], ptema: set.ptema || {}, psnap: Object.fromEntries(Object.keys(set).filter(k => k.startsWith('psnap:')).map(k => [k.slice(6), set[k]])), usuarios: personas, eventos: set.eventos || [], cfgU: set.cfgU || {}, seq: set.seq || {} };
+    let S = { v: 3, cfg, ini, hitos, riesgos, decisiones, comites, bitacora, compromisos: compromisos || [], cambios: cambios || [], notas: notas || [], documentos: docs || [], pres: set.pres || [], ptpl: set.ptpl || [], ptema: set.ptema || {}, psnap: Object.fromEntries(Object.keys(set).filter(k => k.startsWith('psnap:')).map(k => [k.slice(6), set[k]])), usuarios: personas, vAj: set._ver, eventos: set.eventos || [], cfgU: set.cfgU || {}, seq: set.seq || {} };
     S.empty = !ini.length && !hitos.length && !riesgos.length;
     if (aplazar) S.sinListas = true;   // la marca viaja con los datos: si la relectura no se aplica, siguen valiendo los anteriores
     return S;
@@ -365,15 +365,20 @@ export const DataService = {
   async flush() {
     if (!this.svc || !this.snap) return;
     if (this.busy) { this.again = true; return; }
-    const ops = this.diff(); this.setStatus({ pending: ops.length });
+    const ops = this.diff(), ver = St.vAj; this.setStatus({ pending: ops.length });
     if (!ops.length) { this.dirty = false; this.setStatus({ state: 'ok', msg: backendLabel() }); return; }
     this.busy = true; this.setStatus({ state: 'syncing', msg: 'Sincronizando ' + ops.length + ' cambio(s)…', err: '' });
-    let fail = null, done = 0;
+    let fail = null, done = 0, ajenos = null, otros = false;
     for (const op of ops) {
-      try { await this.svc.saveSetting(op.k, op.v); this.snap.settings.set(op.k, op.sig); done++; this.setStatus({ pending: ops.length - done }); }
-      catch (e) { fail = fail || e; }
+      try { await this.svc.saveSetting(op.k, op.v, ver); this.snap.settings.set(op.k, op.sig); done++; this.setStatus({ pending: ops.length - done }); }
+      catch (e) { fail = fail || e; if (e.status === 409 && this.svc.controlaCambios) ajenos = e; else otros = true; }
     }
     this.busy = false;
+    if (ajenos && !otros) {   // otra persona guardó antes: no se reintenta encima; se muestra lo vigente y se repite a mano
+      this.tries = 0; this.dirty = false; this.again = false;
+      (0, ENLACES.toast)((ajenos.detalle || ajenos.message) + '. Tu último cambio de configuración no se guardó.', 'err');
+      await this.refresh(true, true); return;
+    }
     if (fail) {
       this.tries++; this.setStatus({ state: 'error', msg: 'Error de sincronización', err: fail.message, pending: this.diff().length });
       if (this.tries === 1 && typeof ENLACES.toast === 'function') (0, ENLACES.toast)('No se pudo guardar en ' + backendName() + ': ' + fail.message, 'err');
@@ -499,7 +504,7 @@ export const DataService = {
     }
     const same = COLLS.every(e => { const a = snap[e], b = this.snap[e]; return a.size === b.size && [...a].every(([k, s]) => b.get(k) === s); }) && settingKeys(S).every(k => snap.settings.get(k) === this.snap.settings.get(k));
     this.setStatus({ state: 'ok', msg: backendLabel(), last: new Date(), err: '' });
-    if (same && !force && !S.sinListas) { this.guardarVista(); return; }   // sin las listas no se puede comparar: se redibuja y se vuelven a pedir las páginas
+    if (same && !force && !S.sinListas) { ENLACES.St.vAj = S.vAj; this.guardarVista(); return; }   // sin las listas no se puede comparar: se redibuja y se vuelven a pedir las páginas
     ENLACES.St = S; this.snap = snap; this.dirty = false; ENLACES._alertCache = null; if (typeof ENLACES.shell === 'function') { (0, ENLACES.shell)(); } (0, ENLACES.render)();
     this.guardarVista();
     if (!silent) (0, ENLACES.toast)('Datos recargados desde ' + backendName());

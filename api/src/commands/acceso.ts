@@ -2,7 +2,18 @@
 import { T, arr, deny, err, isArr, isObj, noExiste, txt, type Obj } from '../lib/j.js';
 import { CFG_DEF, Ctx, areas, restringido } from '../domain/ctx.js';
 import { cmdEscritura, cmdLectura, bool } from './tipos.js';
+import { conflicto, exigirSinCambios } from '../domain/concurrencia.js';
 import type { Perfil } from '../store/types.js';
+
+/* Edición concurrente: `antes` es la cuenta como la veía quien administra, con las claves de apih_usuarios */
+function sinCambiosPerfil(p: Perfil, np: Perfil, antes: Obj): void {
+  const lista = (v: any) => (isArr(v) ? v.map(String).sort() : []);
+  const de = (q: Perfil): Obj => ({ nombre: q.nombre ?? '', cargo: q.cargo, appRol: q.app_rol, areas: lista(q.areas), proyectos: lista(q.proyectos), veTodo: q.ve_todo, veMontos: q.ve_montos, gobierna: q.gobierna, activo: q.activo });
+  const cur = de(p), nue = de(np);
+  for (const k of Object.keys(cur)) if (Object.hasOwn(antes, k)) exigirSinCambios(cur[k], k === 'areas' || k === 'proyectos' ? lista(antes[k]) : antes[k], nue[k], k);
+  // una solicitud que otra persona ya resolvió (activó o rechazó) no se resuelve de nuevo encima
+  if (antes.pendiente === true && !p.pendiente && (p.activo !== np.activo || p.app_rol !== np.app_rol)) conflicto('pendiente');
+}
 
 const cmpEs = (a: string, b: string) => a.localeCompare(b, 'es');
 
@@ -102,6 +113,8 @@ export const acceso = {
     if (!['Administra', 'Responsable', 'Colaborador', 'Invitado'].includes(ar)) err('elige un rol: Administra, Responsable, Colaborador o Invitado', 'appRol');
     const rl = ar === 'Administra' ? 'admin' : ar === 'Invitado' ? 'lector' : 'editor';
     const act = d.activo === undefined || d.activo === null ? true : bool(d.activo);
+    // manda el grupo de Entra (p.rol lo refleja): aquí solo se elige entre los roles de ese grupo. Una solicitud pendiente aún no tiene grupo conocido.
+    if (!p!.pendiente && rl !== p!.rol) err(`el grupo de Entra de esta persona solo admite ${p!.rol === 'admin' ? 'Administra' : p!.rol === 'lector' ? 'Invitado' : 'Responsable o Colaborador'}; para cambiarlo, muévela de grupo en Entra`, 'appRol');
     if (em === (await ctx.email()) && (ar !== 'Administra' || !act)) err('no puedes quitarte tu propio acceso de Administra', 'appRol');
     const lst = (v: any, def: string[]) => [...new Set((isArr(v) ? v : def).map((x: any) => String(x).trim()).filter((x: string) => x !== ''))];
     const arr_ = lst(d.areas, p!.areas).filter(x => !x.startsWith('@'));
@@ -113,6 +126,7 @@ export const acceso = {
       ve_todo: d.veTodo != null ? bool(d.veTodo) : p!.ve_todo, ve_montos: d.veMontos != null ? bool(d.veMontos) : p!.ve_montos,
       gobierna: d.gobierna != null ? bool(d.gobierna) : p!.gobierna, activo: act, pendiente: false,
     };
+    if (isObj(a.p_antes)) sinCambiosPerfil(p!, np, a.p_antes);
     await ctx.uow.putPerfil(np);
     ctx.uow.audit({ email: await ctx.email(), accion: 'usuario: ' + ar + (act ? '' : ' (inactivo)'), lista: 'perfiles', id_registro: em, area: arr_.join(',') });
     return { email: em, appRol: ar, activo: act };

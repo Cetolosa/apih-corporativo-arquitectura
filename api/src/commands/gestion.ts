@@ -1,8 +1,9 @@
 /* Decisiones, cambios, riesgos y compromisos: apih_guardar_decision, apih_resolver_decision, apih_solicitar_cambio, apih_resolver_cambio, apih_guardar_riesgo, apih_guardar_compromiso. */
 import { ApihError, T, arr, deny, err, isObj, merge, noExiste, omit, txt, limpiar, type Obj } from '../lib/j.js';
+import { sinCambiosAjenos } from '../domain/concurrencia.js';
 import { ISO, add, dia, fechaValida, fmtFecha } from '../lib/fecha.js';
 import { Ctx, areaVis, jd } from '../domain/ctx.js';
-import { avanceFila, moverFinPlan } from '../domain/plan.js';
+import { avanceFila, errorMoverFin, moverFinPlan } from '../domain/plan.js';
 import { bitacora, conInterno, escribirFila, escribirPlano, exigirCampos, nuevoId, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura, bool, strOrNull } from './tipos.js';
 import { aprobarPropuesta } from './ciclo.js';
@@ -133,6 +134,7 @@ export async function solicitarCambio(ctx: Ctx, a: Obj): Promise<Obj> {
   const i = jd(ir)!, fant = txt({ x: T(i, 'finPlan') }, 'x');
   if (fnue !== null && fnue === fant && pnue === 0) err('la nueva fecha es igual a la actual', 'fNue');
   if (fnue !== null && (T(i, 'inicioPlan') ?? '') !== '' && fnue < T(i, 'inicioPlan')!) err(`la nueva fecha de fin no puede ser anterior al inicio plan (${T(i, 'inicioPlan')})`, 'fNue');
+  if (fnue !== null && ir!.lista === 'APIH_Proyectos') { const e = errorMoverFin(i, fnue, await ctx.fases(false)); if (e !== '') err(e, 'fNue'); }
   return conInterno(ctx, async () => {
     const id = await siguiente(ctx, 'CHG', 'APIH_Cambios');
     const c = { id, ini: pIni, tipo, desc: desc.trim(), motivo: motivo.trim(), impacto, fNue: fnue, pNue: pnue, solicita: (per!.nombre ?? null) ?? per!.email, fAnt: fant, pAnt: Number(T(i, 'presupuesto')) || 0, estado: 'Solicitado', aprobador: '', fDec: null, nota: '', creada: hoy };
@@ -163,11 +165,19 @@ export async function resolverCambio(ctx: Ctx, id: string, estado: string, pNota
   if (!(await ctx.editaArea(ir!.area))) deny('sin permiso sobre el área de la iniciativa');
   const pNue = Number(T(c, 'pNue')) || 0;
   if (ap && pNue > 0 && !(await ctx.veMontos())) deny('aprobar un cambio de presupuesto requiere permiso de montos', 'pNue');
+  if (ap) {
+    // la solicitud se evaluó contra fAnt/pAnt: si la referencia cambió, hay que reevaluarla
+    const cambiados: string[] = [];
+    if (txt(c, 'fNue') !== null && c.fAnt !== undefined && txt(c, 'fAnt') !== txt(i, 'finPlan')) cambiados.push(`el fin plan era ${fmtFecha(txt(c, 'fAnt')) || '—'} y hoy es ${fmtFecha(txt(i, 'finPlan')) || '—'} (se propone ${fmtFecha(T(c, 'fNue'))})`);
+    if (pNue > 0 && c.pAnt !== undefined && (Number(T(c, 'pAnt')) || 0) !== (Number(T(i, 'presupuesto')) || 0)) cambiados.push(`el presupuesto era ${Number(T(c, 'pAnt')) || 0} y hoy es ${Number(T(i, 'presupuesto')) || 0} (se propone ${pNue})`);
+    if (cambiados.length) err(`la referencia cambió desde que se solicitó: ${cambiados.join('; ')}. Rechaza esta solicitud y registra una nueva para reevaluarla`, 'estado');
+  }
   return conInterno(ctx, async () => {
     c = merge(c, { estado, aprobador: (per!.nombre ?? null) ?? per!.email, nota, fDec: hoy });
     await escribirFila(ctx, 'APIH_Cambios', id, 'p1.' + JSON.stringify(c));
     if (ap) {
       if (txt(c, 'fNue') !== null) {
+        if (ir!.lista === 'APIH_Proyectos') { const e = errorMoverFin(i, T(c, 'fNue')!, await ctx.fases(false)); if (e !== '') err(e, 'fNue'); }
         i = moverFinPlan(i, T(c, 'fNue')!, await ctx.fases(ir!.lista === 'APIH_Propuestas'));
         if (txt(i, 'finEst') === null || T(i, 'finEst')! < T(c, 'fNue')!) i = merge(i, { finEst: T(c, 'fNue') });
       }
@@ -176,7 +186,7 @@ export async function resolverCambio(ctx: Ctx, id: string, estado: string, pNota
       if (ir!.lista === 'APIH_Proyectos') i = await avanceFila(ctx, i, ir!.id, hoy);
       await escribirFila(ctx, ir!.lista, ir!.id, 'p1.' + JSON.stringify(i));
     }
-    await bitacora(ctx, T(c, 'ini'), 'Decisión', `Cambio ${id} ${ap ? 'aprobado' : 'rechazado'} por ${T(c, 'aprobador')}${nota !== '' ? ': ' + nota : ''}`, ap ? 'Línea base actualizada' : null);
+    await bitacora(ctx, T(c, 'ini'), 'Decisión', `Cambio ${id} ${ap ? 'aprobado' : 'rechazado'} por ${T(c, 'aprobador')}${nota !== '' ? ': ' + nota : ''}`, !ap ? null : txt(c, 'fNue') !== null || pNue > 0 ? `Actualizado el ${[txt(c, 'fNue') !== null ? 'fin plan' : '', pNue > 0 ? 'presupuesto' : ''].filter(Boolean).join(' y el ')} vigente; la línea base no se modifica` : 'Sin efecto en fecha ni presupuesto; la línea base no se modifica');
     return { estado, aplicado: ap };
   });
 }
@@ -241,10 +251,10 @@ export async function guardarCompromiso(ctx: Ctx, pId: string | null, pDatos: Ob
 }
 
 export const gestion = {
-  apih_guardar_decision: cmdEscritura(async (ctx, a) => guardarDecision(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_decision: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Decisiones', a); return guardarDecision(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
   apih_resolver_decision: cmdEscritura(async (ctx, a) => resolverDecision(ctx, a.p_id, a.p_estado, a.p_resolucion ?? '', strOrNull(a.p_fecha), a.p_aplicar === undefined ? true : bool(a.p_aplicar))),
   apih_solicitar_cambio: cmdEscritura(async (ctx, a) => solicitarCambio(ctx, a)),
   apih_resolver_cambio: cmdEscritura(async (ctx, a) => resolverCambio(ctx, a.p_id, a.p_estado, a.p_nota ?? '')),
-  apih_guardar_riesgo: cmdEscritura(async (ctx, a) => guardarRiesgo(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
-  apih_guardar_compromiso: cmdEscritura(async (ctx, a) => guardarCompromiso(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {})),
+  apih_guardar_riesgo: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Riesgos', a); return guardarRiesgo(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
+  apih_guardar_compromiso: cmdEscritura(async (ctx, a) => { await sinCambiosAjenos(ctx, 'APIH_Compromisos', a); return guardarCompromiso(ctx, a.p_id ?? null, isObj(a.p_datos) ? a.p_datos : {}); }),
 };

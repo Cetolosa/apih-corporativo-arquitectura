@@ -214,13 +214,14 @@ function subfaseForm(s, iniId, fase) {
   const i = byId(iniId); if (!i) return toast('Iniciativa no encontrada', 'err');
   const nw = !s, FS = fasesDe(i), f0 = (s && s.fase) || (FS.includes(fase) ? fase : i.fase), w0 = ventanaDe(i, f0) || {};
   const v = s ? clone(s) : { fase: f0, nombre: '', inicio: w0.ini || '', fin: w0.fin || '', resp: i.lider || '' };
+  const antes = s && { fase: s.fase, nombre: s.nombre, inicio: s.inicio || '', fin: s.fin || '', resp: s.resp || '', desc: s.desc || '' };
   openForm({ iniId: i.id,
     title: (nw ? 'Nueva subfase' : 'Editar subfase') + ' · ' + i.titulo, values: v, danger: nw ? null : 'Eliminar', saveLabel: nw ? 'Crear' : 'Guardar',
     fields: [{ k: 'fase', l: 'Fase', t: 'select', req: true, w: 3, opts: FS.map(x => { const w = ventanaDe(i, x) || {}; return { v: x, t: x + (w.ini ? ' · ' + rangoTx(w.ini, w.fin) : ' · sin fechas') }; }), hint: 'La subfase vive completa dentro de una sola fase obligatoria' },
       { k: 'nombre', l: 'Nombre de la subfase', req: true, w: 3 }, { k: 'inicio', l: 'Inicio', t: 'date', hint: 'Vacío: hereda el inicio de la fase' }, { k: 'fin', l: 'Fin', t: 'date', hint: 'Vacío: hereda el fin de la fase' }, { k: 'resp', l: 'Responsable', list: people() }, { k: 'desc', l: 'Descripción / instrucciones', t: 'textarea', w: 3, rows: 3, hint: 'Opcional. Se ve en Mi cocina, la ficha y Fases.' }],
     extra: '<p class="mut" style="font-size:12px;margin:10px 0 0">Regla: una subfase no puede extenderse fuera del inicio y fin de su fase. Los hitos de la subfase deben ser de esa misma fase.</p>',
     onDanger: () => confirmBox('¿Eliminar esta subfase? Sus hitos quedarán sin subfase.', () => { cmdServidor('apih_eliminar_subfase', { p_ini: i.id, p_id: s.id }, 'Subfase eliminada'); }, 'Eliminar', true),
-    onSave(o) { return cmdServidor('apih_guardar_subfase', { p_ini: i.id, p_id: s ? s.id : null, p_datos: { fase: o.fase, nombre: o.nombre, inicio: o.inicio || '', fin: o.fin || '', resp: o.resp || '', desc: o.desc || '' } }, nw ? 'Subfase creada' : 'Subfase guardada', true).then(r => r !== null); }
+    onSave(o) { return cmdServidor('apih_guardar_subfase', { p_ini: i.id, p_id: s ? s.id : null, p_datos: { fase: o.fase, nombre: o.nombre, inicio: o.inicio || '', fin: o.fin || '', resp: o.resp || '', desc: o.desc || '' }, ...(antes && (0, ENLACES.alAbrir)(antes)) }, nw ? 'Subfase creada' : 'Subfase guardada', true).then(r => r !== null); }
   });
 }
 /* V22.59 · importación de subfases (archivo de iniciativas y «Con archivo»): valida la regla y resuelve referencias por id o nombre */
@@ -407,11 +408,12 @@ Acts.fasefechas = d => {
   const i = byId(d.id); if (!i || esProp(i)) return; if (!(0, ENLACES.puedeEditarIni)(i) || (0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM)('Sin permiso para editar este proyecto');
   const V = fasesVentana(i), v = {}, fields = [];
   V.forEach(x => { v['i' + x.k] = x.ini || ''; v['f' + x.k] = x.fin || ''; fields.push({ sec: x.fase }, { k: 'i' + x.k, l: 'Inicio', t: 'date', req: true, w: 1 }, { k: 'f' + x.k, l: 'Fin', t: 'date', req: true, w: 1 }); });
+  const antes = { fasesFechas: i.fasesFechas ? clone(i.fasesFechas) : null, inicioPlan: i.inicioPlan || null, finPlan: i.finPlan || null };
   openForm({ iniId: i.id, title: 'Fechas de las fases · ' + i.titulo, values: v, fields, saveLabel: 'Guardar',
     extra: '<p class="mut" style="font-size:12px;margin:10px 0 0">Cada fase empieza después de que termina la anterior. El inicio plan y el fin plan del proyecto son el inicio de la primera y el fin de la última. Las subfases deben quedar dentro de su fase; los hitos fuera de su fase se marcan como alerta.</p>',
     onSave(o) {
       const FF = {}; V.forEach(x => { FF[x.fase] = { ini: o['i' + x.k], fin: o['f' + x.k] }; });
-      return cmdServidor('apih_fases_fechas', { p_id: i.id, p_ff: FF }, 'Fechas guardadas', true).then(r => { if (r === null) return false; refresh(); return true; });
+      return cmdServidor('apih_fases_fechas', { p_id: i.id, p_ff: FF, ...(0, ENLACES.alAbrir)(antes) }, 'Fechas guardadas', true).then(r => { if (r === null) return false; refresh(); return true; });
     } });
 };
 Acts.fzir = d => { const f = F('fases', {}); f.tab = 'linea'; f.id = d.id; UI.view = 'fases'; render(); };

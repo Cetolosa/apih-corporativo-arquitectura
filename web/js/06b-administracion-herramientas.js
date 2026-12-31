@@ -29,7 +29,7 @@ Acts.copiartxt = () => { const el = $('#txtcopy'); if (el) copiarTxt(el.value); 
 /* ------------------------------------------------------------------
    1) ACTUALIZACIÓN SEMANAL
    ------------------------------------------------------------------ */
-export const rondaIds = () => { const me = miUsuario(); return St.ini.filter(i => !esProp(i) && i.lider === me && enCocina(i) && diasSinUpd(i) > MIN_DIAS_RONDA && inArea(i)).sort(by(i => i.actualizada || '')).map(i => i.id); };
+export const rondaIds = () => { const me = miUsuario(); return St.ini.filter(i => !esProp(i) && i.lider === me && enCocina(i) && diasSinUpd(i) > MIN_DIAS_RONDA && inArea(i)).sort(by(i => i.ultimoInforme || i.creada || '')).map(i => i.id); };
 const avanceHitos = i => { const hs = hitosDe(i.id); if (!hs.length) return null; const d = hs.filter(h => h.completado).length; return { v: Math.round(d / hs.length * 100), d, n: hs.length }; };
 Acts.ronda = () => { const q = rondaIds(); if (!q.length) return toast('Todos tus proyectos están al día', 'ok'); UI.wkq = q.slice(1); UI.wkn = q.length; Acts.wk({ id: q[0], first: '1' }); };
 function wkNext() { const nx = (UI.wkq || []).shift(); if (nx) setTimeout(() => Acts.wk({ id: nx }), 60); else { UI.wkq = null; UI.wkn = 0; } }
@@ -39,7 +39,8 @@ Acts.wk = d => {
   if (!d.first && !UI.wkq) UI.wkn = 0;
   const sg = ragSugerido(i), ah = { v: (0, ENLACES.avanceCalc)(i), d: hitosDe(i.id).filter(h => h.completado).length, n: hitosDe(i.id).length }, fc = forecast(i), dv = desv(i), q = UI.wkq, pos = UI.wkn ? UI.wkn - (q ? q.length : 0) : 0;
   const abiertos = ACUERDOS().filter(a => a.ini === i.id && a.estado === 'Abierto');
-  const v = { avance: i.avance || 0, rag: i.rag, logros: '', proximos: i.proximos || '', issue: i.issue || '', finEst: i.finEst || i.finPlan || '' };
+  const v = { avance: i.avance || 0, rag: i.rag, logros: i.logros || '', proximos: i.proximos || '', issue: i.issue || '', finEst: i.finEst || i.finPlan || '' };
+  const antes = { avance: i.avance === undefined ? null : i.avance, rag: i.rag, finEst: i.finEst || '', logros: i.logros || '', proximos: i.proximos || '', issue: i.issue || '' };   // lo guardado al abrir (el formulario sugiere el fin plan)
   const use = (f, val, txt) => `<a class="lnk" data-act="wkset" data-f="${f}" data-v="${esc(val)}">${txt}</a>`;
   openForm({
     title: (pos ? `Actualización semanal (${pos} de ${UI.wkn}) · ` : 'Actualización semanal · ') + i.titulo, values: v, saveLabel: pos && q && q.length ? 'Guardar y siguiente' : 'Guardar',
@@ -54,8 +55,9 @@ Acts.wk = d => {
     extra: `<div style="margin-top:10px;display:flex;gap:14px;flex-wrap:wrap"><a class="lnk" data-act="wknc" data-id="${i.id}">✓ Sin novedades: solo confirmar que sigue vigente</a><a class="lnk" data-act="informe" data-id="${i.id}">Ver informe de estado</a><a class="lnk" data-act="acunew" data-id="${i.id}">+ Compromiso</a></div>${abiertos.length ? `<div class="note" style="margin-top:8px"><span><b>Compromisos abiertos (${abiertos.length}):</b> ${abiertos.slice(0, 4).map(a => esc(cut(a.texto, 50)) + ' — ' + esc(a.resp || 's/r') + (a.limite ? ' (' + fmtD(a.limite) + ')' : '')).join(' · ')}</span></div>` : ''}`,
     /* El servidor valida, guarda los campos, la foto semanal y la bitácora (apih_actualizacion_semanal); aquí solo se pide y se celebra */
     onSave(o) {
+      const plano = t => String(t || '').replace(/\r\n/g, '\n').trim();   // logros sin tocar no viaja: el servidor conserva el vigente
       const b0 = (0, ENLACES.cieloOn)() ? (0, ENLACES.estrellasOn)(i) : null;
-      return cmdServidor('apih_actualizacion_semanal', { p_id: i.id, p_datos: { avance: o.avance, rag: o.rag, finEst: o.finEst || '', logros: o.logros || '', proximos: o.proximos || '', issue: o.issue || '' }, p_sin_novedades: false }, 'Actualización guardada', true)
+      return cmdServidor('apih_actualizacion_semanal', { p_id: i.id, p_datos: { avance: o.avance, rag: o.rag, finEst: o.finEst || '', ...(plano(o.logros) === plano(v.logros) ? {} : { logros: o.logros || '' }), proximos: o.proximos || '', issue: o.issue || '' }, p_sin_novedades: false, ...(0, ENLACES.alAbrir)(antes) }, 'Actualización guardada', true)
         .then(r => { if (r === null) return false; refresh(); (0, ENLACES.celebrar)(byId(i.id), b0); wkNext(); return true; });
     }
   });
@@ -78,7 +80,7 @@ export function informeTxt(i) {
   if (cr.length) L.push('RIESGOS PRINCIPALES', ...cr.map(r => `- ${r.desc} (exposición ${expo(r)})${r.mit ? ' · mitigación: ' + r.mit : ''}`), '');
   if (ac.length) L.push('COMPROMISOS ABIERTOS', ...ac.map(a => `- ${a.texto} · ${a.resp || 's/r'}${a.limite ? ' · ' + fmtD(a.limite) : ''}`), '');
   if (cp.length) L.push('CAMBIOS PENDIENTES DE APROBACIÓN', ...cp.map(c => `- ${c.id} ${c.tipo}: ${c.desc}`), '');
-  if (ca.length) L.push(`Cambios de línea base aprobados: ${ca.length}`);
+  if (ca.length) L.push(`Cambios aprobados: ${ca.length}`);
   return L.join('\n').trim();
 }
 Acts.informe = d => {
@@ -221,7 +223,7 @@ Acts.repcopy = async () => { const i = byId(UI.repId); if (!i) return; const h =
 const ACU_ABIERTO = a => a.estado === 'Abierto';
 export function todosAcu() {
   const own = ACUERDOS().map(a => Object.assign({ src: 'acu', abierto: a.estado === 'Abierto' }, a));
-  const com = []; St.comites.forEach(c => ['acciones', 'compromisos'].forEach(k => (c[k] || []).forEach(a => { const ab = ['Abierta', 'Abierto'].includes(a.estado); com.push({ id: a.id, texto: a.texto, resp: a.resp, de: '', limite: a.limite, ini: a.ini || null, estado: ab ? 'Abierto' : 'Cumplido', src: 'com', c: c.id, k, origen: 'Comité · ' + fmtD(c.fecha), tema: '', abierto: ab }); })));
+  const com = []; St.comites.forEach(c => ['acciones', 'compromisos'].forEach(k => (c[k] || []).forEach(a => { const ab = ['Abierta', 'Abierto'].includes(a.estado); com.push({ id: a.id, texto: a.texto, resp: a.resp, de: '', limite: a.limite, ini: a.ini || null, estado: ab ? 'Abierto' : /^(Cancel|Anul)/.test(a.estado || '') ? 'Cancelado' : 'Cumplido', src: 'com', c: c.id, k, origen: 'Comité · ' + fmtD(c.fecha), tema: '', abierto: ab }); })));
   return [...own, ...com].filter(a => !a.ini || !byId(a.ini) || (inArea(byId(a.ini)) && !esSB(byId(a.ini))));
 }
 function acuVencidos() { if (!St || !St.compromisos) return 0; const me = miUsuario(); return todosAcu().filter(a => a.abierto && a.resp === me && a.limite && a.limite < hoy()).length; }
@@ -242,7 +244,7 @@ function acuForm(a, pre) {
 }
 Acts.acunew = d => { if ((0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM)('Tu rol o el modo solo lectura no permiten editar'); const pre = {}; if (d && d.id) pre.ini = d.id; if (d && d.texto) pre.texto = d.texto; if (d && d.tema) pre.tema = d.tema; closePops(); if (Modal.cur) Modal.close(); setTimeout(() => acuForm(null, pre), 40); };
 Acts.acuedit = d => { if ((0, ENLACES.soloLectura)()) return (0, ENLACES.NO_PERM)('Tu rol o el modo solo lectura no permiten editar'); const a = St.compromisos.find(x => x.id === d.id); if (a) acuForm(a); };
-Chg.acutoggle = el => { const a = St.compromisos.find(x => x.id === el.dataset.id); if (!a) return; (0, ENLACES.guardarEnServidor)('apih_guardar_compromiso', a.id, { estado: el.checked ? 'Cumplido' : 'Abierto' }, el.checked ? 'Compromiso cumplido' : 'Compromiso reabierto'); };
+Chg.acutoggle = el => { const a = St.compromisos.find(x => x.id === el.dataset.id); if (!a) return; (0, ENLACES.guardarEnServidor)('apih_guardar_compromiso', a.id, { estado: el.checked ? 'Cumplido' : 'Abierto' }, el.checked ? 'Compromiso cumplido' : 'Compromiso reabierto', (0, ENLACES.alAbrir)({ estado: a.estado })); };
 Views.compromisos = {
   render() {
     const f = F('acu', { vista: 'debo', est: 'Abierto', q: '', ini: '' });
@@ -261,7 +263,7 @@ Views.compromisos = {
       if (f.q) { const q = f.q.toLowerCase(); rows = rows.filter(a => (a.texto + a.resp + a.de + a.tema + nameOf(a.ini)).toLowerCase().includes(q)); }
       rows.sort(by(a => (a.abierto ? '0' : '1') + (a.limite || '9')));
       const ab = base.filter(a => a.abierto);
-      n = { abiertos: ab.length, vencidos: ab.filter(a => a.limite && a.limite < hoy()).length, semana: ab.filter(a => a.limite && a.limite >= hoy() && diffD(a.limite, hoy()) <= 7).length, cumplidos: base.length - ab.length };
+      n = { abiertos: ab.length, vencidos: ab.filter(a => a.limite && a.limite < hoy()).length, semana: ab.filter(a => a.limite && a.limite >= hoy() && diffD(a.limite, hoy()) <= 7).length, cumplidos: base.filter(a => a.estado === 'Cumplido').length };
       vistas = { debo: all.filter(a => debo(a) && a.abierto).length, deben: all.filter(a => deben(a) && a.abierto).length, todos: all.filter(a => a.abierto).length };
     }
     const kp = (l, v, c) => `<div class="kpi sm"><div class="k-top"><span class="k-l">${l}</span></div><div class="k-v" style="${c ? 'color:' + c : ''}">${v}</div></div>`;
@@ -356,7 +358,7 @@ Acts.chgdec = d => {
     fields: [{ k: 'aprobador', l: 'Resuelve', list: people(), req: true }, { k: 'nota', l: ap ? 'Nota de aprobación' : 'Motivo del rechazo', t: 'textarea', req: !ap, w: 3 }],
     extra: `<div class="note ${ap ? '' : 'warn'}" style="margin-top:8px"><span><b>${esc(i.titulo)}</b> · ${esc(c.tipo)}: ${esc(c.desc)}<br>${ap ? '<b>Se aplicará:</b> ' : 'Efecto solicitado: '}${esc(chgEfecto(c))}</span></div>`,
     onSave(o) {
-      return cmdServidor('apih_resolver_cambio', { p_id: c.id, p_estado: d.e, p_nota: o.nota || '' }, 'Cambio ' + (ap ? 'aprobado y aplicado a la línea base' : 'rechazado'), true).then(r => r !== null);
+      return cmdServidor('apih_resolver_cambio', { p_id: c.id, p_estado: d.e, p_nota: o.nota || '' }, 'Cambio ' + (ap ? 'aprobado y aplicado al plan vigente' : 'rechazado'), true).then(r => r !== null);
     }
   });
 };
@@ -380,7 +382,7 @@ Views.cambios = {
         <td style="white-space:normal;min-width:260px"><b>${esc(c.desc)}</b><small>${esc(chgEfecto(c))}</small><small>Motivo: ${esc(c.motivo || '—')}</small></td><td>${esc(c.solicita || '—')}<small>${fmtD(c.creada)}</small></td>
         <td><span class="pill" style="--c:${CHG_C[c.estado]}">${c.estado}</span>${c.aprobador ? `<small>${esc(c.aprobador)} · ${fmtD(c.fDec)}${c.nota ? ' · ' + esc(cut(c.nota, 40)) : ''}</small>` : ''}</td>
         <td class="edit-only" style="white-space:nowrap">${can ? `<button class="btn sm pri" data-act="chgdec" data-id="${c.id}" data-e="Aprobado">Aprobar</button> <button class="btn sm" data-act="chgdec" data-id="${c.id}" data-e="Rechazado">Rechazar</button>` : c.estado === 'Solicitado' ? `<small class="mut">Espera a ${esc((i && i.sponsor) || 'sponsor')}</small> <button class="btn sm" data-act="chgedit" data-id="${c.id}" aria-label="Editar">${icon('edit', 13)}</button>` : ''}</td></tr>`; };
-    return pageHead('Control de cambios', 'Todo cambio de alcance, fecha o presupuesto queda registrado, con quién lo aprobó y cómo movió la línea base.', `<span class="edit-only">${btn('Nueva solicitud', 'chgnew', { d: {}, ic: 'plus', cls: 'pri' })}</span>`) + `
+    return pageHead('Control de cambios', 'Todo cambio de alcance, fecha o presupuesto queda registrado, con quién lo aprobó y cómo se compara con la línea base.', `<span class="edit-only">${btn('Nueva solicitud', 'chgnew', { d: {}, ic: 'plus', cls: 'pri' })}</span>`) + `
     <div class="toolbar"><div class="seg">${[['Solicitado', 'Pendientes'], ['Aprobado', 'Aprobados'], ['Rechazado', 'Rechazados'], ['', 'Todos']].map(([k, l]) => `<button class="${f.est === k ? 'on' : ''}" data-act="chge" data-k="${k}">${l} <small style="display:inline;color:inherit;opacity:.75">${n(k)}</small></button>`).join('')}</div>
       <div class="search"><span>${icon('search', 14)}</span><input data-key="chg-q" data-chg="flt" data-v="chg" data-f="q" type="search" placeholder="Buscar cambio…" value="${esc(f.q)}"></div>
       <select data-chg="flt" data-v="chg" data-f="tipo" aria-label="Tipo">${selOpts(CHG_TIPOS, f.tipo, 'Todos los tipos')}</select></div>

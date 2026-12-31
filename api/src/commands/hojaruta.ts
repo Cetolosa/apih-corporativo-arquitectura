@@ -6,6 +6,7 @@ import { bitacora, escribirCmd } from '../domain/pipeline.js';
 import { filtroGlobal } from './contadores.js';
 import { alcance, inisDe } from './listas.js';
 import { cmdEscritura, cmdLectura } from './tipos.js';
+import { exigirSinCambios } from '../domain/concurrencia.js';
 
 const ATENCION_DEF = [{ n: 'Urgencia actual', c: '#FCE4E8' }, { n: 'En seguimiento prioritario', c: '#FFE9B0' }];
 export async function atenciones(ctx: Ctx): Promise<Obj[]> {
@@ -39,7 +40,18 @@ function campos(p: any, origen: string): Obj {
   return out;
 }
 
-export async function hojaRutaGuardar(ctx: Ctx, pId: string, p: any): Promise<Obj> {
+/* Edición concurrente: solo lo que la persona escribe o elige. El texto generado ya respeta lo editado a mano. */
+function sinCambiosHoja(i: Obj, p: Obj, antes: Obj): void {
+  if (has(p, 'prioritaria') && has(antes, 'prioritaria')) exigirSinCambios(!!i.prioritaria, !!antes.prioritaria, !!p.prioritaria, 'prioritaria');
+  if (has(p, 'atencion') && has(antes, 'atencion')) exigirSinCambios(i.atencion, antes.atencion, p.atencion, 'atencion');
+  if (!isObj(antes.final)) return;
+  const ru: Obj = isObj(i.ruta) ? i.ruta : {}, fin: Obj = ru.fin ?? {}, gen: Obj = ru.gen ?? {}, previo = antes.final as Obj;
+  const nuevos: Obj = has(p, 'final') ? campos(p.final, 'final') : {};
+  if (isArr(p.usar)) for (const k of p.usar.map(String)) if (has(gen, k)) nuevos[k] = gen[k];
+  for (const k of Object.keys(nuevos)) if (has(previo, k)) exigirSinCambios(fin[k], previo[k], nuevos[k], k);
+}
+
+export async function hojaRutaGuardar(ctx: Ctx, pId: string, p: any, antes?: Obj): Promise<Obj> {
   if ((await ctx.rol()) === null) deny('sin perfil');
   const r = await ctx.ini(pId);
   if (!r) noExiste(`la iniciativa ${pId} no existe`);
@@ -48,6 +60,7 @@ export async function hojaRutaGuardar(ctx: Ctx, pId: string, p: any): Promise<Ob
   let i: Obj = { ...(jd(r!) ?? {}) };
   if ((has(p, 'prioritaria') || has(p, 'atencion')) && (await ctx.rol()) !== 'admin') deny('solo el rol Administra cambia la prioridad y el nivel de atención');
   const marca: string[] = [];
+  if (antes) sinCambiosHoja(i, p, antes);
   if (has(p, 'prioritaria')) {
     if (typeof p.prioritaria !== 'boolean') err('«prioritaria» es sí o no', 'prioritaria');
     if (!!i.prioritaria !== p.prioritaria) marca.push(p.prioritaria ? 'marcada como prioritaria' : 'ya no es prioritaria');
@@ -102,5 +115,5 @@ export async function pantallaHojaRuta(ctx: Ctx, a: Obj, referencia = false): Pr
 
 export const hojaruta = {
   apih_pantalla_hojaruta: cmdLectura((ctx, a) => pantallaHojaRuta(ctx, a)),
-  apih_hoja_ruta_guardar: cmdEscritura((ctx, a) => hojaRutaGuardar(ctx, a.p_id, a.p_datos)),
+  apih_hoja_ruta_guardar: cmdEscritura((ctx, a) => hojaRutaGuardar(ctx, a.p_id, a.p_datos, isObj(a.p_antes) ? a.p_antes : undefined)),
 };

@@ -125,7 +125,7 @@ export function openForm(o) {
   }
   Modal.open({ title: o.title, wide: o.wide, body, footer: `${o.danger ? `<button class="btn danger left" data-act="mdanger">${icon('trash', 14)}<span>${o.danger}</span></button>` : ''}<button class="btn" data-act="mclose">Cancelar</button><button class="btn pri" data-act="msave">${esc(o.saveLabel || 'Guardar')}</button>` });
   if (porBuscador()) o.fields.filter(f => f.t === 'ini').forEach(buscadorIni);
-  Modal.cur.form = o; o.inicial = readForm().out;
+  Modal.cur.form = o; o.inicial = readForm().out; o.registro = JSON.parse(JSON.stringify(vals));   // cómo estaba el registro al abrir
 }
 export const asignar_openForm = v => (openForm = v);
 function readForm() {

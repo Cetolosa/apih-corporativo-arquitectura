@@ -79,6 +79,30 @@ describe.skipIf(!SERVER)('Azure SQL real · dos réplicas de la API', () => {
     expect((await backends[0].loadList('APIH_Hitos')).length).toBe(antes + 1);
   }, 60_000);
 
+  it('la vía genérica no se salta con mayúsculas ni espacios, las altas no sobrescriben y el esquema está al día', async () => {
+    const post = (url: string, payload: any) => apps[0].inject({ method: 'POST', url: '/api/v1/' + url, headers: ADM, payload });
+    for (const lista of ['APIH_proyectos', 'APIH_Proyectos ']) {
+      expect((await post('registros/lote', { items: [{ lista, id: ini, datos: 'p1.{"titulo":"Falso"}' }] })).statusCode, lista).toBe(403);
+      expect((await post('registros/borrar', { lista, ids: [ini] })).statusCode, lista).toBe(403);
+    }
+    expect((await backends[0].loadRow('APIH_Proyectos', ini))?.datos).toContain('Concurrencia');
+
+    const id = 'Rol-' + Date.now(), poner = (x: string) => post('registros/lote', { items: [{ lista: 'APIH_Roles', id: x, datos: 'p1.{}' }] }).then(r => r.json()[0]);
+    expect((await poner(id)).ok).toBe(true);
+    expect(await poner(id.toUpperCase())).toMatchObject({ ok: false, status: 409 });
+    await post('registros/borrar', { lista: 'APIH_Roles', ids: [id.toUpperCase()] });
+    const fila = await backends[0].loadRow('APIH_Roles', id);
+    expect(fila?.id).toBe(id);
+    await expect(backends[0].commit([{ t: 'put', row: { ...fila!, id: id.toLowerCase() }, nuevo: true }])).rejects.toMatchObject({ code: '23505' });
+    await post('registros/borrar', { lista: 'APIH_Roles', ids: [id] });
+
+    await apps[0].inject({ method: 'POST', url: '/api/v1/comandos/apih_contexto', headers: { authorization: 'Bearer dev:integ.ed@aramark.cl:G-ED' }, payload: {} });
+    const u = await cmd(0, 'apih_guardar_usuario', { p_email: 'integ.ed@aramark.cl', p_datos: { appRol: 'Colaborador', activo: false } });
+    expect(u.statusCode, u.body).toBe(200);
+    expect((await backends[1].loadAuditoria(5)).map(a => a.accion)).toContain('usuario: Colaborador (inactivo)');
+    expect((await apps[1].inject('/listo')).statusCode).toBe(200);
+  }, 120_000);
+
   it('las vistas de Power BI leen lo guardado', async () => {
     const pool = await new sql.ConnectionPool({ server: SERVER!, database: process.env.SQL_TEST_DB ?? 'apih_ci', user: process.env.SQL_TEST_USER ?? 'sa', password: process.env.SQL_TEST_PASSWORD, options: { encrypt: true, trustServerCertificate: true } }).connect();
     try {

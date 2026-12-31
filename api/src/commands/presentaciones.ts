@@ -1,6 +1,6 @@
 /* Presentaciones: qué elementos entran en el material del comité. Las reglas de inclusión y las marcas viven aquí; la SPA solo muestra el resultado.
    apih_pres_evaluar (lectura), apih_pres_marcar y apih_pres_aplicar_reglas (escritura). */
-import { T, isArr, isObj, merge, omit, num, err, ApihError, type Obj } from '../lib/j.js';
+import { T, isArr, isObj, merge, omit, num, err, deny, ApihError, type Obj } from '../lib/j.js';
 import { dia } from '../lib/fecha.js';
 import { Ctx } from '../domain/ctx.js';
 import { vis } from '../domain/lectura.js';
@@ -101,13 +101,15 @@ export const presentaciones = {
   }),
   /** Aplica las reglas a los elementos indicados: lo que no cumple queda fuera. → { fuera, dentro } */
   apih_pres_aplicar_reglas: cmdEscritura(async (ctx, a) => {
+    if (await ctx.soloLectura()) deny('tu rol o el modo solo lectura no permiten aplicar las reglas');
     const R = await reglasDe(ctx, a.p_reglas), calc = await calculosBase(ctx); let fuera = 0, dentro = 0;
     for (const it of itemsDe(a.p_items).filter(x => x.k !== 'bit')) {
       const r = await buscar(ctx, it); if (!r) continue;
       const ok = evaluar(it.k, r.j, R, calc.hoy, calc, it.id).ok;
       if (await marcar(ctx, r, ok)) { if (ok) dentro++; else fuera++; }
     }
-    await bitacora(ctx, null, 'Cambio', 'Presentación: reglas aplicadas (' + fuera + ' elementos fuera)');
+    // sin ningún elemento que la persona pueda modificar no queda rastro
+    if (dentro + fuera > 0) await bitacora(ctx, null, 'Cambio', 'Presentación: reglas aplicadas (' + fuera + ' elementos fuera)');
     return { fuera, dentro };
   }),
 };

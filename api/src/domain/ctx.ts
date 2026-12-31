@@ -1,6 +1,6 @@
 import { ApihError, T, isArr, isObj, jtype, num, type Obj, deny, err, txt } from '../lib/j.js';
 import { dia, hoyChile, ISO, iso } from '../lib/fecha.js';
-import type { Perfil, Row } from '../store/types.js';
+import type { Perfil, Row, ClaveFila } from '../store/types.js';
 import type { UnitOfWork } from '../store/uow.js';
 
 export interface Principal {
@@ -74,6 +74,12 @@ export class Ctx {
   async gobierna(): Promise<boolean> { const p = await this.perfil(); return !!p && (p.rol === 'admin' || p.app_rol === 'Responsable' || p.gobierna); }
   async veMontos(): Promise<boolean> { const p = await this.perfil(); return !!p && (p.rol === 'admin' || p.ve_montos); }
   async congelado(): Promise<boolean> { return T(await this.cfg(), 'readOnly') === 'true'; }
+  /** Modo solo lectura («Ver como» o congelado): no se escribe ninguna fila. Única excepción: Administra guarda la configuración (para descongelar). Los usuarios se gestionan en perfiles, no en filas. */
+  async exigirEscritura(lista: string, id: string): Promise<void> {
+    if (this.servicio) return;
+    if (await this.impersonando()) deny('en «Ver como» no se guardan cambios');
+    if ((await this.congelado()) && !(lista === 'APIH_Config' && (id === 'cfg' || id.startsWith('cfg#')) && (await this.rol()) === 'admin')) deny('el modo solo lectura no permite cambios');
+  }
   async soloLectura(): Promise<boolean> {
     if ((await this.impersonando()) || (await this.congelado())) return true;
     const p = await this.perfil();
@@ -175,7 +181,7 @@ export class Ctx {
     return (await this.rol()) === 'admin' || id === 'cfgU:' + (await this.email());
   }
   /** Política reg_leer: la fila es visible para la persona */
-  async ve(r: Row): Promise<boolean> {
+  async ve(r: ClaveFila): Promise<boolean> {
     return (await this.rol()) !== null && (await this.veArea(r.area)) && r.lista !== 'APIH_Claves' && (await this.leeConfig(r.lista, r.id)) && (await this.esDueno(r.lista, r.id, r.propietario));
   }
 

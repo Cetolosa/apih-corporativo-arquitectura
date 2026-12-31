@@ -61,6 +61,53 @@ stages:
           - script: node tools/migrar.mjs --seco
             displayName: Migraciones (orden y huellas)
 
+      # Mismo control que el job «sql» de GitHub CI: migraciones desde cero y pruebas de integración contra un SQL Server real en contenedor.
+      # V004 se excluye (usa Entra ID y solo existe en Azure SQL). Si falla, no se empaqueta ni se despliega.
+      - job: sql
+        displayName: SQL Server real · migraciones e integración
+        pool: { vmImage: ubuntu-latest }
+        timeoutInMinutes: 60
+        strategy:
+          matrix:
+            funcional: { grupo: funcional, filtro: '^(?!.*(con 100\.000|meta:))' }
+            volumen: { grupo: volumen, filtro: 'bitácora con 100\.000|con 100\.000 (iniciativas|compromisos)' }
+            meta: { grupo: meta, filtro: 'con 100\.000 (hitos|riesgos)|meta:' }
+        variables:
+          imagenSql: mcr.microsoft.com/mssql/server:2022-latest
+        steps:
+          - task: NodeTool@0
+            inputs: { versionSpec: $(nodeVersion) }
+          - script: npm ci
+            workingDirectory: api
+            displayName: Instalar dependencias (npm ci, con lockfile)
+          - script: |
+              set -euo pipefail
+              # clave desechable, distinta en cada corrida
+              CLAVE="Apih-$(openssl rand -hex 12)-x1"
+              echo "##vso[task.setvariable variable=CLAVE_SQL_PRUEBA;issecret=true]$CLAVE"
+              docker run -d --name sqlserver -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD="$CLAVE" -p 1433:1433 $(imagenSql)
+              for i in $(seq 1 60); do
+                if docker exec sqlserver /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P "$CLAVE" -b -Q 'SELECT 1' > /dev/null 2>&1; then exit 0; fi
+                sleep 5
+              done
+              docker logs sqlserver | tail -50; echo "SQL Server no respondió"; exit 1
+            displayName: Levantar SQL Server en contenedor
+          - script: node tools/migrar.mjs --servidor localhost --base apih_ci --usuario sa --clave "$CLAVE" --crear-base --confiar-cert --excluir V004
+            env: { CLAVE: $(CLAVE_SQL_PRUEBA) }
+            displayName: Migraciones sobre una base vacía (sin V004)
+          - script: npx vitest run test/azuresql.integ.test.ts --outputFile.junit=../test-results/sql-replicas.xml
+            condition: and(succeeded(), eq(variables['grupo'], 'funcional'))
+            workingDirectory: api
+            env: { CI: '1', SQL_TEST_SERVER: localhost, SQL_TEST_DB: apih_ci, SQL_TEST_USER: sa, SQL_TEST_PASSWORD: $(CLAVE_SQL_PRUEBA) }
+            displayName: Dos réplicas de la API escribiendo a la vez
+          - script: npx vitest run test/listas.integ.test.ts -t "$FILTRO" --outputFile.junit=../test-results/sql-listas.xml
+            workingDirectory: api
+            env: { CI: '1', SQL_TEST_SERVER: localhost, SQL_TEST_DB: apih_ci, SQL_TEST_USER: sa, SQL_TEST_PASSWORD: $(CLAVE_SQL_PRUEBA) }
+            displayName: Lecturas indexadas ($(grupo))
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            inputs: { testResultsFormat: JUnit, testResultsFiles: test-results/sql-*.xml, testRunTitle: SQL $(grupo) }
+
       - job: e2e
         displayName: SPA + API · extremo a extremo (Playwright)
         pool: { vmImage: ubuntu-latest }
@@ -85,7 +132,7 @@ stages:
           - template: pipelines/instalar-tofu.yml
           - script: |
               tofu fmt -check -recursive
-              tofu init -backend=false -input=false
+              tofu init -backend=false -input=false -lockfile=readonly
               tofu validate
             workingDirectory: infra/terraform
 
@@ -105,7 +152,7 @@ stages:
 
       - job: artefacto
         displayName: Empaquetar el artefacto único
-        dependsOn: [api, calidad, e2e, infra, imagen]
+        dependsOn: [api, calidad, sql, e2e, infra, imagen]
         pool: { vmImage: ubuntu-latest }
         steps:
           - task: NodeTool@0

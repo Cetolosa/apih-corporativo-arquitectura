@@ -5,6 +5,7 @@ import { Ctx, jd, objOf } from '../domain/ctx.js';
 import { avanceCalc, avanceFila, distribuirFases, fasesError, fasesMaterializadas, hitosDe, ventanas } from '../domain/plan.js';
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura, cmdLectura, bool, strOrNull } from './tipos.js';
+import { compararConAntes, exigirSinCambios } from '../domain/concurrencia.js';
 
 export const g = (t: string, falla: boolean): Obj => ({ t, ok: !falla });
 const prod = (x: Obj): number | null => { const a = T(x, 'prob'), b = T(x, 'imp'); return a === null || b === null || isNaN(Number(a)) || isNaN(Number(b)) ? null : Number(a) * Number(b); };
@@ -250,6 +251,7 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
   if (!ir || !i0) noExiste(`la iniciativa ${id} no existe`, 'ini');
   if (!(await ctx.editaArea(ir!.area))) deny('sin permiso sobre el área de la iniciativa');
   let i: Obj = i0!;
+  if (isObj(a.p_antes)) compararConAntes(i, a.p_antes, a.p_antes);   // la fase o el estado ya no son los que la persona veía
   const esProp = ir!.lista === 'APIH_Propuestas', prevE = T(i, 'estado'), prevF = T(i, 'fase');
   const fs = await ctx.fases(esProp), ult = fs[fs.length - 1];
   const final_ = esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado'];
@@ -300,7 +302,7 @@ export async function transicion(ctx: Ctx, a: Obj): Promise<Obj> {
         if (i.base === undefined || i.base === null) {
           if ((T(i, 'inicioPlan') ?? '') !== '' && (T(i, 'finPlan') ?? '') !== '') {
             const hs = (await hitosDe(ctx, id)).map(x => ({ id: T(x, 'id'), nombre: T(x, 'nombre'), fecha: T(x, 'fecha') }));
-            i = merge(i, { base: { fecha: hoy, inicio: T(i, 'inicioPlan'), fin: T(i, 'finPlan'), pres: (await ctx.veMontos()) ? (Number(T(i, 'presupuesto')) || 0) : 0, por: (per!.nombre ?? null) ?? per!.email, hitos: hs } });
+            i = merge(i, { base: { fecha: hoy, inicio: T(i, 'inicioPlan'), fin: T(i, 'finPlan'), pres: Number(T(i, 'presupuesto')) || 0, por: (per!.nombre ?? null) ?? per!.email, hitos: hs } });
             await bitacora(ctx, id, 'Cambio', `Línea base congelada · fin ${T(i, 'finPlan')} · ${hs.length} hitos`);
           }
         }
@@ -364,11 +366,12 @@ export async function reabrir(ctx: Ctx, id: string, pNota: string): Promise<Obj>
   });
 }
 
-export async function notaFase(ctx: Ctx, pIni: string, pFase: string, pNota: string): Promise<Obj> {
+export async function notaFase(ctx: Ctx, pIni: string, pFase: string, pNota: string, antes?: Obj): Promise<Obj> {
   const ir = await ctx.puedeIni(pIni), i = jd(ir)!;
   const nota = (pNota ?? '').toString().trim();
   if (!(await ctx.fases(ir.lista === 'APIH_Propuestas')).includes(pFase ?? '')) err('elige la fase', 'fase');
   if ([...nota].length > 500) err('la nota no puede superar 500 caracteres', 'nota');
+  if (antes) compararConAntes({ nota: objOr(i.faseNota)[pFase] ?? '' }, antes, { nota });
   let fn = omit(objOr(i.faseNota), pFase);
   if (nota !== '') fn = merge(fn, { [pFase]: nota });
   await escribirCmd(ctx, ir.lista, pIni, merge(i, { faseNota: fn, actualizada: await ctx.hoy() }));
@@ -394,11 +397,11 @@ export async function congelarBase(ctx: Ctx, id: string, rebase: boolean): Promi
   j = merge(j, { base: b });
   await conInterno(ctx, () => escribirFila(ctx, 'APIH_Proyectos', id, 'p1.' + JSON.stringify(j)));
   await bitacora(ctx, id, 'Cambio', (rebase ? 'Línea base reemplazada' : 'Línea base congelada') + ` · fin ${fmtFecha(String(b.fin))} · presupuesto ${b.pres} · ${hs.length} hitos`);
-  return b;
+  return (await ctx.veMontos()) ? b : omit(b, 'pres');   // la base se guarda completa; la respuesta respeta el permiso de montos
 }
 
 /** apih_fases_fechas: fija las fechas explícitas de cada fase (las valida el servidor) y recalcula el rango plan */
-export async function fasesFechas(ctx: Ctx, id: string, pFf: Obj | null): Promise<Obj> {
+export async function fasesFechas(ctx: Ctx, id: string, pFf: Obj | null, antes?: Obj): Promise<Obj> {
   if ((await ctx.rol()) === null) deny('sin perfil');
   const ir = await ctx.uow.row('APIH_Proyectos', id), j0 = jd(ir);
   if (!ir || !j0) noExiste(`el proyecto ${id} no existe`, 'ini');
@@ -413,6 +416,11 @@ export async function fasesFechas(ctx: Ctx, id: string, pFf: Obj | null): Promis
   for (const f of fs) { const x = ff![f] as Obj; limpio[f] = { ini: T(x, 'ini'), fin: T(x, 'fin') }; txt += (txt === '' ? '' : ' · ') + f + ' ' + T(x, 'ini') + ' → ' + T(x, 'fin'); }
   const ini = Object.values(limpio).map(v => (v as Obj).ini as string).filter(x => x != null), fin = Object.values(limpio).map(v => (v as Obj).fin as string).filter(x => x != null);
   const ri = ini.length ? ini.reduce((a, b) => (b < a ? b : a)) : null, rf = fin.length ? fin.reduce((a, b) => (b > a ? b : a)) : null;
+  if (antes && pFf) {
+    // lo que se veía al abrir: fechas de las fases y rango plan. Si ya está como se quiere dejar, no hay conflicto.
+    const de = (j: Obj): Obj => ({ f: j.fasesFechas, i: j.inicioPlan, t: j.finPlan });
+    exigirSinCambios(de(j0!), de(antes), de({ fasesFechas: limpio, inicioPlan: ri, finPlan: rf }), 'fasesFechas');
+  }
   i = merge(i, { fasesFechas: limpio, inicioPlan: ri, finPlan: rf, actualizada: hoy });
   await conInterno(ctx, () => escribirFila(ctx, ir!.lista, ir!.id, 'p1.' + JSON.stringify(i)));
   await bitacora(ctx, id, 'Cambio', `Fechas de las fases: ${txt} (plan ${ri} → ${rf})`);
@@ -425,8 +433,8 @@ export const ciclo = {
   apih_aprobar_propuesta: cmdEscritura(async (ctx, a) => aprobarPropuesta(ctx, a.p_id, a.p_nota ?? '', bool(a.p_forzar))),
   apih_transicion: cmdEscritura(async (ctx, a) => transicion(ctx, a)),
   apih_reabrir: cmdEscritura(async (ctx, a) => reabrir(ctx, a.p_id, a.p_nota)),
-  apih_nota_fase: cmdEscritura(async (ctx, a) => notaFase(ctx, a.p_ini, a.p_fase, a.p_nota)),
-  apih_fases_fechas: cmdEscritura(async (ctx, a) => fasesFechas(ctx, a.p_id, isObj(a.p_ff) ? a.p_ff : null)),
+  apih_nota_fase: cmdEscritura(async (ctx, a) => notaFase(ctx, a.p_ini, a.p_fase, a.p_nota, isObj(a.p_antes) ? a.p_antes : undefined)),
+  apih_fases_fechas: cmdEscritura(async (ctx, a) => fasesFechas(ctx, a.p_id, isObj(a.p_ff) ? a.p_ff : null, isObj(a.p_antes) ? a.p_antes : undefined)),
   apih_congelar_base: cmdEscritura(async (ctx, a) => congelarBase(ctx, a.p_id, bool(a.p_rebase))),
 };
 export { ApihError, jeq, has };

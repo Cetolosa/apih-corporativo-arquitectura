@@ -5,7 +5,7 @@ import { CFG_DEF, Ctx, jd } from '../domain/ctx.js';
 import { vis, en, regs, porId, lectorDeListas, type Reg } from '../domain/lectura.js';
 import type { Row } from '../store/types.js';
 import { pctCartera } from './tenedores.js';
-import { calculosBase } from './calculos.js';
+import { calculosBase, fasesActivas } from './calculos.js';
 import { cat } from './hallazgos.js';
 import { impBase, ajDe, clamp100 } from './ajustes.js';
 
@@ -21,13 +21,13 @@ function avanceEn(j: Obj, d: string): number {
   if (Array.isArray(j.hist)) for (const h of j.hist) if (Array.isArray(h) && String(h[0] ?? '').slice(0, 10) <= d) { const x = h[1] === '' || h[1] == null ? 0 : Number(h[1]); v = isNaN(x) ? 0 : x; }
   return v;
 }
-/** apih_cielo_act: ¿hubo actualización real o «sin novedades» esa semana? */
-function act(cx: Cx, j: Obj, id: string, w: string): 'real' | 'nc' | null {
+/** Solo el informe de avance (apih_actualizacion_semanal) cuenta como actualización de la semana; editar la ficha o marcar un hito no. */
+export const informeSemanal = (j: Obj): boolean => T(j, 'tipo') === 'Actualización' && /^Actualización semanal/.test(T(j, 'texto') ?? '');
+/** apih_cielo_act: ¿hubo informe de avance real o «sin novedades» esa semana? */
+function act(cx: Cx, id: string, w: string): 'real' | 'nc' | null {
   const e = mas(w, 6);
   let real = false, nc = false;
-  const a = (T(j, 'actualizada') ?? '').slice(0, 10);
   for (const [d, k] of g(cx.bit, id)) { if (d < w || d > e) continue; if (k === 'nc') nc = true; else real = true; }
-  if (!real && !nc && a !== '' && a >= w && a <= e) real = true;
   return real ? 'real' : nc ? 'nc' : null;
 }
 function avanzo(cx: Cx, j: Obj, id: string, w: string): boolean {
@@ -38,15 +38,15 @@ function avanzo(cx: Cx, j: Obj, id: string, w: string): boolean {
 }
 function sinAvance(cx: Cx, j: Obj, id: string, w: string): boolean {
   if (num(j, 'avance') >= 100 && !g(cx.hit, id).some(h => T(h, 'completado') !== 'true')) return false;
-  for (let k = 0; k < 3; k++) { const ww = mas(w, -7 * k); if (avanzo(cx, j, id, ww) || act(cx, j, id, ww) === null) return false; }
+  for (let k = 0; k < 3; k++) { const ww = mas(w, -7 * k); if (avanzo(cx, j, id, ww) || act(cx, id, ww) === null) return false; }
   return true;
 }
 /** Fases que entran a Mi cocina: las activas y «Cierre» mientras el proyecto siga «En curso» */
-const faseCocina = (j: Obj): boolean => en(T(j, 'fase'), ['Planificación', 'Ejecución', 'Transición']) || (T(j, 'fase') === 'Cierre' && T(j, 'estado') === 'En curso');
+const faseCocina = (j: Obj, activas: string[]): boolean => en(T(j, 'fase'), activas) || (T(j, 'fase') === 'Cierre' && T(j, 'estado') === 'En curso');
 /** Proyectos cuyos tenedores se cuentan: ni propuestas, ni terminados o en pausa, en fase de cocina */
-export const enCartera = (j: Obj): boolean => {
+export const enCartera = (j: Obj, activas: string[]): boolean => {
   const fase = T(j, 'fase');
-  return !((T(j, 'tipo') ?? '') === 'Propuesta' || en(T(j, 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) || (fase !== null && !faseCocina(j)));
+  return !((T(j, 'tipo') ?? '') === 'Propuesta' || en(T(j, 'estado'), ['Finalizado', 'Cancelado', 'Stand By']) || (fase !== null && !faseCocina(j, activas)));
 };
 function impecable(cx: Cx, j: Obj, id: string): boolean {
   return (T(j, 'tipo') ?? '') !== 'Propuesta' && T(j, 'estado') === 'Finalizado' && num(j, 'avance') >= 100
@@ -63,9 +63,9 @@ const histOk = (o: Obj): boolean => !(o.dia === 'off' || o.hit === 'off' || o.cm
 export async function estrellas(ctx: Ctx, cx: Cx, j: Obj, id: string, w: string, hoy: string, ci: Obj | undefined): Promise<Obj> {
   const cur = w === lunes(hoy), e = cur ? hoy : mas(w, 6);
   const hs = g(cx.hit, id), cs = g(cx.cmp, id), cam = g(cx.cam, id), rs = g(cx.rsk, id);
-  const a = act(cx, j, id, w);
+  const a = act(cx, id, w);
   let d = a === 'real', tope = false;
-  if (a === 'nc') d = !(act(cx, j, id, mas(w, -7)) === 'nc' && act(cx, j, id, mas(w, -14)) === 'nc');
+  if (a === 'nc') d = !(act(cx, id, mas(w, -7)) === 'nc' && act(cx, id, mas(w, -14)) === 'nc');
   if (d && sinAvance(cx, j, id, w)) { d = false; tope = true; }
   const o: Obj = { dia: d ? 'on' : 'off' };
   const expl = cam.some(c => T(c, 'estado') !== 'Rechazado' && T(c, 'tipo') === 'Fecha' && (T(c, 'creada') ?? '') <= e);
@@ -86,7 +86,7 @@ export async function estrellas(ctx: Ctx, cx: Cx, j: Obj, id: string, w: string,
 
 /** apih_pasos: «Siguientes pasos» por proyecto */
 async function pasos(ctx: Ctx, calc: Obj, cx: Cx, mp: Record<string, Obj>, proy: Obj, hoy: string): Promise<Obj> {
-  const hd = hoy, out: Obj = {};
+  const hd = hoy, out: Obj = {}, activas = await fasesActivas(ctx);
   for (const k of Object.keys(mp)) {
     const j = mp[k], esProp = T(j, 'tipo') === 'Propuesta';
     if (en(T(j, 'estado'), esProp ? ['Aprobada', 'Rechazada', 'Retirada'] : ['Finalizado', 'Cancelado'])) continue;
@@ -102,7 +102,7 @@ async function pasos(ctx: Ctx, calc: Obj, cx: Cx, mp: Record<string, Obj>, proy:
       const f = T(x, 'fecha')!, hid = T(x, 'id');
       a.push({ k: cat(k, ':hs', hid), u: 1, tipo: 'Hito', t: cat('Prepara «', T(x, 'nombre'), '» (', fzd(f, hoy), ')'), por: `Vence en ${dia(f) - dia(hoy)} d${(T(x, 'resp') ?? '') !== '' ? ' · ' + T(x, 'resp') : ''}.`, prot: 'Hitos', btn: 'Ver hito', act: 'sel', d: { t: 'hito', id: hid }, f, nr: { h: hid } });
     }
-    if (vivo && faseCocina(j) && !esProp && proy[k]?.st?.dia === 'off') {
+    if (vivo && faseCocina(j, activas) && !esProp && proy[k]?.st?.dia === 'off') {
       const dw = dow(hoy);
       a.push({ k: k + ':dia', u: dw >= 5 || dw === 0 ? 0 : 1, tipo: 'Tenedor «Al día»', t: 'Registra la actualización semanal',
         por: proy[k]?.tope === true ? 'Llevas 3 semanas actualizando sin avance real: sube el % de avance o cierra un hito y se enciende.' : 'Actualiza el proyecto esta semana (avance, logros o próximos pasos).',
@@ -187,16 +187,17 @@ export async function cielo(ctx: Ctx, pide: PedidoCielo | null = null): Promise<
   const calc = await calculosBase(ctx, leer);
   const cx: Cx = { bit: {}, hit: {}, cmp: {}, cam: {}, rsk: {} };
   const push = <V>(m: Record<string, V[]>, k: string | null, v: V) => { if (k !== null) (m[k] ??= []).push(v); };
-  for (const r of await leer(ctx, 'APIH_Bitacora')) if (T(r.j, 'tipo') === 'Actualización' && (T(r.j, 'ini') ?? '') !== '') push(cx.bit, T(r.j, 'ini'), [(T(r.j, 'ts') ?? '').slice(0, 10), /sin novedades/i.test(T(r.j, 'texto') ?? '') ? 'nc' : 'real']);
+  for (const r of await leer(ctx, 'APIH_Bitacora')) if (informeSemanal(r.j) && (T(r.j, 'ini') ?? '') !== '') push(cx.bit, T(r.j, 'ini'), [(T(r.j, 'ts') ?? '').slice(0, 10), /sin novedades/i.test(T(r.j, 'texto') ?? '') ? 'nc' : 'real']);
   for (const r of await leer(ctx, 'APIH_Hitos')) push(cx.hit, T(r.j, 'ini'), r.j);
   for (const r of await leer(ctx, 'APIH_Compromisos')) push(cx.cmp, T(r.j, 'ini'), r.j);
   for (const r of await leer(ctx, 'APIH_Cambios')) push(cx.cam, T(r.j, 'ini'), r.j);
   for (const r of await leer(ctx, 'APIH_Riesgos')) if (T(r.j, 'estado') !== 'Cerrado') push(cx.rsk, T(r.j, 'ini'), { ...r.j, _crit: calc.riesgos?.[r.id]?.critico === true });
   const M: Record<string, Obj> = {}, imp: Obj = {}, proy: Obj = {}, hist: Obj = {}, sx: Record<string, (Obj | null)[]> = {}, ids: string[] = [];
+  const activas = await fasesActivas(ctx);
   for (const r of await leer(ctx, 'APIH_Proyectos')) {
     const j = r.j; M[r.id] = j;
     if (impecable(cx, j, r.id)) imp[r.id] = true;
-    if (!enCartera(j)) continue;
+    if (!enCartera(j, activas)) continue;
     ids.push(r.id);
     const a: (Obj | null)[] = [];
     for (let wk = 0; wk <= 26; wk++) {
@@ -206,7 +207,7 @@ export async function cielo(ctx: Ctx, pide: PedidoCielo | null = null): Promise<
     }
     sx[r.id] = a;
     const st = a[0];
-    if (st) { const { tope, ...rest } = st; proy[r.id] = { st: rest, tope: tope === true, lleno: lleno(st), act: act(cx, j, r.id, w0) }; }
+    if (st) { const { tope, ...rest } = st; proy[r.id] = { st: rest, tope: tope === true, lleno: lleno(st), act: act(cx, r.id, w0) }; }
     const h: any[] = [];
     for (let wk = 7; wk >= 0; wk--) { const o = sx[r.id][wk]; h.push(o ? [['dia', 'hit', 'cmp'].filter(q => o[q] === 'on').length, ['dia', 'hit', 'cmp'].filter(q => o[q] === 'off').length] : null); }
     hist[r.id] = h;

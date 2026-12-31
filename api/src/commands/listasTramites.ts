@@ -44,7 +44,7 @@ function contar(c: ConsultaTramites, r: PaginaTramites): Obj {
   return {
     totales: {
       abiertos: suma(base, x => x.abierto), vencidos: suma(base, x => x.abierto && x.fecha !== '' && x.fecha < c.hoy),
-      semana: suma(base, x => x.abierto && x.fecha >= c.hoy && x.fecha <= semana), cumplidos: suma(base, x => !x.abierto),
+      semana: suma(base, x => x.abierto && x.fecha >= c.hoy && x.fecha <= semana), cumplidos: suma(base, x => x.estado === 'Cumplido'),
     },
     vistas: { debo: suma(r.debo, x => x.abierto), deben: suma(r.deben, x => x.abierto), todos: suma(r.grupos, x => x.abierto) },
   };

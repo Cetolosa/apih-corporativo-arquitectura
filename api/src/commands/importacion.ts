@@ -5,8 +5,9 @@ import { Ctx, jd } from '../domain/ctx.js';
 import { ventanas } from '../domain/plan.js';
 import { bitacora, conInterno, escribirCmd, escribirFila, siguiente } from '../domain/pipeline.js';
 import { cmdEscritura } from './tipos.js';
+import { exigirSinCambios, sinCambiosAjenos } from '../domain/concurrencia.js';
 import { guardarIniciativa } from './iniciativa.js';
-import { guardarHito, catsHito } from './hitos.js';
+import { guardarHito, catsHito, cierreAutomatico } from './hitos.js';
 import { guardarRiesgo } from './gestion.js';
 
 const sinPrefijo = (e: any): string => String(e?.detalle ?? e?.message ?? e).replace(/^APIH:\s*/, '');
@@ -16,14 +17,15 @@ export async function cargarLote(ctx: Ctx, origen: string | null, ini: string | 
   if ((await ctx.rol()) === null) deny('sin perfil');
   if (!isArr(items)) err('la carga debe ser una lista');
   if (items.length > 2000) err('la carga supera 2000 filas');
-  let n = 0, nh = 0, nr = 0, np = 0; const errs: string[] = [], avs: any[] = [];
+  let n = 0, nh = 0, nr = 0, np = 0; const errs: string[] = [], avs: any[] = [], cerrar = new Set<string>();
   for (const it of items) {
     const mark = ctx.uow.mark();
     try {
       const k = T(it, 'k'), id = txt(it, 'id'), datos = isObj(it?.datos) ? it.datos : {};
+      if (isObj(it?.antes) && id !== null && (k === 'ini' || k === 'hito' || k === 'riesgo')) await sinCambiosAjenos(ctx, k === 'ini' ? null : k === 'hito' ? 'APIH_Hitos' : 'APIH_Riesgos', { p_id: id, p_antes: it.antes, p_datos: datos });
       let r: Obj;
       if (k === 'ini') { r = await guardarIniciativa(ctx, id, null, datos); np++; }
-      else if (k === 'hito') { r = await guardarHito(ctx, id, datos); nh++; }
+      else if (k === 'hito') { r = await guardarHito(ctx, id, datos, true); nh++; if (r.cierrePendiente) cerrar.add(r.cierrePendiente); }
       else if (k === 'riesgo') { r = await guardarRiesgo(ctx, id, datos); nr++; }
       else throw new Error(`tipo de fila desconocido (${k})`);
       n++;
@@ -34,6 +36,7 @@ export async function cargarLote(ctx: Ctx, origen: string | null, ini: string | 
       errs.push(`${T(it, 'k') ?? '?'} ${txt(it, 'id') ?? T(d, 'nombre') ?? T(d, 'desc') ?? 'nuevo'}: ${sinPrefijo(e)}`);
     }
   }
+  for (const p of cerrar) await cierreAutomatico(ctx, p);
   if (n > 0) {
     const cuerpo = `${n} cambio(s) aplicados${errs.length > 0 ? `, ${errs.length} omitidos` : ''} (${np} ficha(s), ${nh} hito(s), ${nr} riesgo(s))`;
     await bitacora(ctx, txt({ x: ini }, 'x') ?? null, 'Cambio', [...((origen ?? '') !== '' ? origen! : 'Carga')].slice(0, 120).join('') + ': ' + cuerpo);
@@ -171,6 +174,7 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
         }
         await bitacora(ctx, nid, 'Cambio', (pr ? 'Propuesta importada: ' : 'Proyecto importado: ') + T(n, 'titulo')
           + (isArr(x.hitos) ? ` (${x.hitos.length} hitos${isArr(x.riesgos) ? `, ${x.riesgos.length} riesgos` : ''})` : ''));
+        if (hids.some(Boolean)) await cierreAutomatico(ctx, nid);
         creadas.push({ id: nid, titulo: T(n, 'titulo') });
       } catch (e: any) {
         ctx.uow.rollback(mark);
@@ -184,7 +188,7 @@ export async function importarIniciativas(ctx: Ctx, items: any): Promise<Obj> {
 }
 
 /** apih_registrar_consumo */
-export async function registrarConsumo(ctx: Ctx, id: string, gastado: any, nota: string | null): Promise<Obj> {
+export async function registrarConsumo(ctx: Ctx, id: string, gastado: any, nota: string | null, antes?: Obj): Promise<Obj> {
   const ir = await ctx.puedeIni(id), i = jd(ir)!;
   if (!(await ctx.veMontos())) deny('tu rol no registra montos');
   const g = typeof gastado === 'number' ? gastado : typeof gastado === 'string' && /^-?\d+(\.\d+)?$/.test(gastado.trim()) ? Number(gastado) : null;
@@ -192,6 +196,7 @@ export async function registrarConsumo(ctx: Ctx, id: string, gastado: any, nota:
   const nt = (nota ?? '').trim();
   if ([...nt].length > 1000) err('el comentario admite hasta 1000 caracteres', 'nota');
   const a = (T(i, 'gastado') ?? '') === '' ? 0 : Number(T(i, 'gastado'));
+  if (antes && 'gastado' in antes) exigirSinCambios(a, Number(antes.gastado ?? 0), g, 'gastado');
   await escribirCmd(ctx, ir.lista, id, merge(i, { gastado: g }));
   const pres = (T(i, 'presupuesto') ?? '') === '' ? null : Number(T(i, 'presupuesto'));
   await bitacora(ctx, id, a !== g ? 'Cambio' : 'Comentario', `[Misión del mes · Presupuesto] Consumido ${fmtN(a)} → ${fmtN(g)} de ${fmtN(pres)}` + (nt !== '' ? '. ' + nt : ''));
@@ -208,7 +213,7 @@ export async function confirmarConsumo(ctx: Ctx, id: string): Promise<Obj> {
 export const importacion = {
   apih_cargar_lote: cmdEscritura(async (ctx, a) => cargarLote(ctx, a.p_origen ?? null, a.p_ini ?? null, a.p_items)),
   apih_importar_iniciativas: cmdEscritura(async (ctx, a) => importarIniciativas(ctx, a.p_items)),
-  apih_registrar_consumo: cmdEscritura(async (ctx, a) => registrarConsumo(ctx, a.p_id, a.p_gastado, a.p_nota ?? null)),
+  apih_registrar_consumo: cmdEscritura(async (ctx, a) => registrarConsumo(ctx, a.p_id, a.p_gastado, a.p_nota ?? null, isObj(a.p_antes) ? a.p_antes : undefined)),
   apih_confirmar_consumo: cmdEscritura(async (ctx, a) => confirmarConsumo(ctx, a.p_id)),
 };
 void num; void vacio; void dia; void arr; void ApihError;

@@ -1,5 +1,5 @@
 import { ENLACES } from './00-registro.js';
-import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASES_ACT, FASES_PIPE, FASES_PRJ, FASES_PROP, FASE_COLOR, HITOS, MES3, RAGS, RAG_C, RIESGOS, St, addD, avatar, by, byId, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtBig, fmtD, fmtDL, fmtMon, fmtN, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, inArea, isActive, isDone, isLive, kpis, monKeys, monMain, monOf, nameOf, nivelRiesgo, pD, pad, pct, pctMon, planSeg, respSel, planTipo, porTipo, quarter, rel, restTxt, riesgoAbierto, riesgosCriticos, riesgosDe, roiTxt, scope, scopeAll, scopeP, sumM, toISO, uniq, tonoOnTrack } from './01-nucleo.js';
+import { enCocina, $, $$, DECS, DEC_C, DEC_ICON, ESTADOS_PRJ, ESTADOS_PROP, FASES_ACT, FASES_PIPE, FASES_PRJ, FASES_PROP, FASE_COLOR, HITOS, MES3, RAGS, RAG_C, RIESGOS, St, addD, avatar, by, byId, critScore, desv, diffD, esProp, esc, esperado, expo, fasesDe, fmtBig, fmtD, fmtDL, fmtMon, fmtN, fmtTot, forecast, compuertas, hitoEstado, hitosDe, hoy, icon, inArea, isActive, isDone, isLive, kpis, monKeys, monMain, monOf, nameOf, nivelRiesgo, pD, pad, pct, pctMon, planSeg, respSel, planTipo, porTipo, quarter, rel, restTxt, riesgoAbierto, riesgosDe, roiTxt, scope, scopeAll, scopeP, sumM, toISO, uniq, tonoOnTrack } from './01-nucleo.js';
 import { Acts, Chg, F, UI, Views, avFase, avFaseTip, btn, conListas, download, empty, estPill, fasePill, go, iniLink, openForm, pageHead, pedirVarios, prioPill, prog, ragPill, render, selOpts, stackBar, toCSV, toast } from './03-interfaz.js';
 import { cmdServidor, myWork, priorScore, semFase } from './04-flujos.js';
 import { CALC, ventanasSrv } from './01-nucleo.js';
@@ -62,12 +62,14 @@ Views.dashboard = {
 /* Las mismas cifras y listas cortas, calculadas en el navegador (sin lecturas del servidor) o tomadas de apih_inicio */
 function delNavegador() {
   const K = kpis(), L = scope(), P = scopeP(), live = L.filter(isLive);
-  const risks = riesgosCriticos().length ? RIESGOS().filter(r => riesgoAbierto(r) && (!byId(r.ini) || inArea(byId(r.ini)))).sort(by(r => -expo(r))).slice(0, 6) : RIESGOS().filter(riesgoAbierto).sort(by(r => -expo(r))).slice(0, 6);
+  // los mismos riesgos para el conteo y la lista: filtro de pantalla y sin finalizados ni cancelados (como apih_inicio)
+  const abiertos = RIESGOS().filter(r => riesgoAbierto(r) && (!byId(r.ini) || (isLive(byId(r.ini)) && inArea(byId(r.ini)))));
+  const risks = abiertos.slice().sort(by(r => -expo(r))).slice(0, 6);
   const hs = HITOS().filter(h => !h.completado && byId(h.ini) && inArea(byId(h.ini)) && isLive(byId(h.ini))).sort(by('fecha'));
   const pend = DECS().filter(d => d.estado === 'Pendiente').sort(by('limite'));
   const yr = +hoy().slice(0, 4), en = (l, f) => l.filter(i => i.fase === f && isLive(i)).length;
   return {
-    K, risks, nRiesgos: RIESGOS().filter(riesgoAbierto).length,
+    K, risks, nRiesgos: abiertos.length,
     crit: live.filter(i => FASES_ACT.includes(i.fase) || i.fase === 'Cierre').sort(by(i => -critScore(i))).slice(0, 6),
     hv: hs.filter(h => h.fecha < hoy()).length, hp: hs.filter(h => h.fecha >= hoy()).slice(0, 6), dp: pend.slice(0, 5), nDec: pend.length,
     qs: [1, 2, 3, 4].map(q => { const items = live.filter(i => { const f = forecast(i); return f && +f.slice(0, 4) === yr && quarter(f) === q; }).sort(by(i => -critScore(i))); return { q, n: items.length, primeros: items.slice(0, 2) }; }),
@@ -272,13 +274,13 @@ export const hitoDescDe = (i, h) => { const sf = h && h.subfase && subfasesDe(i)
 const descTip = t => t ? ' title="' + esc((0, ENLACES.cut)(t, 300)) + '"' : '';
 export const descIco = t => t ? ` <span class="desc-ic"${descTip(t)}>${icon('info', 12)}</span>` : '';
 function faseNotaForm(i, fase) {
-  if (!i) return; const FS = fasesDe(i);
+  if (!i) return; const FS = fasesDe(i), notas = Object.assign({}, i.faseNota);   // como estaban al abrir
   openForm({ iniId: i.id, title: 'Nota de fase · ' + i.titulo, values: { fase: FS.includes(fase) ? fase : i.fase, nota: faseNotaP(i, fase) },
     fields: [{ k: 'fase', l: 'Fase', t: 'select', req: true, w: 3, opts: FS },
       { k: 'nota', l: 'Nota de esta fase en este proyecto', t: 'textarea', w: 3, rows: 4, hint: 'Opcional. Complementa la descripción global de la fase (Administración → Metodología). Se ve en Mi cocina, la ficha y Fases.' }],
     extra: (f => f ? '<p class="mut" style="font-size:12px;margin:10px 0 0">Descripción global de «' + esc(FS.includes(fase) ? fase : i.fase) + '»: ' + esc(f) + '</p>' : '')(faseDescG(FS.includes(fase) ? fase : i.fase)),
     saveLabel: 'Guardar',
-    onSave(o) { return cmdServidor('apih_nota_fase', { p_ini: i.id, p_fase: o.fase, p_nota: o.nota || '' }, 'Nota guardada', true).then(r => r !== null); } });
+    onSave(o) { return cmdServidor('apih_nota_fase', { p_ini: i.id, p_fase: o.fase, p_nota: o.nota || '', ...(0, ENLACES.alAbrir)({ nota: notas[o.fase] || '' }) }, 'Nota guardada', true).then(r => r !== null); } });
   const sel = $('#f_fase'), ta = $('#f_nota');   /* N-U-05: al cambiar la fase se carga la nota de esa fase (no se pisa la de otra) */
   if (sel && ta) sel.addEventListener('change', () => { ta.value = faseNotaP(i, sel.value) || ''; const ex = $('#mform') && $('#mform').parentNode.querySelector('p.mut'); if (ex) { const f = faseDescG(sel.value); ex.textContent = f ? 'Descripción global de «' + sel.value + '»: ' + f : ''; } });
 }

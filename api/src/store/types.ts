@@ -78,6 +78,8 @@ export interface ConsultaPortafolio {
   grupo: '' | 'area' | 'fase' | 'rag' | 'lider' | 'prioridad' | 'categoria' | 'estado';
   /** capacidad por líder, para ordenar por puntaje */
   cap: number;
+  /** máximos propios por nombre de líder (cfg.capPers) */
+  capPers?: Obj;
   alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; tipo: string; q: string; fase: string; estado: string; rag: string; tini: string; prio: string; resp: string; hideDone: boolean;
   orden: string; dir: 1 | -1; hoy: string; cursor: [string | number, string, string?] | null; limite: number;
   tolerancia: Tolerancia;
@@ -102,7 +104,7 @@ export interface GrupoTablero { fase_n: number; total: number; propuestas: numbe
 export interface PaginaTablero { grupos: GrupoTablero[]; filas: { id: string; datos: string }[] }
 
 /** Cronograma (Gantt y Fases): iniciativas con fechas, por grupo e inicio; filas trae hasta limite + 1 */
-export interface ConsultaCronograma { inis: string[] | null; alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; fases: string; grupo: string; cursor: [string | number, string, string] | null; limite: number }
+export interface ConsultaCronograma { enFases: string[] | null; inis: string[] | null; alcance: ConsultaHitos['alcance']; area: string; tipo: string; q: string; fases: string; grupo: string; cursor: [string | number, string, string] | null; limite: number }
 export interface PaginaCronograma { filas: { id: string; datos: string; grupo: string | number; inicio: string }[]; total: number }
 
 /** Roadmap: entregas (fin proyectado) dentro de cuatro trimestres, por carril; cortes = inicio de cada trimestre y del siguiente a la ventana */
@@ -111,7 +113,7 @@ export interface Carril { carril: string; n: number; presupuesto: Record<string,
 export interface PaginaRoadmap { filas: { id: string; datos: string; carril: string; fin: string }[]; total: number; carriles: Carril[]; entregas: number[]; antes: number; despues: number }
 
 /** Calendario: eventos entre dos fechas. o = origen (0 hito, 1 entrega, 2 decisión, 3 riesgo, 4 punto de comité) */
-export interface ConsultaCalendario { persona: string; inis: string[] | null; alcance: ConsultaHitos['alcance']; hoy: string; desde: string; hasta: string; listaDesde: string; listaHasta: string; tipos: string[]; area: string; ini: string; cursor: [string, number, string, string] | null; limite: number; tope: number }
+export interface ConsultaCalendario { entregan: string[]; persona: string; inis: string[] | null; alcance: ConsultaHitos['alcance']; hoy: string; desde: string; hasta: string; listaDesde: string; listaHasta: string; tipos: string[]; area: string; ini: string; cursor: [string, number, string, string] | null; limite: number; tope: number }
 export interface FilaCalendario { f: string; o: number; id: string; ini: string; reg: string; col: string; pos: number; datos: string; titulo: string | null }
 export interface PaginaCalendario { dias: { f: string; n: number }[]; top: FilaCalendario[]; filas: FilaCalendario[]; total: number; universo: number; filtrados: number }
 
@@ -159,11 +161,16 @@ export interface PaginaBitacora {
   total: number; temas: string[];
 }
 
+/** Lo que decide el orden y la visibilidad de una fila, sin sus datos */
+export type ClaveFila = Pick<Row, 'lista' | 'id' | 'area' | 'propietario'>;
+
 /** Contrato que implementan los almacenes (memoria para pruebas, Azure SQL en producción). */
 export interface Backend {
   loadList(lista: string): Promise<Row[]>;
   loadRow(lista: string, id: string): Promise<Row | null>;
   loadAll(): Promise<Row[]>;
+  /** todas las filas de una lista sin `datos`, para paginar */
+  claves?(lista: string): Promise<ClaveFila[]>;
   loadPerfiles(): Promise<Perfil[]>;
   loadSesion(admin: string): Promise<SesionComo | null>;
   loadMeta(): Promise<Meta>;
@@ -181,6 +188,8 @@ export interface Backend {
   /** dentro de una transacción las consultas van de una en una (SQL Server no admite dos a la vez) */
   enTransaccion?(): boolean;
   ping(): Promise<boolean>;
+  /** false si a la base le faltan migraciones; un almacén sin esquema no la define */
+  esquemaAlDia?(): Promise<boolean>;
   /** consulta resuelta en la base; un almacén sin índices no la define y el comando calcula sobre las filas */
   /** iniciativas sin resumen al día (marca todas si cambiaron las fases de la metodología) */
   resumenPendiente?(n: number, fases: string): Promise<string[]>;
@@ -248,7 +257,7 @@ export interface ConsultaCapacidad {
   inis?: string[] | null;
   /** filtro por persona: en Capacidad solo se muestra su fila */
   persona?: string;
-  alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; veMontos: boolean; topeProyectos: number }
+  alcance: ConsultaHitos['alcance']; area: string; abierta: string; hoy: string; meses: { s: string; e: string }[]; cap: number; capPers?: Obj; veMontos: boolean; topeProyectos: number }
 export interface DatosCapacidad {
   gente: { n: string; np: number; ns: number[] }[];
   proyectos: { id: string; s: string; e: string | null; titulo: string; fase: string; rag: string }[];
@@ -280,7 +289,7 @@ export interface ConsultaHallazgosRoadmap {
   /** filtro por persona: las iniciativas en las que participa; null = sin filtro */
   inis?: string[] | null;
  
-  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; tope: number; cap: number; dependencias: boolean; roadmap: boolean;
+  alcance: ConsultaHitos['alcance']; veMontos: boolean; area: string; hoy: string; iniciales: string[]; tope: number; cap: number; capPers?: Obj; dependencias: boolean; roadmap: boolean;
   tolerancia: Tolerancia; amb: Tolerancia; rojo: Tolerancia; umbral: number; propios: { lider: string; u: number }[];
 }
 /** bloque: 0 dependencia crítica, 1 líder sobrecargado, 2 secuencia y desfase, 3 candidata, 4 propuesta, 5 pausar (el orden de las reglas de referencia).

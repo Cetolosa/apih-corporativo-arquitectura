@@ -147,7 +147,7 @@ jobs:
         with: { tofu_version: 1.8.5 }
       - run: tofu fmt -check -recursive
         working-directory: infra/terraform
-      - run: tofu init -backend=false -input=false
+      - run: tofu init -backend=false -input=false -lockfile=readonly
         working-directory: infra/terraform
       - run: tofu validate
         working-directory: infra/terraform

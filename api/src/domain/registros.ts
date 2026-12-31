@@ -8,16 +8,36 @@ export { textoSinMontos };
 
 export interface FilaVista { lista: string; id: string; datos: string; actualizado: string; modificado_por: string | null; area: string | null; puede_editar: boolean }
 
+const TOPE_PAGINA = 1000;
 /** registros_v: filas visibles, con los montos retirados a quien no los ve */
 export async function listar(ctx: Ctx, lista: string, offset = 0, limit = 1000): Promise<FilaVista[]> {
   if ((await ctx.rol()) === null) return [];
   const claves = (await ctx.uow.meta()).claves_monto, ve = await ctx.veMontos();
   const out: FilaVista[] = [];
-  for (const r of await ctx.uow.rows(lista)) {
-    if (!(await ctx.ve(r))) continue;
-    out.push(await vista(ctx, r, claves, ve));
+  const agregar = async (r: Row) => out.push(await vista(ctx, r, claves, ve));
+  if (limit > TOPE_PAGINA) {   // quien pide la lista entera la lee de una vez
+    let visibles = 0;
+    for (const r of await ctx.uow.rows(lista)) {
+      if (out.length >= limit) break;
+      if ((await ctx.ve(r)) && visibles++ >= offset) await agregar(r);
+    }
+    return out;
   }
-  return out.slice(offset, offset + limit);
+  // Una página: el orden y la visibilidad se resuelven sin `datos`, que se leen solo para las filas que salen.
+  const orden = await ctx.uow.claves(lista);
+  let i = 0, saltar = offset;
+  while (out.length < limit && i < orden.length) {
+    const ids: string[] = [];
+    for (; ids.length < limit - out.length && i < orden.length; i++) {
+      if (!(await ctx.ve(orden[i]))) continue;
+      if (saltar > 0) saltar--; else ids.push(orden[i].id);
+    }
+    if (!ids.length) break;
+    // otra consulta: si entre ambas una fila se borró o dejó de ser visible, se completa con las siguientes
+    const filas = new Map((await ctx.uow.porIds(lista, ids)).map(r => [r.id, r]));
+    for (const id of ids) { const r = filas.get(id); if (r && (await ctx.ve(r))) await agregar(r); }
+  }
+  return out;
 }
 /** registros_v de unos pocos códigos: mismas reglas de fila y de montos que la lista completa */
 export async function porCodigo(ctx: Ctx, lista: string, ids: string[]): Promise<FilaVista[]> {
@@ -91,15 +111,24 @@ async function puedeInsertar(ctx: Ctx, lista: string, id: string, j: Obj): Promi
   if (lista === 'APIH_Notas' && (await ctx.veArea(area))) return true;
   return ctx.escribe(lista, id, area);
 }
-/** Listas de dominio: solo se modifican mediante comandos (cada comando aplica las reglas del negocio y deja la bitácora). La escritura genérica queda para
- *  comentarios y roles; los ajustes (APIH_Config) pasan por apih_guardar_ajuste. Una única fuente: nadie puede saltarse una regla escribiendo la fila directamente. */
-export const LISTAS_SOLO_COMANDO = new Set(['APIH_Proyectos', 'APIH_Propuestas', 'APIH_Hitos', 'APIH_Riesgos', 'APIH_Decisiones', 'APIH_Cambios', 'APIH_Compromisos', 'APIH_Comites', 'APIH_Documentos', 'APIH_Bitacora', 'APIH_Notas', 'APIH_Config']);
-export function exigirGenerica(lista: string) { if (LISTAS_SOLO_COMANDO.has(lista)) throw new ApihError(`${lista} se modifica solo mediante comandos del servidor`, '42501'); }
+/** Catálogo cerrado de la escritura genérica, por nombre exacto: la base compara sin mayúsculas ni espacios finales, así que una lista de exclusión se salta con
+ *  «APIH_proyectos». Todo lo demás solo cambia mediante comandos (cada comando aplica las reglas del negocio y deja la bitácora). */
+export const LISTAS_GENERICAS: ReadonlySet<string> = new Set(['APIH_Roles']);
+export function exigirGenerica(lista: string) { if (!LISTAS_GENERICAS.has(lista)) throw new ApihError(`${lista} se modifica solo mediante comandos del servidor`, '42501'); }
+/** id de la vía genérica: sin espacios al borde ni caracteres que la base podría igualar a otros (anchos, «ß», «æ») */
+export function exigirId(id: string) {
+  if (!/^[\x20-\x7E\u00C0-\u00C5\u00C7-\u00DE\u00E0-\u00E5\u00E7-\u00FF]{1,100}$/.test(id) || id !== id.trim()) throw new ApihError('id de registro no válido', '22023', 'id');
+}
 export async function guardarLote(ctx: Ctx, items: EntradaLote[]): Promise<ResultadoLote[]> {
   const out: ResultadoLote[] = [];
   for (const it of items) {
     const mark = ctx.uow.mark();
     try {
+      // memoria y SQL deben coincidir: dos ids que solo difieren en mayúsculas son el mismo registro para la base
+      if (LISTAS_GENERICAS.has(it.lista)) {
+        const igual = it.id.toLowerCase();
+        if ((await ctx.uow.rows(it.lista)).some(r => r.id !== it.id && r.id.toLowerCase() === igual)) throw Object.assign(new ApihError(`El id «${it.id}» ya existe con otras mayúsculas`, '23505'), { conflicto: true });
+      }
       const prev = await ctx.uow.row(it.lista, it.id);
       let jn: any; try { jn = JSON.parse(it.datos.slice(3)); } catch { throw new ApihError(`JSON inválido en ${it.lista}/${it.id}`, '22023'); }
       const jObj = isObj(jn) ? jn : {};
@@ -130,7 +159,7 @@ export async function borrarLote(ctx: Ctx, lista: string, ids: string[]): Promis
     const mark = ctx.uow.mark();
     try {
       const r = await ctx.uow.row(lista, id);
-      if (r) {
+      if (r && r.id === id) {   // la base iguala mayúsculas; borrar exige el id exacto
         if (!(await ctx.ve(r)) || !(await ctx.escribe(r.lista, r.id, r.area)) || !(await ctx.esDueno(r.lista, r.id, r.propietario))) throw new ApihError('sin permiso para eliminar este registro', '42501');
         await borrarFila(ctx, lista, id);
       }

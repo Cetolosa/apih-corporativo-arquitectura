@@ -3,7 +3,7 @@
 import { T, num, isArr, isObj, type Obj } from '../lib/j.js';
 import { vis } from '../domain/lectura.js';
 import { palabras, terminos } from '../domain/palabras.js';
-import { calculosBase } from './calculos.js';
+import { calculosBase, fasesActivas } from './calculos.js';
 import { LIMITE_DEF, LIMITE_MAX } from './listas.js';
 import { CATALOGO, MONEDAS, esPropuesta, estaHecha } from '../domain/resumen.js';
 import { sinMontos } from '../domain/registros.js';
@@ -46,7 +46,7 @@ async function filasCartera(ctx: Ctx): Promise<Fila[]> {
   for (const r of await vis(ctx, 'APIH_Hitos')) (hitos[T(r.j, 'ini') ?? ''] ??= []).push({ ...r.j, id: r.id });
   const inis = await vis(ctx, 'APIH_Proyectos', 'APIH_Propuestas'), M: Record<string, Obj> = {};
   for (const r of inis) M[r.id] = { ...r.j, _prop: esPropuesta(r.lista, r.j) };
-  const pun = puntajes(base, M, inis.map(r => r.id), capmax);
+  const pun = puntajes(base, M, inis.map(r => r.id), capmax, await capPersonal(ctx));
   const todas: Fila[] = inis.map(r => {
     const hs = hitos[r.id] ?? [], c = calc[r.id] ?? {};
     const pendientes = hs.filter(h => T(h, 'completado') !== 'true' && T(h, 'fecha')).sort((x, y) => (String(x.fecha) < String(y.fecha) ? -1 : String(x.fecha) > String(y.fecha) ? 1 : String(x.id) < String(y.id) ? -1 : 1));
@@ -58,6 +58,9 @@ async function filasCartera(ctx: Ctx): Promise<Fila[]> {
   });
   return todas;
 }
+
+/** máximos de proyectos propios de cada líder */
+const capPersonal = async (ctx: Ctx): Promise<Obj> => { const c = (await ctx.cfg()).capPers; return isObj(c) ? c : {}; };
 
 export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Promise<Obj> {
   const f: Obj = isObj(a.p_filtros) ? a.p_filtros : {};
@@ -71,7 +74,7 @@ export async function listaPortafolio(ctx: Ctx, a: Obj, referencia = false): Pro
   const indexada = referencia ? undefined : ctx.uow.backend.portafolioPagina?.bind(ctx.uow.backend);
   if (indexada) {
     const r = await indexada({ ...(await alcance(ctx)), veMontos: await ctx.veMontos(), area: s('area') === 'Todas' ? '' : s('area'), tipo: s('tipo') === 'prj' || s('tipo') === 'prop' ? s('tipo') : '',
-      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), cap: Math.max(1, Math.round(await ctx.cfgNum('capacidadMax'))), orden: clave, dir, grupo, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
+      q: s('q'), fase: s('fase'), estado: s('estado'), rag: s('rag'), tini: s('tini'), prio: s('prio'), resp: s('resp'), hideDone: f.hideDone === true, inis: inisDe(f), cap: Math.max(1, Math.round(await ctx.cfgNum('capacidadMax'))), capPers: await capPersonal(ctx), orden: clave, dir, grupo, hoy: await ctx.hoy(), cursor: cur, limite, tolerancia: await tolerancias(ctx) });
     if (r) return respuesta(ctx, r, limite);
   }
   const todas = await filasCartera(ctx);
@@ -202,9 +205,11 @@ export async function listaCronograma(ctx: Ctx, a: Obj, referencia = false): Pro
   const grupo = s('group') === 'area' || s('group') === 'fase' ? s('group') : '';
   let cur: [string | number, string, string] | null = null;
   try { const c = JSON.parse(typeof a.p_cursor === 'string' && a.p_cursor ? a.p_cursor : 'null'); if (isArr(c) && c.length === 3) cur = [c[0] as string | number, String(c[1]), String(c[2])]; } catch { cur = null; }
+  // fases que admite el filtro, según la metodología: «en ejecución» (sin Cierre) o las de propuestas; null = cualquiera
+  const enFases = s('fases') === 'act' ? await fasesActivas(ctx) : s('fases') === 'pipe' ? await ctx.fases(true) : null;
   const indexada = referencia ? undefined : ctx.uow.backend.cronogramaPagina?.bind(ctx.uow.backend);
   if (indexada) {
-    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), fases: s('fases'), grupo, inis: inisDe(f), cursor: cur, limite });
+    const r = await indexada({ ...(await alcance(ctx)), area, tipo, q: s('q'), fases: s('fases'), enFases, grupo, inis: inisDe(f), cursor: cur, limite });
     if (r) {
       const ve = await ctx.veMontos(), claves = (await ctx.uow.meta()).claves_monto, vistas = r.filas.slice(0, limite), u = vistas[vistas.length - 1];
       return {
@@ -218,10 +223,10 @@ export async function listaCronograma(ctx: Ctx, a: Obj, referencia = false): Pro
   }
   const busca = terminos(s('q')), fases = s('fases'), suya = esDe(inisDe(f));
   const marcadas = (await filasCartera(ctx)).filter(x => suya(x.id)).filter(x => {
-    const t = (k: string) => T(x.registro, k) ?? '', n = CATALOGO.fase.indexOf(t('fase')), hecho = estaHecha(x.prop, t('estado'));
+    const t = (k: string) => T(x.registro, k) ?? '', hecho = estaHecha(x.prop, t('estado'));
     return t('estado') !== 'Stand By' && t('estado') !== 'Cancelado' && t('inicioPlan') !== '' && t('finPlan') !== '' &&
       !(area && !t('area').split(',').map(v => v.trim()).includes(area)) && !(tipo === 'prj' && x.prop) && !(tipo === 'prop' && !x.prop) &&
-      !(fases === 'act' && (n < 4 || n > 6 || hecho)) && !(fases === 'pipe' && (n < 0 || n > 3)) && !(fases === 'live' && hecho) &&
+      !(enFases && !enFases.includes(t('fase'))) && !(fases === 'act' && hecho) && !(fases === 'live' && hecho) &&
       (!busca.length || (hay => busca.every(b => hay.some(p => p.startsWith(b))))(palabras([x.id, ...['titulo', 'lider', 'sponsor', 'proveedor', 'desc'].map(t)].join(' '))));
   });
   type Clave = [string | number, string, string];

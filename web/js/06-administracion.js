@@ -224,6 +224,7 @@ function usrServidor() {
 }
 Acts.usredit = d => {
   const u = (UI.usrs || []).find(x => x.email === d.id); if (!u) return;
+  const antes = { nombre: u.nombre || '', cargo: u.cargo || '', appRol: u.appRol, areas: [...(u.areas || [])], proyectos: [...(u.proyectos || [])], veTodo: !!u.veTodo, veMontos: !!u.veMontos, gobierna: !!u.gobierna, activo: !!u.activo, pendiente: !!u.pendiente };
   openForm({
     title: (u.pendiente ? 'Asignar rol a ' : 'Editar a ') + (u.nombre || u.email), saveLabel: u.pendiente ? 'Asignar y activar' : 'Guardar', wide: true,
     values: { nombre: u.nombre, cargo: u.cargo, appRol: u.pendiente ? 'Colaborador' : u.appRol, areas: u.areas || [], proyectos: u.proyectos || [], veTodo: !!u.veTodo, veMontos: !!u.veMontos, gobierna: !!u.gobierna, activo: true },
@@ -236,7 +237,7 @@ Acts.usredit = d => {
       { k: 'veMontos', l: 'Montos', t: 'check', lbl: 'Ve presupuestos y montos', w: 3 },
       { k: 'gobierna', l: 'Gobierno', t: 'check', lbl: 'Gestiona comités y decisiones', w: 3 }
     ],
-    onSave: o => { return cmdServidor('apih_guardar_usuario', { p_email: u.email, p_datos: Object.assign({}, o, { activo: true }) }, u.pendiente ? 'Cuenta activada' : 'Usuario guardado', true).then(r => { if (r !== null) usrCargar(); return r !== null; }); }
+    onSave: o => { return cmdServidor('apih_guardar_usuario', { p_email: u.email, p_datos: Object.assign({}, o, { activo: true }), ...(0, ENLACES.alAbrir)(antes) }, u.pendiente ? 'Cuenta activada' : 'Usuario guardado', true).then(r => { usrCargar(); return r !== null; }); }
   });
 };
 Acts.usroff = d => {
@@ -344,13 +345,22 @@ Chg.fasren = async el => {
   const m = MET(), L = el.dataset.w === 'prop' ? m.fasesProp : m.fasesPrj, n = +el.dataset.n, old = L[n], v = el.value.trim();
   if (!v || v === old) return render(); if (FASES_FIJAS.includes(old)) return render();
   if ([...m.fasesProp, ...m.fasesPrj].some(x => x.toLowerCase() === v.toLowerCase())) { toast('Ya existe una fase con ese nombre', 'err'); return render(); }
-  L[n] = v; FASE_COLOR[v] = FASE_COLOR[old];
+  // una sola operación en el servidor (configuración + registros); la pantalla refleja el cambio solo si tuvo éxito
+  if (await cmdServidor('apih_fase_cascada', { p_accion: 'renombrar', p_de: old, p_a: v }, null) === null) return render();
+  FASE_COLOR[v] = FASE_COLOR[old];
+  if (renombrarEnMetodo(MET(), old, v)) save();   // solo si el servidor no tenía metodología guardada; si la tenía, la relectura ya la trae renombrada
+  render();
+};
+function renombrarEnMetodo(m, old, v) {
+  let cambio = false;
+  [m.fasesProp, m.fasesPrj].forEach(L => { const n = L.indexOf(old); if (n >= 0) { L[n] = v; cambio = true; } });
+  if (!cambio) return false;
   if (m.faseDesc && m.faseDesc[old] !== undefined) { m.faseDesc[v] = m.faseDesc[old]; delete m.faseDesc[old]; }
   m.tipos.forEach(t => t.hitos.forEach(h => { if (h.fase === old) h.fase = v; }));
-  save();   // primero la configuración (nombre nuevo); el servidor lo espera y mueve iniciativas, subfases, notas y hitos
-  await cmdServidor('apih_fase_cascada', { p_accion: 'renombrar', p_de: old, p_a: v }, null); render();
-};
+  return true;
+}
 Acts.metreset = () => confirmBox('Se restablecen fases y tipos a la metodología sugerida. Las iniciativas en fases personalizadas pasan a la fase base. ¿Continuar?', async () => {
-  St.cfg.metodo = METODO_DEF(); F('adm', {}).tipo = null; save();
-  await cmdServidor('apih_fase_cascada', { p_accion: 'restablecer', p_de: '', p_a: null }, 'Metodología restablecida');
+  const r = await cmdServidor('apih_fase_cascada', { p_accion: 'restablecer', p_de: '', p_a: null }, 'Metodología restablecida');   // primero el servidor: si falla, nada cambia
+  if (r === null) return;
+  St.cfg.metodo = METODO_DEF(); F('adm', {}).tipo = null; save(); refresh();
 }, 'Restablecer', true);
