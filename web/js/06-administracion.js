@@ -205,7 +205,7 @@ Chg.proyarchf = el => { const fl = el.files[0], id = el.dataset.id; el.value = '
     if (pre.bloqueo) { Modal.close && Modal.close(); toast('Archivo rechazado: ' + pre.bloqueo, 'err'); return; }
     if (!cam.length) { Modal.close && Modal.close(); toast(om.length ? 'Sin cambios válidos. ' + om.slice(0, 3).join(' | ') : 'El archivo no trae cambios', 'err'); return; }
     confirmBox('<b>Revisar cambios del archivo</b><br>' + cam.length + ' cambio(s) propuesto(s) en ' + esc(i.titulo) + ' (formato: campo: antes → después):<br><br>' + lst(cam) + (om.length ? '<br><br><b style="color:var(--red)">Se omiten ' + om.length + ':</b><br>' + om.slice(0, 15).map(x => '✕ ' + esc(x)).join('<br>') : '') + '<br><br>¿Aplicar?', () =>
-      cmdServidor('apih_importar_proyecto', { p_ini: id, p_archivo: txt, p_simular: false }, null).then(x => { if (x === null) return; const e = [...(x.omitidos || []), ...(x.errores || [])]; toast(x.ok + ' cambio(s) aplicados' + (e.length ? ' · ' + e.length + ' omitidos: ' + e.slice(0, 2).join(' | ') : ''), e.length ? 'warn' : undefined); refresh(); }), 'Aplicar');
+      cmdServidor('apih_importar_proyecto', { p_ini: id, p_archivo: txt, p_simular: false, ...(pre.version ? { p_version: pre.version } : {}) }, null).then(x => { if (x === null) return; const e = [...(x.omitidos || []), ...(x.errores || [])]; toast(x.ok + ' cambio(s) aplicados' + (e.length ? ' · ' + e.length + ' omitidos: ' + e.slice(0, 2).join(' | ') : ''), e.length ? 'warn' : undefined); refresh(); }), 'Aplicar');
   }; r.readAsText(fl); };
 
 

@@ -50,4 +50,14 @@ describe('concurrencia 4.1', () => {
   it('la API admite p_antes al confirmar consumo (la pantalla lo envía)', () => {
     expect(() => validarArgs('apih_confirmar_consumo', { p_id: 'PRJ-001', p_antes: { gastado: 1 } })).not.toThrow();
   });
+  it('completar con archivo: lo escrito después de la vista previa no se pisa (R4)', async () => {
+    const p_archivo = { formato: 'apih-proyecto-archivo', proyecto_id: 'PRJ-001', proyecto: { resumen: 'del archivo' } };
+    const vista = () => cmd(ADMIN, 'apih_importar_proyecto', { p_ini: 'PRJ-001', p_archivo, p_simular: true });
+    const aplicar = (p_version: string) => cmd(ADMIN, 'apih_importar_proyecto', { p_ini: 'PRJ-001', p_archivo, p_simular: false, p_version });
+    const v1 = (await vista()).version;
+    await cmd(ADMIN, 'apih_guardar_iniciativa', { p_id: 'PRJ-001', p_datos: { resumen: 'de otra persona' } });
+    await expect(aplicar(v1)).rejects.toMatchObject(conflicto);
+    expect(m.fila('APIH_Proyectos', 'PRJ-001').resumen).toBe('de otra persona');
+    expect((await aplicar((await vista()).version)).ok).toBe(1);
+  });
 });
